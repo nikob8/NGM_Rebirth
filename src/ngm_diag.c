@@ -83,8 +83,10 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
     const size_t n2 = (size_t)nx * ny;
     Col c;
 
-    if (field == NGM_F_OMEGA700) ngm_tendencies(M, g);
-    else ngm_hydrostatic(M, g);
+    if (field == NGM_F_OMEGA700) {
+        if (g->ud) ngm_lw_vertical_motion(M, g);
+        else ngm_tendencies(M, g);
+    } else ngm_hydrostatic(M, g);
 
     if (field == NGM_F_AVOR500) {
         real *u5 = g->w1, *v5 = g->w2;

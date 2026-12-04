@@ -4,6 +4,10 @@
  * Hydrostatic primitive equations, sigma coordinate, 16 layers, nested
  * polar-stereographic grids with two-way interaction, NGM-style physics.
  *
+ * Two sets of numerics share everything else: "modern" (fourth-order differences
+ * and Runge-Kutta on an unstaggered grid, ngm_core.c) and "original" (the NGM's
+ * own two-step Lax-Wendroff scheme on its staggered grid, ngm_lw.c).
+ *
  * The core has no dependency beyond a handful of libm functions, so the same
  * source builds as a native program and as a freestanding WebAssembly module.
  */
@@ -72,6 +76,11 @@ typedef double real;
 #define NGM_PHYS_DRYADJ   32
 #define NGM_PHYS_ALL      63
 
+/* numerics */
+#define NGM_NUM_MODERN   0   /* fourth-order differences, Runge-Kutta, unstaggered grid, weak filter  */
+#define NGM_NUM_ORIGINAL 1   /* the NGM's two-step Lax-Wendroff scheme on the Eliassen staggered grid,
+                                with its smoothing every three hours (Phillips 1979)                 */
+
 typedef struct {
     int nx, ny;       /* points                                               */
     int parent;       /* index of the parent grid, -1 for the outermost      */
@@ -87,8 +96,12 @@ typedef struct {
     double ipole, jpole; /* pole position in outermost-grid index units        */
     double lonc;       /* longitude (deg E) that points straight down the map  */
     double dt0;        /* outermost grid time step (s); halves on each nest    */
-    int    nstage;     /* Runge-Kutta stages (3 or 4)                          */
-    double k4;         /* fourth-order filter coefficient per step            */
+    int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
+    int    nstage;     /* modern: Runge-Kutta stages (3 or 4)                  */
+    double k4;         /* modern: fourth-order filter coefficient per step     */
+    double smooth_hours; /* original: hours between passes of the NGM smoothing, 0 = never */
+    int    smooth_outer; /* original: smooth the hemispheric grid too (default 1; the 1979 model did not) */
+    int    nest_relax; /* original: also nudge five rows inside a nest's edge towards the parent */
     double rhcrit;     /* saturation criterion for grid-scale condensation    */
     int    physics;    /* NGM_PHYS_* bits                                      */
     int    year, month, day;
@@ -134,6 +147,30 @@ typedef struct {
     real *bold, *bnew;
     /* parent points covered by a nest (their own physics is skipped) */
     unsigned char *covered;
+
+    /* ---- original numerics only (ngm_lw.c) ----
+     * The grid is staggered as in the NGM (Eliassen's arrangement, Arakawa's D grid):
+     * mass points (ps, th, q) at (i, j), u at (i, j+1/2), v at (i+1/2, j).  The
+     * half-step values sit at the box centres (i+1/2, j+1/2), with u at the v points
+     * and v at the u points.  Arrays keep the size nx*ny; index (i, j) of a staggered
+     * array means the point half a gridlength beyond mass point (i, j), and the last
+     * row or column is unused.  u and v above hold the winds averaged to the mass
+     * points, for the physics and the charts. */
+    real *ud, *vd;                         /* the forecast winds on the staggered points   */
+    real *psh, *thh, *qh, *uh, *vh;        /* values at the half step                       */
+    real *phisc, *skc, *s1c, *phpsc, *thvpc, *phipc;   /* hydrostatic terms at box centres */
+    real *fx, *fy;                         /* mass fluxes at the half step                  */
+    real *cmix;                            /* exchange coefficients for momentum, from the physics */
+    real *mapu, *mapv, *rm2, *rm2u, *rm2v, *map2c, *mapc;      /* map factors           */
+    real *coru, *corv, *dmdxu, *dmdyu, *dmdxv, *dmdyv;
+    /* equator symmetry for the staggered winds */
+    int ngu, ngv;
+    int *gudst, *gusu, *gusv, *gvdst, *gvsu, *gvsv;
+    real *guw, *gvw;                       /* 7 numbers per point: 4 weights, ex, ey, odd  */
+    /* nest boundary band for the staggered winds */
+    int nbu, nbv;
+    int *buidx, *budist, *bvidx, *bvdist;
+    real *buold, *bunew, *bvold, *bvnew;
 } NgmGrid;
 
 typedef struct {
@@ -181,6 +218,7 @@ enum {
 
 /* core */
 void   ngm_default_config(NgmConfig *c, int layout);   /* 0: A only, 1: A+B, 2: A+B+C, 3: 1991 two-grid */
+void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics and their usual time step */
 NgmModel *ngm_create(const NgmConfig *c);
 void   ngm_destroy(NgmModel *M);
 void   ngm_step(NgmModel *M);                           /* one outermost-grid time step */
@@ -192,7 +230,25 @@ void   ngm_merge_terrain(NgmModel *M);
 void   ngm_equator_fill(NgmGrid *g, real *f);
 double ngm_qsat(double T, double p);
 void   ngm_hydrostatic(NgmModel *M, NgmGrid *g);   /* fills thvp, phip, sk, s1 */
+void   ngm_hydrostatic_at(const NgmModel *M, int n2, const real *ps, const real *th, const real *q, const real *phis,
+                          real *sk, real *s1, real *phps, real *thvp, real *phip);
 void   ngm_tendencies(NgmModel *M, NgmGrid *g);    /* fills dps, wf, du, dv, dth, dq */
+
+/* original numerics (ngm_lw.c) */
+void   ngm_lw_setup(NgmModel *M, NgmGrid *g);      /* allocate and fill the staggered-grid arrays */
+void   ngm_lw_free(NgmGrid *g);
+void   ngm_lw_dynamics(NgmModel *M, NgmGrid *g);   /* one Lax-Wendroff step of ps, th, q, ud, vd */
+void   ngm_lw_smooth(NgmModel *M, NgmGrid *g);     /* the NGM's smoothing of u, v, th and q */
+void   ngm_lw_to_mass_points(NgmModel *M, NgmGrid *g);   /* u, v from ud, vd */
+void   ngm_lw_vertical_motion(NgmModel *M, NgmGrid *g);  /* dps and wf for the vertical-velocity chart */
+void   ngm_lw_mix_momentum(NgmModel *M, NgmGrid *g);   /* surface drag and vertical mixing of ud, vd */
+void   ngm_lw_stagger(NgmModel *M, NgmGrid *g);    /* ud, vd from u, v by averaging */
+void   ngm_staggered_xy(const NgmGrid *g, int which, int i, int j, double *x, double *y);  /* which: 0 u point, 1 v point, 2 box centre */
+void   ngm_lw_equator(NgmModel *M, NgmGrid *g);
+void   ngm_lw_band_fetch(NgmModel *M, NgmGrid *g, int into_new);
+void   ngm_lw_nest_bc(NgmModel *M, NgmGrid *g, double tau, int relax);
+void   ngm_lw_feedback(NgmModel *M, NgmGrid *g);
+extern const double ngm_wrel[NGM_NBAND];
 
 /* initial states */
 void   ngm_init_baroclinic(NgmModel *M, int moist, double pert_lon, double pert_lat, double pert_amp);

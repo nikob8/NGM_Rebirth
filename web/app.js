@@ -629,6 +629,9 @@ function renderFacts() {
     ['Grids', S.meta.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
     ['Layers', '16, sigma coordinate'],
     ['Time step', S.meta.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
+    ['Numerics', S.meta.numerics === 'original'
+      ? 'original NGM: two-step Lax-Wendroff on the staggered grid, smoothed every 3 h'
+      : 'modern: fourth-order differences, Runge-Kutta steps, weak filter'],
     ['Map', 'polar stereographic, true at 60°N'],
     ['Runs', S.stored ? 'twice a day on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
   ];
@@ -929,6 +932,7 @@ function startRun() {
   const c = currentCase();
   if (!c) return;
   const hours = Number($('hours').value), layout = Number($('layout').value);
+  const numerics = $('numerics').value === 'original' ? 1 : 0;
   const every = c.every || 3;
   S.loadId++;
   S.stored = false;
@@ -945,11 +949,11 @@ function startRun() {
     setMsg(hours + ' h forecast finished in ' + sec.toFixed(0) + ' s.');
   };
   const fail = (text) => { stopRun(); setMsg(text, true); };
-  if (S.mode === 'server') runOnServer(c, hours, every, layout, done, fail);
-  else runInBrowser(c, hours, every, layout, done, fail);
+  if (S.mode === 'server') runOnServer(c, hours, every, layout, numerics, done, fail);
+  else runInBrowser(c, hours, every, layout, numerics, done, fail);
 }
 
-async function runInBrowser(c, hours, every, layout, done, fail) {
+async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
   let analysis = null;
   try {
     if (c.analysis) {
@@ -980,7 +984,10 @@ async function runInBrowser(c, hours, every, layout, done, fail) {
       fail('The run failed: ' + m.message);
     }
   };
-  const msg = { cmd: 'run', layout, hours, every, dt: layout === 3 ? 240 : 480, fields: FIELDS, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
+  /* the outermost grid's time step: 480 s for the modern numerics, the NGM's own 300 s for the
+   * original ones, and half of that where the outermost grid is the 182 km one */
+  const dt = (numerics ? 300 : 480) / (layout === 3 ? 2 : 1);
+  const msg = { cmd: 'run', layout, numerics, hours, every, dt, fields: FIELDS, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
   w.postMessage(msg, analysis ? [analysis] : []);
 }
 
@@ -997,10 +1004,11 @@ async function loadVerification(c, hours, keep) {
   }
 }
 
-async function runOnServer(c, hours, every, layout, done, fail) {
+async function runOnServer(c, hours, every, layout, numerics, done, fail) {
   let id;
   try {
-    const r = await fetch('api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ case: c.id, hours, every, layout }) });
+    const body = { case: c.id, hours, every, layout, numerics: numerics ? 'original' : 'modern' };
+    const r = await fetch('api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) { fail(j.error || 'The server refused the run.'); return; }
     id = j.id;

@@ -1,7 +1,7 @@
 # NGM re-creation - build the model
 CC      ?= cc
 CFLAGS  ?= -O3 -march=native -fno-math-errno -std=gnu11
-SRC     = src/ngm_core.c src/ngm_init.c src/ngm_phys.c src/ngm_diag.c
+SRC     = src/ngm_core.c src/ngm_lw.c src/ngm_init.c src/ngm_phys.c src/ngm_diag.c
 
 all: ngm
 

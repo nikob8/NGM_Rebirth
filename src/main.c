@@ -106,8 +106,14 @@ static void usage(void)
          "  --hours H        forecast length (default 48)\n"
          "  --every H        hours between output frames (default 3)\n"
          "  --layout N       0: grid A only, 1: A+B, 2: A+B+C (default), 3: the 1991 two-grid set-up\n"
-         "  --dt S           time step on the outermost grid, seconds\n"
-         "  --k4 X           strength of the fourth-order filter (default 0.004)\n"
+         "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
+         "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
+         "                   with its smoothing every three hours (Phillips 1979)\n"
+         "  --dt S           time step on the outermost grid, seconds (default 480, original 300)\n"
+         "  --k4 X           modern: strength of the fourth-order filter (default 0.004)\n"
+         "  --smooth H       original: hours between passes of the NGM smoothing (default 3, 0 = never)\n"
+         "  --smooth-outer N original: 0 leaves the hemispheric grid unsmoothed, as in 1979 (default 1)\n"
+         "  --nest-relax N   original: 1 also nudges five rows inside a nest's edge (default 0)\n"
          "  --rhcrit X       relative humidity at which grid-scale rain starts (default 0.90)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
@@ -117,8 +123,8 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
-    double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1;
-    int layout = 2, physics = -1, quiet = 0, verify_only = 0;
+    double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1;
+    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, nest_relax = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -131,6 +137,15 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--verify-only")) verify_only = 1;
         else if (!strcmp(a, "--every")) { every = atof(v); i++; }
         else if (!strcmp(a, "--layout")) { layout = atoi(v); i++; }
+        else if (!strcmp(a, "--numerics")) {
+            if (!strcmp(v, "original") || !strcmp(v, "ngm") || !strcmp(v, "lw")) numerics = NGM_NUM_ORIGINAL;
+            else if (!strcmp(v, "modern") || !strcmp(v, "rk4")) numerics = NGM_NUM_MODERN;
+            else { fprintf(stderr, "--numerics must be modern or original\n"); return 2; }
+            i++;
+        }
+        else if (!strcmp(a, "--smooth")) { smooth = atof(v); i++; }
+        else if (!strcmp(a, "--smooth-outer")) { smooth_outer = atoi(v); i++; }
+        else if (!strcmp(a, "--nest-relax")) { nest_relax = atoi(v); i++; }
         else if (!strcmp(a, "--dt")) { dt = atof(v); i++; }
         else if (!strcmp(a, "--k4")) { k4 = atof(v); i++; }
         else if (!strcmp(a, "--rhcrit")) { rhcrit = atof(v); i++; }
@@ -142,6 +157,10 @@ int main(int argc, char **argv)
 
     NgmConfig c;
     ngm_default_config(&c, layout);
+    if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
+    if (smooth >= 0) c.smooth_hours = smooth;
+    if (smooth_outer >= 0) c.smooth_outer = smooth_outer;
+    if (nest_relax >= 0) c.nest_relax = nest_relax;
     if (dt > 0) c.dt0 = dt;
     if (k4 >= 0) c.k4 = k4;
     if (rhcrit > 0) c.rhcrit = rhcrit;
@@ -193,6 +212,7 @@ int main(int argc, char **argv)
     if (!fp) { fprintf(stderr, "cannot write to %s (does the directory exist?)\n", out); return 1; }
     fprintf(fp, "{\n \"title\": \"%s\",\n \"start\": \"%s\",\n \"hours\": %g,\n \"every\": %g,\n", title, start, hours, every);
     fprintf(fp, " \"lonc\": %g,\n \"re\": %.3f,\n \"nz\": %d,\n \"dt\": %g,\n \"verification\": %s,\n", c.lonc, M->re, M->nz, c.dt0, casedir ? "true" : "false");
+    fprintf(fp, " \"numerics\": \"%s\",\n", c.numerics == NGM_NUM_ORIGINAL ? "original" : "modern");
     fprintf(fp, " \"fields\": [");
     for (int f = 0; f < NGM_F_COUNT; f++) fprintf(fp, "%s\"%s\"", f ? "," : "", ngm_field_name(f));
     fprintf(fp, "],\n \"grids\": [\n");
@@ -214,7 +234,8 @@ int main(int argc, char **argv)
     write_frame(M, out, "f", 0);
     if (V) write_frame(V, out, "a", 0);
     write_status(out, hours > 0 ? "running" : "done", 0, hours, 0, "");
-    if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast\n", title, M->ngrids, c.dt0, hours);
+    if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast%s\n", title, M->ngrids, c.dt0, hours,
+                       c.numerics == NGM_NUM_ORIGINAL ? "  original numerics" : "");
 
     NgmModel *P = 0;      /* the initial analysis, kept as the persistence reference */
     if (casedir) { P = ngm_create(&c); ngm_init_analysis(P, &an.a); }

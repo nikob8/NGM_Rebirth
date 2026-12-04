@@ -8,6 +8,7 @@ console.log('exports:', Object.keys(w).filter(k => k.startsWith('ngm_w')).join('
 const an = fs.readFileSync(process.argv[2] || 'cases/superstorm93/analysis_000.ngma');
 w.ngm_w_reset();
 w.ngm_w_config(2, -1, -1, -1, -1);
+if (process.argv[3] === 'original') w.ngm_w_numerics(1);   // node tools/wasm_test.mjs <analysis> original
 const p = w.ngm_w_alloc(an.length);
 new Uint8Array(w.memory.buffer, p, an.length).set(an);
 let rc = w.ngm_w_init_analysis(p, an.length);
