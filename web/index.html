@@ -196,7 +196,7 @@ a { color: var(--accent); }
           </thead>
           <tbody></tbody>
         </table></div>
-        <p class="note" id="scorefoot" hidden>Root-mean-square error over the innermost grid north of 20°N, against the ERA5 analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.</p>
+        <p class="note" id="scorefoot" hidden></p>
         <div class="tablewrap"><table id="lows" hidden>
           <thead>
             <tr><th colspan="5" class="tablehead" id="lowhead">Storm centre, hPa</th></tr>
@@ -206,6 +206,17 @@ a { color: var(--accent); }
         </table></div>
         <p class="note" id="lowfoot" hidden></p>
       </div>
+      <div class="card panel" id="recordcard" hidden>
+        <h3>Live track record</h3>
+        <div class="tablewrap"><table id="record" hidden>
+          <thead>
+            <tr><th rowspan="2">Lead</th><th colspan="2">Pressure error, hPa</th><th colspan="2">500 mb error, m</th></tr>
+            <tr><th>model</th><th>no change</th><th>model</th><th>no change</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="note" id="recordnote"></p>
+      </div>
       <div class="card panel">
         <h3>The model</h3>
         <dl class="facts" id="facts"></dl>
@@ -213,7 +224,7 @@ a { color: var(--accent); }
       <div class="card panel">
         <h3>Same as the original, and not</h3>
         <p>Like the NGM: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, Kuo convection, rain where humidity passes 90%, and a bulk surface layer.</p>
-        <p>Unlike it: time stepping is Runge-Kutta with fourth-order differences instead of the NGM's Lax-Wendroff scheme, radiation is simplified, and starts come from the modern ERA5 reanalysis instead of the regional analysis of the day, so the model begins from a better picture of the atmosphere than forecasters had.</p>
+        <p>Unlike it: time stepping is Runge-Kutta with fourth-order differences instead of the NGM's Lax-Wendroff scheme, radiation is simplified, and starts come from modern analyses instead of the regional analysis of the day (NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms), so the model begins from a better picture of the atmosphere than forecasters had.</p>
       </div>
     </aside>
   </section>
