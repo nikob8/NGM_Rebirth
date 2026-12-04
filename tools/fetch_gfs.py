@@ -30,7 +30,10 @@ import time
 import urllib.error
 import urllib.request
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:      # numpy is needed to decode the data, not to look for it (tools/live_check.py)
+    np = None
 
 SOURCES = [
     ("NOAA open data on AWS", "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f000"),
