@@ -22,6 +22,12 @@
     "36": "demo/superstorm93/a_036.json",
     "48": "demo/superstorm93/a_048.json"
    },
+   "verification_original": {
+    "12": "demo/superstorm93/ao_012.json",
+    "24": "demo/superstorm93/ao_024.json",
+    "36": "demo/superstorm93/ao_036.json",
+    "48": "demo/superstorm93/ao_048.json"
+   },
    "watch": {
     "lat": [
      24.0,
@@ -54,6 +60,12 @@
     "24": "demo/blizzard96/a_024.json",
     "36": "demo/blizzard96/a_036.json",
     "48": "demo/blizzard96/a_048.json"
+   },
+   "verification_original": {
+    "12": "demo/blizzard96/ao_012.json",
+    "24": "demo/blizzard96/ao_024.json",
+    "36": "demo/blizzard96/ao_036.json",
+    "48": "demo/blizzard96/ao_048.json"
    },
    "watch": {
     "lat": [

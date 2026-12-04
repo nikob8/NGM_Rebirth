@@ -115,6 +115,22 @@ def main():
             pack_frame(src, os.path.join(out, name), meta)
             if a["hour"] > 0:
                 verification[str(a["hour"])] = "demo/%s/%s" % (args.id, name)
+    # The same verifying analyses as the original numerics hold them: on their own layers and
+    # with the nests where the NGM had them.  Hour 0 is not needed, because a forecast's own
+    # first frame is the analysis on its grids.
+    verification_original = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([exe, "--case", args.case, "--out", tmp, "--hours", str(case["hours"]),
+                        "--verify-only", "--quiet", "--numerics", "original"], check=True)
+        with open(os.path.join(tmp, "meta.json")) as f:
+            meta_original = json.load(f)
+        for a in case["analyses"]:
+            src = os.path.join(tmp, "a_%03d.bin" % a["hour"])
+            if a["hour"] == 0 or not os.path.exists(src):
+                continue
+            name = "ao_%03d.json" % a["hour"]
+            pack_frame(src, os.path.join(out, name), meta_original)
+            verification_original[str(a["hour"])] = "demo/%s/%s" % (args.id, name)
     pack_analysis(os.path.join(args.case, case["analyses"][0]["file"]), os.path.join(out, "analysis_000.json"))
 
     lengths = [int(x) for x in args.lengths.split(",") if int(x) <= case["hours"]] or [case["hours"]]
@@ -126,6 +142,7 @@ def main():
         "analysis": "demo/%s/analysis_000.json" % args.id,
         "preview": {"meta": "demo/%s/meta.json" % args.id, "frame": "demo/%s/a_000.json" % args.id},
         "verification": verification,
+        "verification_original": verification_original,
     }
     if args.watch:
         south, north, west, east = [float(x) for x in args.watch.split(",")]

@@ -231,7 +231,7 @@ a { color: var(--accent); }
       <div class="card panel">
         <h3>Same as the original, and not</h3>
         <p>Like the NGM: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, Kuo convection, rain where humidity passes 90%, and a bulk surface layer.</p>
-        <p>Unlike it: the twice-daily forecasts step forward with a modern scheme (Runge-Kutta with fourth-order differences) instead of the NGM's Lax-Wendroff scheme. Choosing "Original NGM scheme" under Numerics runs a forecast with a reconstruction of the NGM's own scheme, built from the 1979 description with some gaps filled in. Radiation is simplified, and starts come from modern analyses instead of the regional analysis of the day (NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms), so the model begins from a better picture of the atmosphere than forecasters had.</p>
+        <p>Unlike it: the twice-daily forecasts step forward with a modern scheme (Runge-Kutta with fourth-order differences) instead of the NGM's Lax-Wendroff scheme. Choosing "Original NGM scheme" under Numerics runs a forecast with the NGM's own scheme, written from the equations in its 1979 technical report and set up like the operational model of 1988: the same layers, time steps, smoothing and way of joining the grids. Radiation is simplified, and starts come from modern analyses instead of the regional analysis of the day (NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms), so the model begins from a better picture of the atmosphere than forecasters had.</p>
       </div>
     </aside>
   </section>
