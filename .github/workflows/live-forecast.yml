@@ -3,6 +3,10 @@ name: Live forecast
 # Twice a day: fetch the newest GFS analysis, run the 48 hour forecast, score the
 # forecasts whose hours have passed, and publish the site to GitHub Pages.
 #
+# The schedule looks every hour, because GitHub often starts scheduled runs late,
+# sometimes by hours. An hour with nothing new stops after a few seconds; the first
+# pass that finds a new 00 or 12 UTC analysis makes the forecast.
+#
 # The forecasts and the track record are kept on the branch named below, as one
 # commit that is replaced on every run, so the repository does not grow.
 # One-time set-up: Settings > Pages > Source: "GitHub Actions".
@@ -10,10 +14,7 @@ name: Live forecast
 on:
   schedule:
     # The GFS analyses for 00 and 12 UTC appear at about 03:30 and 15:30 UTC.
-    - cron: '17 4,16 * * *'
-    # A second pass, in case the first one ran before the data was out or failed.
-    # It does nothing when the forecast is already published.
-    - cron: '47 6,18 * * *'
+    - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
       cycle:
@@ -40,8 +41,26 @@ env:
   DATA_BRANCH: forecast-data
 
 jobs:
+  check:
+    name: Look for a new analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.look.outputs.go }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Look
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/live_check.py --repo "$GITHUB_REPOSITORY" --branch "$DATA_BRANCH"
+
   forecast:
     name: Forecast and score
+    needs: check
+    # a scheduled pass goes on only when there is a new analysis; anything else always does
+    if: github.event_name != 'schedule' || needs.check.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -110,11 +129,6 @@ jobs:
           commit=$(git commit-tree "$tree" -m "Forecasts up to $NEWEST")
           git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$DATA_BRANCH"
 
-      - name: Upload the site
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
       - name: Decide whether to publish
         id: plan
         if: github.event_name != 'pull_request'
@@ -131,6 +145,13 @@ jobs:
           else
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Upload the site
+        # for publishing, or for a look at what a pull request would publish
+        if: github.event_name == 'pull_request' || steps.plan.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
 
       - name: Keep the schedule alive
         if: github.event_name == 'schedule'

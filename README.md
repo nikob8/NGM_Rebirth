@@ -78,10 +78,12 @@ forecast after that is the model's own.
 
 ## Live forecasts
 
-`.github/workflows/live-forecast.yml` runs the model on GitHub's machines at about 04:17
-and 16:17 UTC, when the 00 and 12 UTC analyses are out, with a second pass two and a
-half hours later in case the first was early or failed. Each run takes about two
-minutes and costs nothing for a public repository. It
+`.github/workflows/live-forecast.yml` runs the model on GitHub's machines twice a day,
+from the 00 and 12 UTC analyses, which are out at about 03:30 and 15:30 UTC. The job
+looks for a new analysis every hour, because GitHub often starts scheduled jobs late.
+An hour with nothing new stops after a few seconds. The first pass that finds a new
+analysis takes about two minutes, and none of it costs anything for a public
+repository. That pass
 
 1. fetches the newest GFS analysis and runs the 48-hour forecast from it;
 2. scores every stored forecast whose hours have passed against the GFS analyses for
@@ -107,8 +109,11 @@ Things to know:
 * The forecasts and the track record live on a branch called `forecast-data`, as a single
   commit that is replaced on every run, so the repository does not grow. Deleting that
   branch erases the track record.
-* GitHub starts scheduled jobs late when it is busy, sometimes by an hour, and now and
-  then skips one. A skipped start is filled in by the next run.
+* GitHub starts scheduled jobs late when it is busy, sometimes by hours, and now and
+  then skips one. That is why the job looks every hour: a forecast appears with the
+  first pass that GitHub starts after the analysis is out, and a start that was missed
+  altogether is filled in by the next run. For a forecast right away, use **Run
+  workflow**.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The job
   renews itself on every run to prevent that. If it is ever paused all the same, GitHub
   sends an email, and the **Enable workflow** button on the Actions tab restarts it.
@@ -396,7 +401,8 @@ builds of the original mode with different compiler settings end up after 48 hou
                 interface), ngm.h
     web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
-                twice-daily forecast, its scores and the published site), pack_web.py,
+                twice-daily forecast, its scores and the published site), live_check.py
+                (the hourly look for a new analysis), pack_web.py,
                 track.py, ngmrun.py, make_basemap.py, wasm_test.mjs, lw_table82.py (checks
                 the original numerics against Phillips's table of wave speeds)
     cases/      starting data, one folder per case
