@@ -4,9 +4,8 @@
 N. A. Phillips, "The Nested Grid Model", NOAA Technical Report NWS 22 (1979), gives in
 Table 8.2 the phase speed of the model's two-step Lax-Wendroff scheme relative to the true
 phase speed, for a wave moving diagonally across the grid with N grid lengths per wave
-length, once for pure advection and once for a gravity wave.  The scheme in ngm_lw.c was put
-together from the report's text, so the table is an independent check that the way the two
-steps are combined here is the way Phillips combined them.
+length, once for pure advection and once for a gravity wave.  The table is an independent
+check that the way the two steps are combined in ngm_lw.c is the way Phillips combined them.
 
 For one wave exp(i(alpha i + beta j)) on the Eliassen grid the linearised scheme is
 
@@ -24,16 +23,15 @@ and for a gravity wave with Courant number mu = c dt/dx the compact differences 
 
 Three things are printed:
 
-1. Table 8.2 against these formulas.  The advective column is reproduced to all three
-   decimals for a wind at 45 degrees.  The gravity column is reproduced to all three
-   decimals with mu = 0.640; that one number was found by scanning, because the copy of
-   the report that could be read does not make the value used unambiguous (0.9 of the
-   stability limit, 0.636, is within 0.02 everywhere).  The entries for N = 2 and 3 match
+1. Table 8.2 against these formulas.  The report computed it for a 25 m/s wind along the
+   grid diagonal, a gravity-wave speed of 310 m/s and a time step 0.9 of the largest
+   stable one, which it writes as 0.71 dx/c: mu = 0.9 x 0.71 = 0.639.  Both columns are
+   reproduced to all three decimals with mu = 0.640.  The entries for N = 2 and 3 match
    when the phase is taken as the principal value of the arctangent, which is evidently
    how the table was computed; with the full angle they would read 1.03 and 1.11.
 2. The stability limit, found by scanning all wave numbers: c dt/dx <= 1/sqrt(2), as the
    report states.
-3. What the scheme and the three-hourly smoothing each do to a wave's amplitude, next to
+3. What the scheme and the smoothing each do to a wave's amplitude in three hours, next to
    what the modern numerics' filter does, which is what README.md quotes when it compares
    the damping of the two.
 
@@ -46,7 +44,7 @@ TABLE = {  # N: (advection, gravity) relative phase speeds, Phillips (1979) Tabl
     2: (0.000, 0.000), 3: (0.104, 0.550), 4: (0.319, 0.911), 5: (0.496, 0.891), 6: (0.621, 0.902),
     8: (0.769, 0.930), 10: (0.847, 0.950), 12: (0.891, 0.963), 20: (0.960, 0.985),
 }
-MU = 0.640                      # gravity-wave Courant number that reproduces the table
+MU = 0.640                      # gravity-wave Courant number of the table: 0.9 x 0.71, rounded
 SIGMA = MU * 25.0 / 310.0       # a 25 m/s wind against a 310 m/s gravity wave
 CHI = math.pi / 4               # the wind blows along the grid diagonal
 
@@ -103,19 +101,21 @@ def stability():
 def damping():
     print("3. Amplitude left after three hours, wave along a grid line, N grid lengths long")
     print("   original numerics: 36 steps of the Lax-Wendroff scheme on grid A, for the fastest gravity wave")
-    print("   (c dt/dx = 0.26 at 60N) and for a feature carried by a 25 m/s wind (0.02), and one pass of the")
-    print("   smoothing, 1 - sin^4(pi/N), which grids B and C get every three hours and grid A does not")
+    print("   (c dt/dx = 0.26 at 60N) and for a feature carried by a 25 m/s wind (0.02); the smoothing,")
+    print("   1 - sin^4(pi/N) per pass, which grids B and C get and grid A does not: one pass in three")
+    print("   hours in 1979, six passes (every half hour) in the operational model of 1988")
     print("   modern numerics: the fourth-order filter, 0.004 per step, over the 22.5 steps grid A takes")
     print("   in three hours and the 90 steps grid C takes")
-    print("    N    original: gravity   carried   smoothing     modern filter: grid A   grid C")
+    print("    N    original: gravity   carried   smoothing: 1979   1988     modern filter: grid A   grid C")
     for n in (2, 3, 4, 6, 8, 12, 20):
         a = 2 * math.pi / n
         s = math.cos(a / 2)
         lg = abs(amplification(gamma_gravity(a, 0.0, 0.26), s)) ** 36
         la = abs(amplification(gamma_advection(a, 0.0, 0.02, 0.0), s)) ** 36
         f4 = 1.0 - 0.004 * (2.0 - 2.0 * math.cos(a)) ** 2
-        print("   %2d            %.3f      %.3f      %.3f                    %.3f    %.3f"
-              % (n, lg, la, 1 - math.sin(math.pi / n) ** 4, f4 ** 22.5, f4 ** 90))
+        sm = 1 - math.sin(math.pi / n) ** 4
+        print("   %2d            %.3f      %.3f             %.3f  %.3f                    %.3f    %.3f"
+              % (n, lg, la, sm, sm ** 6, f4 ** 22.5, f4 ** 90))
 
 
 if __name__ == "__main__":
