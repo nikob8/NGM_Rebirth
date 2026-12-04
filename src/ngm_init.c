@@ -1,0 +1,384 @@
+/*
+ * ngm_init.c - initial states: idealised test cases and real analyses
+ */
+#include "ngm.h"
+
+static void earth_to_grid(const NgmModel *M, double lon, double ue, double vn, double *ug, double *vg)
+{
+    double lam = (lon - M->cfg.lonc - 90.0) * NGM_D2R;
+    double s = sin(lam), c = cos(lam);
+    *ug = -ue * s - vn * c;
+    *vg = ue * c - vn * s;
+}
+
+static void smooth121(real *f, int nx, int ny, real *tmp, int passes)
+{
+    for (int p = 0; p < passes; p++) {
+        memcpy(tmp, f, sizeof(real) * nx * ny);
+        for (int j = 1; j < ny - 1; j++)
+            for (int i = 1; i < nx - 1; i++) {
+                int ij = j * nx + i;
+                f[ij] = 0.25 * tmp[ij] + 0.125 * (tmp[ij - 1] + tmp[ij + 1] + tmp[ij - nx] + tmp[ij + nx]) +
+                        0.0625 * (tmp[ij - nx - 1] + tmp[ij - nx + 1] + tmp[ij + nx - 1] + tmp[ij + nx + 1]);
+            }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Jablonowski-Williamson (2006) baroclinic wave                       */
+/* ------------------------------------------------------------------ */
+
+void ngm_init_baroclinic(NgmModel *M, int moist, double pert_lon, double pert_lat, double pert_amp)
+{
+    const double u0 = 35.0, eta0 = 0.252, etat = 0.2, T0 = 288.0, gam = 0.005, dT = 4.8e5;
+    const double a = NGM_AE, om = NGM_OMEGA;
+    const int nz = M->nz;
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            double phi = g->lat[ij] * NGM_D2R, lon = g->lon[ij];
+            double sp = sin(phi), cp = cos(phi);
+            double A1 = -2.0 * pow(sp, 6) * (cp * cp + 1.0 / 3.0) + 10.0 / 63.0;
+            double A2 = 1.6 * cp * cp * cp * (sp * sp + 2.0 / 3.0) - NGM_PI / 4.0;
+            double c0 = pow(cos((1.0 - eta0) * NGM_PI / 2.0), 1.5);
+            g->phis[ij] = u0 * c0 * (A1 * u0 * c0 + A2 * a * om);
+            g->ps[ij] = NGM_P0;
+            g->land[ij] = 0.0;
+            /* great-circle distance to the perturbation centre */
+            double pl = pert_lon * NGM_D2R, pp = pert_lat * NGM_D2R;
+            double cd = sin(pp) * sp + cos(pp) * cp * cos(lon * NGM_D2R - pl);
+            if (cd > 1) cd = 1;
+            if (cd < -1) cd = -1;
+            double rr = a * atan2(sqrt(1 - cd * cd), cd) / (a / 10.0);
+            double up = pert_amp * exp(-rr * rr);
+            for (int k = 0; k < nz; k++) {
+                double eta = M->sigf[k], ev = (eta - eta0) * NGM_PI / 2.0;
+                double ce = cos(ev);
+                double tbar = T0 * pow(eta, NGM_RD * gam / NGM_G);
+                if (eta < etat) tbar += dT * pow(etat - eta, 5);
+                double T = tbar + 0.75 * (eta * NGM_PI * u0 / NGM_RD) * sin(ev) * sqrt(ce) *
+                           (A1 * 2.0 * u0 * pow(ce, 1.5) + A2 * a * om);
+                double s2 = sin(2.0 * phi);
+                double ue = u0 * pow(ce, 1.5) * s2 * s2 + up;
+                double ug, vg;
+                earth_to_grid(M, lon, ue, 0.0, &ug, &vg);
+                size_t o = (size_t)k * n2 + ij;
+                g->u[o] = ug;
+                g->v[o] = vg;
+                double qv = 0.0;
+                if (moist) {
+                    double rh = 0.85 * pow(eta, 1.5);
+                    qv = rh * ngm_qsat(T, eta * NGM_P0);
+                    if (qv > 0.02) qv = 0.02;
+                    T = T / (1.0 + 0.608 * qv);   /* keep the virtual temperature of the balanced state */
+                }
+                g->q[o] = qv;
+                g->th[o] = T / M->ck[k];
+            }
+            /* aquaplanet with sea temperature tied to the lowest-layer air */
+            double Ts = g->th[(size_t)(nz - 1) * n2 + ij] * M->ck[nz - 1] + 1.0;
+            g->tg[ij] = g->tdeep[ij] = Ts;
+            g->z0[ij] = 1e-4; g->alb[ij] = 0.08; g->wet[ij] = 1.0;
+        }
+    }
+    ngm_merge_terrain(M);
+    ngm_sync_grids(M);
+}
+
+/* ------------------------------------------------------------------ */
+/* atmosphere at rest over a mountain (checks the pressure-gradient force) */
+/* ------------------------------------------------------------------ */
+
+static double rest_temp(double p, int tropical)
+{
+    if (!tropical) {
+        double T = 288.0 * pow(p / NGM_P0, 0.19);
+        return T < 210.0 ? 210.0 : T;
+    }
+    /* warm troposphere, sharp cold tropopause at 100 hPa, stratosphere warming upward */
+    if (p >= 1.0e4) return 300.0 * pow(p / NGM_P0, 0.19);
+    return 300.0 * pow(0.1, 0.19) * pow(1.0e4 / p, 0.1);
+}
+
+/* height of pressure p in the resting atmosphere, by numerical integration */
+static double rest_ps(double zs, int tropical)
+{
+    /* integrate d(ln p) = -g dz / (R T) upward from 1000 hPa in small steps */
+    double lp = log(NGM_P0), z = 0.0;
+    const double dz = 5.0;
+    while (z < zs) {
+        double h = zs - z < dz ? zs - z : dz;
+        double T = rest_temp(exp(lp), tropical);
+        lp -= NGM_G * h / (NGM_RD * T);
+        z += h;
+    }
+    return exp(lp);
+}
+
+void ngm_init_rest_at(NgmModel *M, double mountain_height, double lat0, double lon0, double halfwidth, int tropical)
+{
+    const int nz = M->nz;
+    double xm, ym;
+    ngm_latlon_to_xy(M, lat0, lon0, &xm, &ym);
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            double x = g->x0 + (ij % g->nx) * g->dx, y = g->y0 + (ij / g->nx) * g->dx;
+            double r2 = ((x - xm) * (x - xm) + (y - ym) * (y - ym)) / (halfwidth * halfwidth);
+            g->phis[ij] = NGM_G * mountain_height * exp(-r2);
+            g->land[ij] = g->phis[ij] > 50.0 ? 1.0 : 0.0;
+        }
+    }
+    ngm_merge_terrain(M);
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            double ps = rest_ps(g->phis[ij] / NGM_G, tropical);
+            g->ps[ij] = ps;
+            double sk = pow(ps / NGM_P0, NGM_KAPPA);
+            for (int k = 0; k < nz; k++) {
+                size_t o = (size_t)k * n2 + ij;
+                /* layer-mean temperature of the resting profile */
+                double T = 0;
+                for (int s = 0; s < 8; s++) {
+                    double sg = M->sigh[k] + (s + 0.5) / 8.0 * M->dsig[k];
+                    T += rest_temp(sg * ps, tropical) / 8.0;
+                }
+                g->th[o] = T / (M->ck[k] * sk);
+                g->u[o] = g->v[o] = g->q[o] = 0.0;
+            }
+            g->tg[ij] = g->tdeep[ij] = rest_temp(ps, tropical);
+        }
+    }
+    ngm_sync_grids(M);
+}
+
+void ngm_init_rest(NgmModel *M, double mountain_height)
+{
+    ngm_init_rest_at(M, mountain_height, 40.0, -105.0, 1.0e6, 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* real analysis on pressure levels                                    */
+/* ------------------------------------------------------------------ */
+
+typedef struct { int i0, i1, j0, j1; double wx, wy; } LLW;
+
+static void ll_weights(const NgmAnalysis *A, double lat, double lon, LLW *w)
+{
+    double fj = (lat - A->lat0) / A->dlat;
+    if (fj < 0) fj = 0;
+    if (fj > A->nlat - 1) fj = A->nlat - 1;
+    int j0 = (int)floor(fj);
+    if (j0 > A->nlat - 2) j0 = A->nlat - 2;
+    w->j0 = j0; w->j1 = j0 + 1; w->wy = fj - j0;
+    double fi = (lon - A->lon0) / A->dlon;
+    double per = 360.0 / A->dlon;
+    while (fi < 0) fi += per;
+    while (fi >= per) fi -= per;
+    int i0 = (int)floor(fi);
+    w->wx = fi - i0;
+    w->i0 = i0 % A->nlon;
+    w->i1 = (i0 + 1) % A->nlon;
+}
+
+static inline double ll_get(const float *f, int nlon, const LLW *w)
+{
+    return (1 - w->wy) * ((1 - w->wx) * f[w->j0 * nlon + w->i0] + w->wx * f[w->j0 * nlon + w->i1]) +
+           w->wy * ((1 - w->wx) * f[w->j1 * nlon + w->i0] + w->wx * f[w->j1 * nlon + w->i1]);
+}
+
+/* The model has a wall at the equator with a symmetry condition, so the starting fields
+ * are made symmetric there: weight 1 at the equator falling to 0 at 20N, as the NGM did.
+ * Returns the weight given to the symmetric part; 0 if the analysis lacks the mirror row. */
+static double sym_weight(const NgmAnalysis *A, double lat)
+{
+    const double band = 20.0;
+    if (lat >= band) return 0.0;
+    double south = A->dlat > 0 ? A->lat0 : A->lat0 + (A->nlat - 1) * A->dlat;
+    if (-lat < south) return 0.0;
+    return 0.5 * (1.0 + cos(NGM_PI * lat / band));
+}
+
+int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
+{
+    const int nz = M->nz, nl = A->nlev;
+    if (nl < 3 || nl > 64) return -1;
+    /* order the levels from the top down */
+    int ord[64];
+    for (int i = 0; i < nl; i++) ord[i] = i;
+    for (int i = 0; i < nl; i++)
+        for (int j = i + 1; j < nl; j++)
+            if (A->plev[ord[j]] < A->plev[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
+    double lnp[64], zc[64], tc[64], uc[64], vc[64], qc[64];
+    for (int l = 0; l < nl; l++) lnp[l] = log(A->plev[ord[l]] * 100.0);
+    const size_t an2 = (size_t)A->nlat * A->nlon;
+
+    /* surface description first, so that terrain can be reconciled between grids */
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            LLW w, wm;
+            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij];
+            double ws = sym_weight(A, lat);
+            ll_weights(A, lat, g->lon[ij], &w);
+            ll_weights(A, -lat, g->lon[ij], &wm);
+            double zs = ll_get(A->zs, A->nlon, &w);
+            double lsm = ll_get(A->lsm, A->nlon, &w);
+            double ice = A->ice ? ll_get(A->ice, A->nlon, &w) : 0.0;
+            if (ws > 0) {
+                zs += ws * 0.5 * (ll_get(A->zs, A->nlon, &wm) - zs);
+                lsm += ws * 0.5 * (ll_get(A->lsm, A->nlon, &wm) - lsm);
+                if (A->ice) ice += ws * 0.5 * (ll_get(A->ice, A->nlon, &wm) - ice);
+            }
+            g->phis[ij] = NGM_G * (zs > 0 ? zs : 0.0);
+            g->land[ij] = lsm;
+            g->ice[ij] = ice;
+        }
+        /* remove the two-gridlength component the unstaggered grid cannot carry */
+        smooth121(g->phis, g->nx, g->ny, g->w1, gi == 0 ? 1 : 2);
+        /* and soften the mountains that stand against the equatorial wall */
+        memcpy(g->w2, g->phis, sizeof(real) * n2);
+        smooth121(g->w2, g->nx, g->ny, g->w1, 4);
+        for (size_t ij = 0; ij < n2; ij++) {
+            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij];
+            if (lat < 12.0) g->phis[ij] += 0.5 * (1.0 + cos(NGM_PI * lat / 12.0)) * (g->w2[ij] - g->phis[ij]);
+        }
+        for (size_t ij = 0; ij < n2; ij++) if (g->phis[ij] < 0) g->phis[ij] = 0;
+    }
+    ngm_merge_terrain(M);
+
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            LLW w, wm;
+            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij], lon = g->lon[ij];
+            double ws = sym_weight(A, lat);
+            ll_weights(A, lat, lon, &w);
+            ll_weights(A, -lat, lon, &wm);
+            for (int l = 0; l < nl; l++) {
+                size_t o = (size_t)ord[l] * an2;
+                zc[l] = ll_get(A->z + o, A->nlon, &w);
+                tc[l] = ll_get(A->t + o, A->nlon, &w);
+                uc[l] = ll_get(A->u + o, A->nlon, &w);
+                vc[l] = ll_get(A->v + o, A->nlon, &w);
+                qc[l] = ll_get(A->q + o, A->nlon, &w);
+                if (ws > 0) {
+                    zc[l] += ws * 0.5 * (ll_get(A->z + o, A->nlon, &wm) - zc[l]);
+                    tc[l] += ws * 0.5 * (ll_get(A->t + o, A->nlon, &wm) - tc[l]);
+                    uc[l] += ws * 0.5 * (ll_get(A->u + o, A->nlon, &wm) - uc[l]);
+                    qc[l] += ws * 0.5 * (ll_get(A->q + o, A->nlon, &wm) - qc[l]);
+                    vc[l] -= ws * 0.5 * (ll_get(A->v + o, A->nlon, &wm) + vc[l]);   /* odd */
+                }
+            }
+            /* surface pressure: where the analysed height equals the model terrain */
+            double zs = g->phis[ij] / NGM_G, lps;
+            if (zs <= zc[nl - 1]) {
+                /* below the lowest analysed level: extrapolate with a standard lapse rate */
+                double T1 = tc[nl - 1], dz = zc[nl - 1] - zs;
+                double Tm = T1 + 0.5 * 0.0065 * dz;
+                lps = lnp[nl - 1] + NGM_G * dz / (NGM_RD * Tm);
+            } else {
+                int l = nl - 1;
+                while (l > 1 && zc[l - 1] < zs) l--;
+                /* between levels l-1 (above) and l (below): linear in ln p */
+                double f = (zs - zc[l]) / (zc[l - 1] - zc[l]);
+                lps = lnp[l] + f * (lnp[l - 1] - lnp[l]);
+            }
+            double ps = exp(lps);
+            g->ps[ij] = ps;
+            double sk = pow(ps / NGM_P0, NGM_KAPPA);
+            /* without a mirror row to symmetrise against, at least taper the meridional wind */
+            double taper = (ws > 0 || lat >= 20.0) ? 1.0 : 0.5 * (1.0 - cos(NGM_PI * lat / 20.0));
+            for (int k = 0; k < nz; k++) {
+                double lp = log(M->sigf[k] * ps);
+                double T, ue, vn, qv;
+                if (lp <= lnp[0]) {
+                    T = tc[0]; ue = uc[0]; vn = vc[0]; qv = qc[0];
+                } else if (lp >= lnp[nl - 1]) {
+                    double dlp = lp - lnp[nl - 1];
+                    T = tc[nl - 1] * exp(dlp * NGM_RD * 0.0065 / NGM_G);
+                    ue = uc[nl - 1]; vn = vc[nl - 1]; qv = qc[nl - 1];
+                } else {
+                    int l = 1;
+                    while (lnp[l] < lp) l++;
+                    double f = (lp - lnp[l - 1]) / (lnp[l] - lnp[l - 1]);
+                    T = tc[l - 1] + f * (tc[l] - tc[l - 1]);
+                    ue = uc[l - 1] + f * (uc[l] - uc[l - 1]);
+                    vn = vc[l - 1] + f * (vc[l] - vc[l - 1]);
+                    qv = qc[l - 1] + f * (qc[l] - qc[l - 1]);
+                }
+                if (qv < 1e-7) qv = 1e-7;
+                double qs = ngm_qsat(T, M->sigf[k] * ps);
+                if (qv > qs) qv = qs;
+                vn *= taper;
+                double ug, vg;
+                earth_to_grid(M, lon, ue, vn, &ug, &vg);
+                size_t o = (size_t)k * n2 + ij;
+                g->u[o] = ug; g->v[o] = vg; g->q[o] = qv;
+                g->th[o] = T / (M->ck[k] * sk);
+            }
+            /* surface properties */
+            double tair = g->th[(size_t)(nz - 1) * n2 + ij] * M->ck[nz - 1] * sk;
+            double ts = A->tsfc ? ll_get(A->tsfc, A->nlon, &w) : tair;
+            if (A->tsfc && ws > 0) ts += ws * 0.5 * (ll_get(A->tsfc, A->nlon, &wm) - ts);
+            if (!(ts > 180.0 && ts < 340.0)) ts = tair;
+            double land = g->land[ij], ice = g->ice[ij];
+            g->tg[ij] = g->tdeep[ij] = ts;
+            int snowy = (land > 0.5 && ts < 271.0) || ice > 0.5;
+            g->alb[ij] = land > 0.5 ? (snowy ? 0.55 : 0.18) : (ice > 0.5 ? 0.60 : 0.07);
+            g->wet[ij] = land > 0.5 ? (snowy ? 0.8 : 0.35) : 1.0;
+            /* effective roughness of a 90-360 km grid square: vegetation plus unresolved hills */
+            g->z0[ij] = land > 0.5 ? 1.0 + 2.0 * (zs > 1000.0 ? 1.0 : zs / 1000.0) : (ice > 0.5 ? 0.01 : 1e-4);
+        }
+        if (gi == 0) {
+            real *sf[] = { g->land, g->ice, g->tg, g->tdeep, g->alb, g->wet, g->z0 };
+            for (int f = 0; f < 7; f++) ngm_equator_fill(g, sf[f]);
+        }
+    }
+    ngm_sync_grids(M);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* analysis file held in memory ("NGMA1" format, see tools/fetch_era5.py) */
+/* ------------------------------------------------------------------ */
+
+int ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int date[4], float **owned)
+{
+    const unsigned char *b = (const unsigned char *)buf;
+    int dims[3];
+    double geo[4];
+    if (nbytes < 66 || memcmp(b, "NGMA1\n", 6) != 0) return -2;
+    memcpy(dims, b + 6, 12);
+    memcpy(geo, b + 18, 32);
+    memcpy(date, b + 50, 16);
+    int nlat = dims[0], nlon = dims[1], nlev = dims[2];
+    if (nlat < 2 || nlon < 2 || nlev < 3 || nlev > 64 || nlat > 4000 || nlon > 8000) return -2;
+    size_t n2 = (size_t)nlat * nlon, total = nlev + 5 * n2 * nlev + 4 * n2;
+    if (nbytes < 66 + total * sizeof(float)) return -3;
+    float *f = (float *)malloc(total * sizeof(float));
+    if (!f) return -4;
+    memcpy(f, b + 66, total * sizeof(float));
+    memset(a, 0, sizeof(*a));
+    a->nlat = nlat; a->nlon = nlon; a->nlev = nlev;
+    a->lat0 = geo[0]; a->dlat = geo[1]; a->lon0 = geo[2]; a->dlon = geo[3];
+    a->plev = f;
+    float *p = f + nlev;
+    a->z = p; p += n2 * nlev;
+    a->t = p; p += n2 * nlev;
+    a->u = p; p += n2 * nlev;
+    a->v = p; p += n2 * nlev;
+    a->q = p; p += n2 * nlev;
+    a->zs = p; p += n2;
+    a->lsm = p; p += n2;
+    a->tsfc = p; p += n2;
+    a->ice = p;
+    *owned = f;
+    return 0;
+}

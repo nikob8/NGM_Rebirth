@@ -1,0 +1,33 @@
+{
+ "name": "Storm of the Century, 12 March 1993",
+ "start": "1993-03-12T12:00Z",
+ "hours": 48,
+ "source": "ERA5 reanalysis (ECMWF / Copernicus C3S) via the WeatherBench 2 archive, 1.5 degree",
+ "analyses": [
+  {
+   "hour": 0,
+   "file": "analysis_000.ngma",
+   "valid": "1993-03-12T12:00Z"
+  },
+  {
+   "hour": 12,
+   "file": "analysis_012.ngma",
+   "valid": "1993-03-13T00:00Z"
+  },
+  {
+   "hour": 24,
+   "file": "analysis_024.ngma",
+   "valid": "1993-03-13T12:00Z"
+  },
+  {
+   "hour": 36,
+   "file": "analysis_036.ngma",
+   "valid": "1993-03-14T00:00Z"
+  },
+  {
+   "hour": 48,
+   "file": "analysis_048.ngma",
+   "valid": "1993-03-14T12:00Z"
+  }
+ ]
+}

@@ -1,0 +1,81 @@
+{
+ "cases": [
+  {
+   "id": "superstorm93",
+   "name": "Storm of the Century, from 12 UTC 12 March 1993",
+   "start": "1993-03-12T12:00:00Z",
+   "hours": 48,
+   "lengths": [
+    24,
+    36,
+    48
+   ],
+   "every": 3,
+   "analysis": "demo/superstorm93/analysis_000.json",
+   "preview": {
+    "meta": "demo/superstorm93/meta.json",
+    "frame": "demo/superstorm93/a_000.json"
+   },
+   "verification": {
+    "12": "demo/superstorm93/a_012.json",
+    "24": "demo/superstorm93/a_024.json",
+    "36": "demo/superstorm93/a_036.json",
+    "48": "demo/superstorm93/a_048.json"
+   },
+   "watch": {
+    "lat": [
+     24.0,
+     48.0
+    ],
+    "lon": [
+     -98.0,
+     -62.0
+    ]
+   }
+  },
+  {
+   "id": "blizzard96",
+   "name": "Blizzard of 1996, from 12 UTC 6 January 1996",
+   "start": "1996-01-06T12:00:00Z",
+   "hours": 48,
+   "lengths": [
+    24,
+    36,
+    48
+   ],
+   "every": 3,
+   "analysis": "demo/blizzard96/analysis_000.json",
+   "preview": {
+    "meta": "demo/blizzard96/meta.json",
+    "frame": "demo/blizzard96/a_000.json"
+   },
+   "verification": {
+    "12": "demo/blizzard96/a_012.json",
+    "24": "demo/blizzard96/a_024.json",
+    "36": "demo/blizzard96/a_036.json",
+    "48": "demo/blizzard96/a_048.json"
+   },
+   "watch": {
+    "lat": [
+     24.0,
+     48.0
+    ],
+    "lon": [
+     -98.0,
+     -62.0
+    ]
+   }
+  },
+  {
+   "id": "ideal-moist",
+   "name": "Idealised storm track on a water planet",
+   "ideal": 1,
+   "hours": 240,
+   "lengths": [
+    120,
+    240
+   ],
+   "every": 12
+  }
+ ]
+}

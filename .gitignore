@@ -1,0 +1,7 @@
+/ngm
+/runs/*
+!/runs/.gitkeep
+/cases/.cache/
+/cases/*/preview/
+__pycache__/
+*.o

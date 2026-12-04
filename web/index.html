@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NGM Forecast Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a forecaster's desk. One control row on top, the chart as the main
+   object, verification and model notes in a narrow column beside it.
+   Single light theme by choice: the charts follow the black-ink-on-paper look of
+   the facsimile maps the NGM was read from. */
+:root {
+  color-scheme: light;
+  --page: #f2f3f5;
+  --surface: #ffffff;
+  --ink: #15171c;
+  --ink-2: #5a6070;
+  --hairline: #dcdfe5;
+  --accent: #1b64be;
+  --accent-soft: #e6effb;
+  --warn: #a8480c;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+header.top h1 { font-family: var(--font-mono); font-weight: 600; font-size: 22px; letter-spacing: 0.04em; margin: 0; }
+header.top p { margin: 0; color: var(--ink-2); max-width: 60ch; }
+.chip { margin-left: auto; font-family: var(--font-mono); font-size: 12px; padding: 3px 9px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); color: var(--ink-2); white-space: nowrap; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px; padding: 14px 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field label, .field .lab { font-size: 12px; color: var(--ink-2); }
+select, input[type="date"] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid #c3c8d1; border-radius: 6px; padding: 7px 9px; min-width: 0; max-width: 100%; }
+button { font: inherit; cursor: pointer; }
+.btn { background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 16px; font-weight: 500; }
+.btn:hover { background: #17559f; }
+.btn.ghost { background: var(--surface); color: var(--ink); border-color: #c3c8d1; }
+.btn.ghost:hover { background: #f3f5f8; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.progress { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.progress .bar { height: 6px; background: #e7eaef; border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
+.progress .msg { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); min-height: 1.4em; }
+.progress .msg.err { color: var(--warn); }
+.newcase { display: none; flex-wrap: wrap; align-items: end; gap: 10px; flex-basis: 100%; border-top: 1px solid var(--hairline); padding-top: 12px; }
+.newcase.on { display: flex; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px; }
+.chart { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.chart-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #c3c8d1; border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); color: var(--ink); padding: 6px 11px; font-size: 13.5px; border-right: 1px solid #dfe2e8; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg button:disabled { color: #a7acb7; cursor: default; }
+.chart-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; }
+.chart-title h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
+.chart-title .valid { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); }
+.canvas-wrap { position: relative; width: 100%; max-width: 860px; margin: 0 auto; aspect-ratio: 1 / 1; }
+canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); touch-action: pan-y; }
+.tip { position: absolute; pointer-events: none; background: rgba(21, 23, 28, 0.94); color: #fff; border-radius: 6px; padding: 7px 9px; font-size: 12.5px; line-height: 1.4; display: none; max-width: 240px; z-index: 2; }
+.tip .pos { font-family: var(--font-mono); color: #c9cfdb; }
+.tip .row { display: flex; justify-content: space-between; gap: 12px; }
+.tip .row b { font-family: var(--font-mono); font-weight: 600; }
+.empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--ink-2); pointer-events: none; }
+.legend { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); max-width: 860px; margin: 0 auto; width: 100%; }
+.legend .scale { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.legend .swatches { display: inline-flex; }
+.legend .swatches span { display: inline-flex; flex-direction: column; align-items: flex-start; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.legend .swatches i { display: block; width: 38px; height: 10px; }
+.legend .lines { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.legend .key svg { flex: none; }
+.timebar { display: flex; align-items: center; gap: 12px; max-width: 860px; margin: 0 auto; width: 100%; }
+.timebar input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.timebar .lead { font-family: var(--font-mono); font-size: 13px; min-width: 5.5ch; text-align: right; }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.panel { padding: 14px 16px; }
+.panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.panel p { margin: 0 0 8px; color: var(--ink-2); font-size: 13.5px; }
+.panel p:last-child { margin-bottom: 0; }
+.tablewrap { overflow-x: auto; }
+.tablewrap + .note { margin: 8px 0 12px; }
+.panel .note:last-child { margin-bottom: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+th { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+td.dim { color: var(--ink-2); }
+th.tablehead { text-align: left; color: var(--ink); font-weight: 600; font-size: 12.5px; padding-top: 2px; }
+dl.facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+dl.facts dt { color: var(--ink-2); }
+dl.facts dd { margin: 0; }
+.note { font-size: 12.5px; color: var(--ink-2); }
+a { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .progress .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>NGM</h1>
+    <p>A working re-creation of the Nested Grid Model, the forecast model the U.S. National Weather Service ran from 1985 into the 2000s.</p>
+    <span class="chip" id="modechip">starting</span>
+  </header>
+
+  <section class="controls" aria-label="Run a forecast">
+    <div class="field">
+      <label for="case">Start from</label>
+      <select id="case"></select>
+    </div>
+    <div class="field">
+      <label for="hours">Forecast length</label>
+      <select id="hours"></select>
+    </div>
+    <div class="field">
+      <label for="layout">Grids</label>
+      <select id="layout">
+        <option value="2">A + B + C (1985 set-up)</option>
+        <option value="1">A + B</option>
+        <option value="0">A only (hemisphere)</option>
+        <option value="3">1991 two-grid set-up</option>
+      </select>
+    </div>
+    <button class="btn" id="run" type="button">Run forecast</button>
+    <button class="btn ghost" id="newbtn" type="button" hidden>Another date</button>
+    <div class="progress" aria-live="polite">
+      <div class="bar"><i id="bar"></i></div>
+      <div class="msg" id="msg"></div>
+    </div>
+    <div class="newcase" id="newcase">
+      <div class="field">
+        <label for="ndate">Date (1959 to 2021)</label>
+        <input type="date" id="ndate" min="1959-01-02" max="2021-12-29" value="1996-01-06">
+      </div>
+      <div class="field">
+        <label for="ncycle">Start hour</label>
+        <select id="ncycle"><option>00</option><option selected>12</option><option>06</option><option>18</option></select>
+      </div>
+      <button class="btn ghost" id="fetch" type="button">Fetch analyses</button>
+      <span class="note">Downloads ERA5 reanalysis for that time and the two days after it, about 40 MB.</span>
+    </div>
+  </section>
+
+  <section class="stage">
+    <div class="card chart">
+      <div class="chart-head">
+        <div class="seg" id="products" role="group" aria-label="Chart"></div>
+        <div class="seg" id="sources" role="group" aria-label="What to show">
+          <button type="button" data-v="f">Forecast</button>
+          <button type="button" data-v="a">Analysis</button>
+          <button type="button" data-v="d">Forecast error</button>
+        </div>
+        <div class="seg" id="views" role="group" aria-label="Map area">
+          <button type="button" data-v="na">North America</button>
+          <button type="button" data-v="hemi">Hemisphere</button>
+        </div>
+      </div>
+      <div class="chart-title">
+        <h2 id="ctitle">Sea-level pressure</h2>
+        <span class="valid" id="valid"></span>
+      </div>
+      <div class="canvas-wrap" id="cwrap">
+        <canvas id="map" role="img" aria-label="Weather chart"></canvas>
+        <div class="empty" id="empty">Loading the model</div>
+        <div class="tip" id="tip"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="timebar">
+        <button class="btn ghost" id="play" type="button" aria-label="Play">Play</button>
+        <input type="range" id="time" min="0" max="0" step="1" value="0" aria-label="Forecast hour">
+        <span class="lead" id="lead">+0 h</span>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="card panel">
+        <h3>How the forecast scored</h3>
+        <p id="scorenote">Run a forecast to compare it with what happened.</p>
+        <div class="tablewrap"><table id="scores" hidden>
+          <thead>
+            <tr><th rowspan="2">Lead</th><th colspan="2">Pressure error, hPa</th><th colspan="2">500 mb error, m</th></tr>
+            <tr><th>model</th><th>no change</th><th>model</th><th>no change</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="note" id="scorefoot" hidden>Root-mean-square error over the innermost grid north of 20°N, against the ERA5 analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.</p>
+        <div class="tablewrap"><table id="lows" hidden>
+          <thead>
+            <tr><th colspan="5" class="tablehead" id="lowhead">Storm centre, hPa</th></tr>
+            <tr><th>Lead</th><th>model</th><th>analysis</th><th>gap</th><th>km off</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="note" id="lowfoot" hidden></p>
+      </div>
+      <div class="card panel">
+        <h3>The model</h3>
+        <dl class="facts" id="facts"></dl>
+      </div>
+      <div class="card panel">
+        <h3>Same as the original, and not</h3>
+        <p>Like the NGM: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, Kuo convection, rain where humidity passes 90%, and a bulk surface layer.</p>
+        <p>Unlike it: time stepping is Runge-Kutta with fourth-order differences instead of the NGM's Lax-Wendroff scheme, radiation is simplified, and starts come from the modern ERA5 reanalysis instead of the regional analysis of the day, so the model begins from a better picture of the atmosphere than forecasters had.</p>
+      </div>
+    </aside>
+  </section>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

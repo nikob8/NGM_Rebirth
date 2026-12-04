@@ -1,0 +1,1075 @@
+/* app.js - NGM forecast desk: start runs and draw the charts
+ *
+ * Works in two modes with the same page:
+ *   server   the model runs natively on the machine serving this page (server.py)
+ *   browser  the model runs here, as WebAssembly in a worker
+ */
+'use strict';
+
+/* ------------------------------------------------------------------ */
+/* colour scales: one hue for magnitude, two hues and a neutral for sign */
+/* ------------------------------------------------------------------ */
+const BLUES = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0f4a96', '#0e3d7e'];
+const ORANGES = ['#fdebdf', '#fbd3bb', '#f8b68f', '#f59762', '#f47230', '#cf5a1e', '#a44412', '#7a310b'];
+const COOL = ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3'];      /* strong -> weak */
+const WARM = ['#f4a3a3', '#ec4647', '#c22f30', '#8e1f20'];      /* weak -> strong */
+const NEUTRAL = '#efefef';
+const INK = '#15171c', INK2 = '#5a6070', SURFACE = '#ffffff', LAND = '#f0eee8', COAST = '#7d8492', BORDER = '#b9bec8';
+
+function seq(breaks, ramp) {
+  const n = breaks.length, colors = [null];
+  for (let i = 0; i < n; i++) colors.push(ramp[Math.min(ramp.length - 1, Math.round(i * (ramp.length - 1) / Math.max(1, n - 1)))]);
+  return { breaks, colors };
+}
+function div(pos, mid) {
+  /* pos: positive breaks, mirrored for the negative arm */
+  const breaks = pos.slice().reverse().map((v) => -v).concat(pos);
+  const k = pos.length;
+  const cool = COOL.slice(0, k), warm = WARM.slice(0, k);
+  return { breaks, colors: cool.concat([mid === undefined ? null : mid], warm) };
+}
+
+/* ------------------------------------------------------------------ */
+/* charts, after the panels of the NGM four-panel facsimile map         */
+/* ------------------------------------------------------------------ */
+const PRODUCTS = [
+  {
+    id: 'sfc', tab: 'Surface',
+    title: 'Sea-level pressure, 1000-500 mb thickness and precipitation',
+    fill: { field: 'precip12', label: 'Precipitation', unit: 'mm', ...seq([1, 2.5, 5, 10, 15, 25, 40, 60], BLUES) },
+    lines: [
+      { field: 'thick', every: 60, dash: [6, 4], color: INK2, width: 1, heavy: 5400, key: '1000-500 mb thickness every 60 m, 5400 heavy', unit: 'm' },
+      { field: 'mslp', every: 4, color: INK, width: 1.2, label: true, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
+    ],
+    marks: 'mslp',
+    tip: [['mslp', 'Pressure', 'hPa', 1], ['precip12', 'Precipitation', 'mm', 1], ['thick', 'Thickness', 'm', 0], ['tsfc', 'Air temperature', '°C', 1]],
+    diff: { field: 'mslp', label: 'Sea-level pressure, forecast minus analysis', unit: 'hPa', ...div([2, 4, 8, 12]) },
+  },
+  {
+    id: 'z500', tab: '500 mb',
+    title: '500 mb height and absolute vorticity',
+    fill: { field: 'avor500', label: 'Absolute vorticity', unit: '10⁻⁵ s⁻¹', ...seq([12, 14, 16, 18, 20, 24, 28, 32], ORANGES) },
+    lines: [{ field: 'z500', every: 60, color: INK, width: 1.2, label: true, key: '500 mb height every 60 m', unit: 'm' }],
+    tip: [['z500', 'Height', 'm', 0], ['avor500', 'Vorticity', '10⁻⁵ s⁻¹', 1]],
+    diff: { field: 'z500', label: '500 mb height, forecast minus analysis', unit: 'm', ...div([10, 20, 40, 80]) },
+  },
+  {
+    id: 'z700', tab: '700 mb',
+    title: '700 mb height and mean relative humidity',
+    fill: { field: 'rh', label: 'Mean relative humidity, surface to 500 mb', unit: '%', ...seq([50, 60, 70, 80, 90], BLUES.slice(0, 6)) },
+    lines: [{ field: 'z700', every: 30, color: INK, width: 1.2, label: true, key: '700 mb height every 30 m', unit: 'm' }],
+    tip: [['z700', 'Height', 'm', 0], ['rh', 'Humidity', '%', 0]],
+    diff: { field: 'z700', label: '700 mb height, forecast minus analysis', unit: 'm', ...div([10, 20, 40, 80]) },
+  },
+  {
+    id: 'vv', tab: 'Vertical motion',
+    title: '700 mb vertical motion and sea-level pressure',
+    fill: { field: 'omega700', label: 'Vertical motion (blue rising, red sinking)', unit: 'µb/s', ...div([2, 4, 8, 12]) },
+    lines: [{ field: 'mslp', every: 4, color: INK, width: 1.2, label: true, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' }],
+    marks: 'mslp',
+    tip: [['omega700', 'Vertical motion', 'µb/s', 1], ['mslp', 'Pressure', 'hPa', 1]],
+    diff: { field: 'mslp', label: 'Sea-level pressure, forecast minus analysis', unit: 'hPa', ...div([2, 4, 8, 12]) },
+  },
+  {
+    id: 't850', tab: '850 mb temp',
+    title: '850 mb temperature and sea-level pressure',
+    fill: { field: 't850', label: '850 mb temperature', unit: '°C', ...div([2, 6, 12, 20], NEUTRAL) },
+    lines: [
+      { field: 'mslp', every: 4, color: INK2, width: 1, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
+      { field: 't850', levels: [0], color: INK, width: 2, label: true, key: 'Freezing line at 850 mb', unit: '°C' },
+    ],
+    tip: [['t850', '850 mb temperature', '°C', 1], ['mslp', 'Pressure', 'hPa', 1]],
+    diff: { field: 't850', label: '850 mb temperature, forecast minus analysis', unit: '°C', ...div([1, 2, 4, 8]) },
+  },
+  {
+    id: 'jet', tab: 'Jet stream',
+    title: '250 mb wind speed and 500 mb height',
+    fill: { field: 'wind250', label: '250 mb wind speed', unit: 'm/s', ...seq([30, 40, 50, 60, 70, 80, 90], ORANGES) },
+    lines: [{ field: 'z500', every: 60, color: INK, width: 1.2, label: true, key: '500 mb height every 60 m', unit: 'm' }],
+    tip: [['wind250', '250 mb wind', 'm/s', 0], ['z500', '500 mb height', 'm', 0]],
+    diff: { field: 'wind250', label: '250 mb wind speed, forecast minus analysis', unit: 'm/s', ...div([5, 10, 20, 30]) },
+  },
+];
+
+const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land'];
+const EDGE = 3;       /* rows at a nest edge that are not drawn */
+const SCORE_EDGE = 9; /* rows at a nest edge left out of the scores */
+
+/* ------------------------------------------------------------------ */
+/* state                                                               */
+/* ------------------------------------------------------------------ */
+const S = {
+  mode: null, info: null, cases: [], caseId: null,
+  meta: null, start: null,
+  frames: { f: new Map(), a: new Map() },
+  product: 'sfc', view: 'na', source: 'f', hour: 0,
+  running: false, follow: true, playing: false, timer: null,
+  basemap: null, proj: null, samplers: new Map(), worker: null, runId: null, poll: null,
+};
+const $ = (id) => document.getElementById(id);
+
+/* ------------------------------------------------------------------ */
+/* frames                                                              */
+/* ------------------------------------------------------------------ */
+function parseFrame(meta, buffer) {
+  const all = new Float32Array(buffer);
+  let pos = 0;
+  return meta.grids.map((g) => {
+    const n = g.nx * g.ny, o = {};
+    for (const f of meta.fields) { o[f] = all.subarray(pos, pos + n); pos += n; }
+    return o;
+  });
+}
+
+function hoursFor(source) {
+  const f = [...S.frames.f.keys()].sort((a, b) => a - b);
+  const a = [...S.frames.a.keys()].sort((x, y) => x - y);
+  if (source === 'a') return a;
+  if (source === 'd') return a.filter((h) => S.frames.f.has(h));
+  return f;
+}
+
+/* field values on every grid for the chart being drawn; null if not available */
+function fieldOn(name, source, hour) {
+  const F = S.frames.f.get(hour), A = S.frames.a.get(hour);
+  if (source === 'd') {
+    if (!F || !A) return null;
+    return F.map((g, gi) => {
+      const out = new Float32Array(g[name].length), a = A[gi][name], f = g[name];
+      for (let i = 0; i < out.length; i++) out[i] = f[i] - a[i];
+      return out;
+    });
+  }
+  const fr = source === 'a' ? A : F;
+  if (!fr) return null;
+  if (name === 'precip12') {
+    if (source === 'a') return null;
+    const prev = S.frames.f.get(hour - 12);
+    if (!prev) return fr.map((g) => g.precip);
+    return fr.map((g, gi) => {
+      const out = new Float32Array(g.precip.length), p = prev[gi].precip, c = g.precip;
+      for (let i = 0; i < out.length; i++) out[i] = c[i] - p[i];
+      return out;
+    });
+  }
+  return fr.map((g) => g[name]);
+}
+
+/* ------------------------------------------------------------------ */
+/* map geometry                                                        */
+/* ------------------------------------------------------------------ */
+function project(lon, lat) {
+  const m = S.meta, phi = lat * Math.PI / 180, lam = (lon - m.lonc - 90) * Math.PI / 180;
+  const r = m.re * Math.cos(phi) / (1 + Math.sin(phi));
+  return [r * Math.cos(lam), r * Math.sin(lam)];
+}
+function unproject(x, y) {
+  const m = S.meta, r2 = x * x + y * y, re2 = m.re * m.re;
+  let lon = Math.atan2(y, x) * 180 / Math.PI + m.lonc + 90;
+  lon = ((lon + 540) % 360) - 180;
+  return [lon, Math.asin((re2 - r2) / (re2 + r2)) * 180 / Math.PI];
+}
+function viewRect() {
+  const m = S.meta, g = m.grids[m.grids.length - 1];
+  if (S.view === 'hemi' || m.grids.length === 1) {
+    const r = m.re * 1.02;
+    return { x0: -r, x1: r, y0: -r, y1: r };
+  }
+  let x0 = g.x0 + EDGE * g.dx, x1 = g.x0 + (g.nx - 1 - EDGE) * g.dx;
+  let y0 = g.y0 + EDGE * g.dx, y1 = g.y0 + (g.ny - 1 - EDGE) * g.dx;
+  const w = x1 - x0, h = y1 - y0, s = Math.min(w, h);       /* square crop inside the grid */
+  x0 += (w - s) / 2; x1 = x0 + s; y0 += (h - s) / 2; y1 = y0 + s;
+  return { x0, x1, y0, y1 };
+}
+
+/* For a lattice of points across the canvas: which grid covers each point, and the
+ * bilinear weights there.  Finest grid wins. */
+function sampler(W, H, step) {
+  const v = viewRect(), key = [S.view, W, H, step, S.meta.grids.length].join(':');
+  if (S.samplers.has(key)) return S.samplers.get(key);
+  const nx = Math.floor(W / step) + 1, ny = Math.floor(H / step) + 1, n = nx * ny;
+  const gid = new Int8Array(n).fill(-1), idx = new Int32Array(n), wx = new Float32Array(n), wy = new Float32Array(n);
+  const m = S.meta, re2 = m.re * m.re;
+  for (let J = 0; J < ny; J++) {
+    const y = v.y1 - (J * step / H) * (v.y1 - v.y0);
+    for (let I = 0; I < nx; I++) {
+      const x = v.x0 + (I * step / W) * (v.x1 - v.x0), k = J * nx + I;
+      for (let gi = m.grids.length - 1; gi >= 0; gi--) {
+        const g = m.grids[gi], e = g.parent >= 0 ? EDGE : 0;
+        const fi = (x - g.x0) / g.dx, fj = (y - g.y0) / g.dx;
+        if (fi < e || fj < e || fi > g.nx - 1 - e || fj > g.ny - 1 - e) continue;
+        if (g.parent < 0 && x * x + y * y > re2) break;
+        const i0 = Math.min(Math.floor(fi), g.nx - 2), j0 = Math.min(Math.floor(fj), g.ny - 2);
+        gid[k] = gi; idx[k] = j0 * g.nx + i0; wx[k] = fi - i0; wy[k] = fj - j0;
+        break;
+      }
+    }
+  }
+  const s = { nx, ny, step, gid, idx, wx, wy };
+  S.samplers.set(key, s);
+  return s;
+}
+function sample(s, grids) {
+  const out = new Float32Array(s.nx * s.ny), m = S.meta;
+  for (let k = 0; k < out.length; k++) {
+    const gi = s.gid[k];
+    if (gi < 0) { out[k] = NaN; continue; }
+    const f = grids[gi], nx = m.grids[gi].nx, i = s.idx[k], a = s.wx[k], b = s.wy[k];
+    out[k] = (1 - b) * ((1 - a) * f[i] + a * f[i + 1]) + b * ((1 - a) * f[i + nx] + a * f[i + nx + 1]);
+  }
+  return out;
+}
+function valueAt(grids, x, y) {
+  const m = S.meta;
+  for (let gi = m.grids.length - 1; gi >= 0; gi--) {
+    const g = m.grids[gi], e = g.parent >= 0 ? EDGE : 0;
+    const fi = (x - g.x0) / g.dx, fj = (y - g.y0) / g.dx;
+    if (fi < e || fj < e || fi > g.nx - 1 - e || fj > g.ny - 1 - e) continue;
+    if (g.parent < 0 && x * x + y * y > m.re * m.re) return NaN;
+    const i0 = Math.min(Math.floor(fi), g.nx - 2), j0 = Math.min(Math.floor(fj), g.ny - 2);
+    const a = fi - i0, b = fj - j0, f = grids[gi], i = j0 * g.nx + i0;
+    return (1 - b) * ((1 - a) * f[i] + a * f[i + 1]) + b * ((1 - a) * f[i + g.nx] + a * f[i + g.nx + 1]);
+  }
+  return NaN;
+}
+
+/* ------------------------------------------------------------------ */
+/* contouring                                                          */
+/* ------------------------------------------------------------------ */
+function contour(val, nx, ny, level) {
+  /* marching squares; returns polylines in lattice units */
+  const segs = [], at = new Map();
+  const add = (k, id) => { const a = at.get(k); if (a) a.push(id); else at.set(k, [id]); };
+  for (let J = 0; J < ny - 1; J++) {
+    for (let I = 0; I < nx - 1; I++) {
+      const k = J * nx + I;
+      const v0 = val[k], v1 = val[k + 1], v2 = val[k + nx + 1], v3 = val[k + nx];
+      if (!(v0 === v0 && v1 === v1 && v2 === v2 && v3 === v3)) continue;
+      const c = (v0 > level ? 8 : 0) | (v1 > level ? 4 : 0) | (v2 > level ? 2 : 0) | (v3 > level ? 1 : 0);
+      if (c === 0 || c === 15) continue;
+      const T = () => [2 * k, I + (level - v0) / (v1 - v0), J];
+      const R = () => [2 * (k + 1) + 1, I + 1, J + (level - v1) / (v2 - v1)];
+      const B = () => [2 * (k + nx), I + (level - v3) / (v2 - v3), J + 1];
+      const L = () => [2 * k + 1, I, J + (level - v0) / (v3 - v0)];
+      let pairs;
+      switch (c) {
+        case 1: case 14: pairs = [[L(), B()]]; break;
+        case 2: case 13: pairs = [[B(), R()]]; break;
+        case 3: case 12: pairs = [[L(), R()]]; break;
+        case 4: case 11: pairs = [[T(), R()]]; break;
+        case 6: case 9: pairs = [[T(), B()]]; break;
+        case 7: case 8: pairs = [[T(), L()]]; break;
+        case 5: pairs = [[T(), L()], [B(), R()]]; break;
+        default: pairs = [[T(), R()], [L(), B()]];
+      }
+      for (const [p, q] of pairs) {
+        const id = segs.length;
+        segs.push([p[0], p[1], p[2], q[0], q[1], q[2], false]);
+        add(p[0], id); add(q[0], id);
+      }
+    }
+  }
+  const lines = [];
+  const walk = (key, from, pts, push) => {
+    for (;;) {
+      const cand = at.get(key);
+      let next = -1;
+      if (cand) for (const id of cand) if (id !== from && !segs[id][6]) { next = id; break; }
+      if (next < 0) return;
+      const s = segs[next];
+      s[6] = true;
+      if (s[0] === key) { push(pts, s[4], s[5]); key = s[3]; } else { push(pts, s[1], s[2]); key = s[0]; }
+      from = next;
+    }
+  };
+  for (let id = 0; id < segs.length; id++) {
+    const s = segs[id];
+    if (s[6]) continue;
+    s[6] = true;
+    const pts = [s[1], s[2], s[4], s[5]];
+    walk(s[3], id, pts, (p, x, y) => { p.push(x, y); });
+    walk(s[0], id, pts, (p, x, y) => { p.unshift(x, y); });
+    lines.push(pts);
+  }
+  return lines;
+}
+
+function levelsFor(spec, val) {
+  if (spec.levels) return spec.levels;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < val.length; i++) { const v = val[i]; if (v === v) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+  if (!(hi > lo)) return [];
+  const out = [];
+  for (let l = Math.ceil(lo / spec.every) * spec.every; l <= hi && out.length < 80; l += spec.every) out.push(l);
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* drawing                                                             */
+/* ------------------------------------------------------------------ */
+function rgb(hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; }
+
+function classOf(v, breaks) {
+  let c = 0;
+  while (c < breaks.length && v >= breaks[c]) c++;
+  return c;
+}
+
+function prepareBasemap() {
+  if (!S.basemap || !S.meta) return;
+  const sc = S.basemap.scale, conv = (line) => {
+    const out = new Float64Array(line.length);
+    for (let i = 0; i < line.length; i += 2) {
+      const p = project(line[i] / sc, Math.max(line[i + 1] / sc, -35));
+      out[i] = p[0]; out[i + 1] = p[1];
+    }
+    return out;
+  };
+  S.proj = {};
+  for (const k of ['land', 'lakes', 'borders', 'states']) S.proj[k] = S.basemap[k].map(conv);
+}
+
+function draw() {
+  const cv = $('map'), wrap = $('cwrap');
+  const W = Math.round(wrap.clientWidth), H = Math.round(wrap.clientHeight);
+  if (!W || !H) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = SURFACE;
+  ctx.fillRect(0, 0, W, H);
+  if (!S.meta) return;
+  const v = viewRect();
+  const X = (x) => (x - v.x0) / (v.x1 - v.x0) * W, Y = (y) => (v.y1 - y) / (v.y1 - v.y0) * H;
+  const P = PRODUCTS.find((p) => p.id === S.product);
+  const hemi = S.view === 'hemi' || S.meta.grids.length === 1;
+
+  ctx.save();
+  if (hemi) {
+    ctx.fillStyle = '#f2f3f5';
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    ctx.arc(X(0), Y(0), S.meta.re / (v.x1 - v.x0) * W, 0, 2 * Math.PI);
+    ctx.fillStyle = SURFACE;
+    ctx.fill();
+    ctx.clip();
+  }
+
+  /* land and lakes */
+  const path = (line, close) => {
+    ctx.moveTo(X(line[0]), Y(line[1]));
+    for (let i = 2; i < line.length; i += 2) ctx.lineTo(X(line[i]), Y(line[i + 1]));
+    if (close) ctx.closePath();
+  };
+  if (S.proj) {
+    ctx.fillStyle = LAND;
+    ctx.beginPath();
+    for (const l of S.proj.land) path(l, true);
+    ctx.fill();
+    ctx.fillStyle = SURFACE;
+    ctx.beginPath();
+    for (const l of S.proj.lakes) path(l, true);
+    ctx.fill();
+  }
+
+  /* shaded field */
+  const fillSpec = S.source === 'd' ? P.diff : P.fill;
+  const fillData = fillSpec ? fieldOn(fillSpec.field, S.source, S.hour) : null;
+  if (fillData) {
+    const s = sampler(W, H, 1), val = sample(s, fillData);
+    const img = ctx.createImageData(s.nx, s.ny), d = img.data;
+    const cols = fillSpec.colors.map((c) => (c ? rgb(c) : null));
+    for (let k = 0; k < val.length; k++) {
+      const x = val[k];
+      if (x !== x) continue;
+      const c = cols[classOf(x, fillSpec.breaks)];
+      if (!c) continue;
+      d[4 * k] = c[0]; d[4 * k + 1] = c[1]; d[4 * k + 2] = c[2]; d[4 * k + 3] = 235;
+    }
+    if (!S.off) S.off = document.createElement('canvas');
+    S.off.width = s.nx; S.off.height = s.ny;
+    S.off.getContext('2d').putImageData(img, 0, 0);
+    ctx.drawImage(S.off, 0, 0, s.nx, s.ny, 0, 0, s.nx, s.ny);
+  }
+
+  /* political lines, coast and graticule: recessive hairlines */
+  if (S.proj) {
+    ctx.lineWidth = 0.6; ctx.strokeStyle = BORDER;
+    ctx.beginPath();
+    for (const l of S.proj.states) path(l, false);
+    for (const l of S.proj.borders) path(l, false);
+    ctx.stroke();
+    ctx.lineWidth = 0.9; ctx.strokeStyle = COAST;
+    ctx.beginPath();
+    for (const l of S.proj.land) path(l, true);
+    for (const l of S.proj.lakes) path(l, true);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(90, 96, 112, 0.35)';
+  ctx.beginPath();
+  for (let lat = hemi ? 20 : 10; lat < 90; lat += hemi ? 20 : 10) {
+    const r = S.meta.re * Math.cos(lat * Math.PI / 180) / (1 + Math.sin(lat * Math.PI / 180)) / (v.x1 - v.x0) * W;
+    ctx.moveTo(X(0) + r, Y(0));
+    ctx.arc(X(0), Y(0), r, 0, 2 * Math.PI);
+  }
+  for (let lon = -180; lon < 180; lon += hemi ? 30 : 10) {
+    const a = project(lon, 80), b = project(lon, 0);
+    ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1]));
+  }
+  ctx.stroke();
+
+  /* contour lines */
+  const step = 4, sc = sampler(W, H, step), labels = [];
+  const lineSpecs = S.source === 'd' ? P.lines.filter((l) => l.label) : P.lines;
+  for (const spec of lineSpecs) {
+    const data = fieldOn(spec.field, S.source === 'd' ? 'a' : S.source, S.hour);
+    if (!data) continue;
+    const val = sample(sc, data);
+    ctx.strokeStyle = spec.color;
+    ctx.lineJoin = 'round';
+    for (const level of levelsFor(spec, val)) {
+      const heavy = spec.heavy !== undefined && Math.abs(level - spec.heavy) < 1e-6;
+      ctx.lineWidth = heavy ? spec.width + 1.2 : spec.width;
+      ctx.setLineDash(spec.dash || []);
+      ctx.beginPath();
+      for (const pts of contour(val, sc.nx, sc.ny, level)) {
+        let len = 0;
+        ctx.moveTo(pts[0] * step, pts[1] * step);
+        for (let i = 2; i < pts.length; i += 2) {
+          ctx.lineTo(pts[i] * step, pts[i + 1] * step);
+          len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]) * step;
+        }
+        if (spec.label && len > 130) {
+          const n = len > 900 ? 2 : 1;
+          for (let q = 1; q <= n; q++) {
+            const i = 2 * Math.floor((pts.length / 2) * q / (n + 1));
+            labels.push([pts[i] * step, pts[i + 1] * step, String(Math.round(level))]);
+          }
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  /* highs and lows */
+  const marks = [];
+  if (P.marks && S.source !== 'd') {
+    const data = fieldOn(P.marks, S.source, S.hour);
+    if (data) {
+      const val = sample(sc, data), R = Math.max(8, Math.round(Math.min(W, H) / (hemi ? 22 : 14) / step));
+      for (let J = R; J < sc.ny - R; J++) {
+        for (let I = R; I < sc.nx - R; I++) {
+          const c = val[J * sc.nx + I];
+          if (c !== c) continue;
+          let isMin = true, isMax = true, lo = c, hi = c;
+          for (let b = -R; b <= R && (isMin || isMax); b += 1) {
+            for (let a = -R; a <= R; a += 1) {
+              const x = val[(J + b) * sc.nx + I + a];
+              if (x !== x) continue;
+              if (x < c || (x === c && (b < 0 || (b === 0 && a < 0)))) isMin = false;
+              if (x > c || (x === c && (b < 0 || (b === 0 && a < 0)))) isMax = false;
+              if (x < lo) lo = x;
+              if (x > hi) hi = x;
+            }
+          }
+          if (isMin && hi - c > 3) marks.push([I * step, J * step, 'L', c]);
+          else if (isMax && c - lo > 3) marks.push([I * step, J * step, 'H', c]);
+        }
+      }
+    }
+  }
+
+  /* text: contour labels first, then the highs and lows; halo in the surface colour */
+  const boxes = [];
+  const clear = (x, y, w, h) => {
+    for (const b of boxes) if (x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]) return false;
+    boxes.push([x, y, w, h]);
+    return true;
+  };
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for (const m of marks) {
+    if (!clear(m[0] - 20, m[1] - 14, 40, 34)) continue;
+    ctx.font = '600 19px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.lineWidth = 4; ctx.strokeStyle = SURFACE; ctx.fillStyle = INK;
+    ctx.strokeText(m[2], m[0], m[1]); ctx.fillText(m[2], m[0], m[1]);
+    ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.strokeText(String(Math.round(m[3])), m[0], m[1] + 15); ctx.fillText(String(Math.round(m[3])), m[0], m[1] + 15);
+  }
+  ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
+  ctx.lineWidth = 3.5; ctx.strokeStyle = SURFACE; ctx.fillStyle = INK;
+  for (const l of labels) {
+    const w = ctx.measureText(l[2]).width + 6;
+    if (l[0] < 14 || l[1] < 10 || l[0] > W - 14 || l[1] > H - 10) continue;
+    if (!clear(l[0] - w / 2 - 14, l[1] - 12, w + 28, 24)) continue;
+    ctx.strokeText(l[2], l[0], l[1]); ctx.fillText(l[2], l[0], l[1]);
+  }
+  ctx.restore();
+
+  /* nest outlines on the hemisphere view */
+  if (hemi && S.meta.grids.length > 1) {
+    ctx.lineWidth = 1; ctx.strokeStyle = INK2; ctx.fillStyle = INK2;
+    ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    S.meta.grids.forEach((g, gi) => {
+      if (g.parent < 0) return;
+      const x0 = X(g.x0), y1 = Y(g.y0), x1 = X(g.x0 + (g.nx - 1) * g.dx), y0 = Y(g.y0 + (g.ny - 1) * g.dx);
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.fillText('grid ' + 'ABCD'[gi] + ' ' + (g.dx / 1000).toFixed(0) + ' km', x0 + 4, y1 - 3);
+    });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* page furniture                                                      */
+/* ------------------------------------------------------------------ */
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function validText(hour) {
+  if (!S.start) return 'day ' + (hour / 24).toFixed(1);
+  const d = new Date(S.start.getTime() + hour * 3600e3);
+  return String(d.getUTCHours()).padStart(2, '0') + ' UTC ' + DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function renderLegend() {
+  const P = PRODUCTS.find((p) => p.id === S.product), box = $('legend');
+  box.textContent = '';
+  const spec = S.source === 'd' ? P.diff : P.fill;
+  if (spec && !(S.source === 'a' && spec.field === 'precip12')) {
+    const row = el('div', 'scale');
+    let label = spec.label + ' (' + spec.unit + ')';
+    if (spec.field === 'precip12') label = (S.hour >= 12 && S.frames.f.has(S.hour - 12) ? 'Precipitation in the past 12 h' : 'Precipitation since the start') + ' (mm)';
+    row.appendChild(el('span', '', label));
+    const sw = el('span', 'swatches');
+    spec.colors.forEach((c, i) => {
+      const s = el('span'), b = el('i');
+      b.style.background = c || 'transparent';
+      if (!c) b.style.outline = '1px solid #dcdfe5';
+      s.appendChild(b);
+      const lab = el('span', '', i === 0 ? '' : String(spec.breaks[i - 1]));
+      lab.style.marginLeft = i === 0 ? '0' : '-0.6ch';
+      lab.style.minHeight = '1.3em';
+      s.appendChild(lab);
+      sw.appendChild(s);
+    });
+    row.appendChild(sw);
+    box.appendChild(row);
+  } else if (S.source === 'a' && spec && spec.field === 'precip12') {
+    box.appendChild(el('div', 'scale', 'The analysis carries no precipitation; switch to Forecast to see it.'));
+  }
+  const lines = el('div', 'lines');
+  const specs = S.source === 'd' ? P.lines.filter((l) => l.label) : P.lines;
+  for (const l of specs) {
+    const k = el('span', 'key');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '28'); svg.setAttribute('height', '8');
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    ln.setAttribute('x1', '0'); ln.setAttribute('x2', '28'); ln.setAttribute('y1', '4'); ln.setAttribute('y2', '4');
+    ln.setAttribute('stroke', l.color); ln.setAttribute('stroke-width', String(l.width + 0.4));
+    if (l.dash) ln.setAttribute('stroke-dasharray', l.dash.join(' '));
+    svg.appendChild(ln);
+    k.appendChild(svg);
+    k.appendChild(document.createTextNode(S.source === 'd' ? l.key + ' (analysis)' : l.key));
+    lines.appendChild(k);
+  }
+  box.appendChild(lines);
+}
+
+function refresh() {
+  const P = PRODUCTS.find((p) => p.id === S.product);
+  const hours = hoursFor(S.source);
+  if (hours.length && !hours.includes(S.hour)) {
+    S.hour = hours.reduce((best, h) => (Math.abs(h - S.hour) < Math.abs(best - S.hour) ? h : best), hours[0]);
+  }
+  const t = $('time');
+  t.max = String(Math.max(0, hours.length - 1));
+  t.value = String(Math.max(0, hours.indexOf(S.hour)));
+  t.disabled = hours.length < 2;
+  $('lead').textContent = '+' + S.hour + ' h';
+  $('ctitle').textContent = S.source === 'd' ? P.diff.label : P.title;
+  const what = S.source === 'a' ? 'analysis' : (S.source === 'd' ? 'forecast error' : (S.hour === 0 ? 'starting state' : S.hour + ' h forecast'));
+  $('valid').textContent = hours.length ? what + ', valid ' + validText(S.hour) : '';
+  for (const b of $('products').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.product));
+  for (const b of $('views').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
+  const hasA = S.frames.a.size > 0, hasD = hoursFor('d').length > 0, hasF = S.frames.f.size > 0;
+  for (const b of $('sources').children) {
+    b.setAttribute('aria-pressed', String(b.dataset.v === S.source));
+    b.disabled = (b.dataset.v === 'a' && !hasA) || (b.dataset.v === 'd' && !hasD) || (b.dataset.v === 'f' && !hasF);
+  }
+  $('views').children[0].disabled = !S.meta || S.meta.grids.length === 1;
+  $('empty').style.display = hours.length ? 'none' : 'flex';
+  $('play').disabled = hours.length < 2;
+  renderLegend();
+  draw();
+}
+
+function renderFacts() {
+  const box = $('facts');
+  box.textContent = '';
+  if (!S.meta) return;
+  const rows = [
+    ['Grids', S.meta.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
+    ['Layers', '16, sigma coordinate'],
+    ['Time step', S.meta.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
+    ['Map', 'polar stereographic, true at 60°N'],
+    ['Runs', S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly'],
+  ];
+  for (const [k, v] of rows) { box.appendChild(el('dt', '', k)); box.appendChild(el('dd', '', v)); }
+}
+
+/* scores on the innermost grid, against the analysis */
+function renderScores() {
+  const m = S.meta, tb = $('scores').tBodies[0], lb = $('lows').tBodies[0];
+  tb.textContent = ''; lb.textContent = '';
+  const a0 = S.frames.a.get(0);
+  const hrs = hoursFor('d').filter((h) => h > 0);
+  if (!m || !a0 || !hrs.length) {
+    $('scores').hidden = true; $('scorefoot').hidden = true; $('lows').hidden = true; $('lowfoot').hidden = true;
+    $('scorenote').hidden = false;
+    $('scorenote').textContent = S.frames.a.size ? 'Scores appear as the forecast reaches each verifying time.' : (S.frames.f.size ? 'This case has no verifying analyses, so there is nothing to score against.' : 'Run a forecast to compare it with what happened.');
+    return;
+  }
+  const gi = m.grids.length - 1, g = m.grids[gi], re2 = m.re * m.re;
+  const stat = (A, B, field) => {
+    let s = 0, w = 0;
+    for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
+      for (let i = SCORE_EDGE; i < g.nx - SCORE_EDGE; i++) {
+        const x = g.x0 + i * g.dx, y = g.y0 + j * g.dx, r2 = x * x + y * y;
+        if ((re2 - r2) / (re2 + r2) < 0.342) continue;          /* south of 20N */
+        const ar = 1 / ((re2 + r2) * (re2 + r2)), d = A[gi][field][j * g.nx + i] - B[gi][field][j * g.nx + i];
+        s += d * d * ar; w += ar;
+      }
+    }
+    return Math.sqrt(s / w);
+  };
+  /* the lowest sea-level pressure, inside the case's watch box when it has one */
+  const c = currentCase(), box = c && c.watch;
+  $('lowhead').textContent = (box ? 'Storm centre' : 'Deepest low') + ', hPa';
+  $('lowfoot').textContent = (box ? 'The lowest pressure between ' + box.lat[0] + ' and ' + box.lat[1] + '°N, ' + (-box.lon[0]) + ' and ' + (-box.lon[1]) + '°W.' : 'The deepest low in the analysis on the innermost grid, and the lowest forecast pressure within 1,000 km of it.') +
+    ' The analysis is on a 1.5° grid, which smooths the centre of a tight low by a few hPa.';
+  const low = (F, near) => {
+    let best = { p: Infinity, lat: 0, lon: 0 };
+    for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
+      for (let i = SCORE_EDGE; i < g.nx - SCORE_EDGE; i++) {
+        const v = F[gi].mslp[j * g.nx + i];
+        if (!(v < best.p)) continue;
+        const [lon, lat] = unproject(g.x0 + i * g.dx, g.y0 + j * g.dx);
+        if (box && (lat < box.lat[0] || lat > box.lat[1] || lon < box.lon[0] || lon > box.lon[1])) continue;
+        if (near && apart(near, { lat, lon }) > 1000) continue;
+        best = { p: v, lat, lon };
+      }
+    }
+    return best;
+  };
+  const apart = (a, b2) => {
+    const k = Math.PI / 180, s1 = Math.sin((b2.lat - a.lat) * k / 2), s2 = Math.sin((b2.lon - a.lon) * k / 2);
+    return 2 * 6371 * Math.asin(Math.sqrt(s1 * s1 + Math.cos(a.lat * k) * Math.cos(b2.lat * k) * s2 * s2));
+  };
+  for (const h of hrs) {
+    const F = S.frames.f.get(h), A = S.frames.a.get(h), tr = el('tr');
+    tr.appendChild(el('td', '', '+' + h + ' h'));
+    tr.appendChild(el('td', '', stat(F, A, 'mslp').toFixed(1)));
+    tr.appendChild(el('td', 'dim', stat(a0, A, 'mslp').toFixed(1)));
+    tr.appendChild(el('td', '', stat(F, A, 'z500').toFixed(0)));
+    tr.appendChild(el('td', 'dim', stat(a0, A, 'z500').toFixed(0)));
+    tb.appendChild(tr);
+    const la = low(A), lf = low(F, box ? null : la), lr = el('tr');
+    if (isFinite(lf.p) && isFinite(la.p)) {
+      const gap = Math.round(lf.p) - Math.round(la.p);
+      lr.appendChild(el('td', '', '+' + h + ' h'));
+      lr.appendChild(el('td', '', lf.p.toFixed(0)));
+      lr.appendChild(el('td', 'dim', la.p.toFixed(0)));
+      lr.appendChild(el('td', '', (gap > 0 ? '+' : gap < 0 ? '\u2212' : '') + Math.abs(gap)));
+      lr.appendChild(el('td', '', (Math.round(apart(lf, la) / 10) * 10).toFixed(0)));
+      lb.appendChild(lr);
+    }
+  }
+  $('scores').hidden = false; $('scorefoot').hidden = false; $('scorenote').hidden = true;
+  $('lows').hidden = false; $('lowfoot').hidden = false;
+}
+
+function setMsg(text, err) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = err ? 'msg err' : 'msg';
+}
+function setBar(frac) { $('bar').style.width = Math.round(100 * Math.max(0, Math.min(1, frac))) + '%'; }
+
+/* ------------------------------------------------------------------ */
+/* data loading                                                        */
+/* The server sends raw float32 files. The static demo ships the same  */
+/* numbers as JSON (16-bit integers, base64), because static hosts     */
+/* often refuse unknown binary file types.                             */
+/* ------------------------------------------------------------------ */
+function b64bytes(text) {
+  const bin = atob(text), n = bin.length, out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function unpackQ16(j, out, pos) {
+  const dv = new DataView(b64bytes(j.data).buffer);
+  let k = 0;
+  for (const [n, mid, scale] of j.slabs) {
+    for (let i = 0; i < n; i++, k += 2) {
+      const q = dv.getInt16(k, true);
+      out[pos++] = q === -32768 ? NaN : mid + scale * q;
+    }
+  }
+  return pos;
+}
+
+async function fetchOk(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+  return r;
+}
+
+/* a frame: float32 values, grid after grid, field after field */
+async function fetchFrame(url) {
+  const r = await fetchOk(url);
+  if (!/\.json$/.test(url)) return r.arrayBuffer();
+  const j = await r.json();
+  const out = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0));
+  unpackQ16(j, out, 0);
+  return out.buffer;
+}
+
+/* a starting analysis, in the layout the model reads (see tools/fetch_era5.py) */
+async function fetchAnalysis(url) {
+  const r = await fetchOk(url);
+  if (!/\.json$/.test(url)) return r.arrayBuffer();
+  const j = await r.json();
+  const total = j.slabs.reduce((sum, x) => sum + x[0], 0);
+  const f = new Float32Array(j.nlev + total);
+  j.plev.forEach((v, i) => { f[i] = v; });
+  unpackQ16(j, f, j.nlev);
+  const buf = new ArrayBuffer(66 + f.byteLength), dv = new DataView(buf);
+  for (let i = 0; i < 6; i++) dv.setUint8(i, 'NGMA1\n'.charCodeAt(i));
+  [j.nlat, j.nlon, j.nlev].forEach((v, i) => dv.setInt32(6 + 4 * i, v, true));
+  [j.lat0, j.dlat, j.lon0, j.dlon].forEach((v, i) => dv.setFloat64(18 + 8 * i, v, true));
+  j.date.forEach((v, i) => dv.setInt32(50 + 4 * i, v, true));
+  new Uint8Array(buf, 66).set(new Uint8Array(f.buffer));
+  return buf;
+}
+
+/* ------------------------------------------------------------------ */
+/* runs                                                                */
+/* ------------------------------------------------------------------ */
+function setMeta(meta) {
+  meta.fields = meta.fields || FIELDS;
+  S.meta = meta;
+  S.samplers.clear();
+  prepareBasemap();
+  renderFacts();
+}
+
+function gotFrame(kind, hour, buffer) {
+  S.frames[kind].set(hour, parseFrame(S.meta, buffer));
+  if (kind === 'f' && S.follow && S.source === 'f') S.hour = hour;
+  renderScores();
+  refresh();
+}
+
+function currentCase() { return S.cases.find((c) => c.id === S.caseId); }
+
+async function showCase() {
+  /* put the starting state on screen before anything is run */
+  stopRun();
+  const c = currentCase();
+  S.frames.f.clear(); S.frames.a.clear();
+  S.hour = 0; S.follow = true; S.source = 'f';
+  S.start = c && c.start ? new Date(c.start) : null;
+  const sel = $('hours');
+  sel.textContent = '';
+  for (const h of (c && c.lengths) || [48]) {
+    const o = el('option', '', h >= 96 ? (h / 24) + ' days' : h + ' hours');
+    o.value = String(h);
+    sel.appendChild(o);
+  }
+  sel.value = String((c && c.hours) || 48);
+  setBar(0);
+  try {
+    if (c && c.preview) {
+      setMeta(await (await fetchOk(c.preview.meta)).json());
+      const buf = await fetchFrame(c.preview.frame);
+      S.frames.a.set(0, parseFrame(S.meta, buf));
+      S.source = 'a';
+      setMsg(S.mode === 'server' ? 'Ready. Showing the starting analysis.' : 'Ready. The model will run inside this browser tab.');
+    } else {
+      setMsg(c ? 'Ready.' : 'No case yet. Fetch a date to begin.');
+    }
+  } catch (err) {
+    setMsg('Could not load the starting state.', true);
+  }
+  renderScores();
+  refresh();
+}
+
+function stopRun() {
+  if (S.worker) { S.worker.terminate(); S.worker = null; }
+  if (S.poll) { clearTimeout(S.poll); S.poll = null; }
+  S.runId = null;
+  S.running = false;
+  $('run').textContent = 'Run forecast';
+}
+
+function startRun() {
+  if (S.running) { stopRun(); setMsg('Stopped.'); return; }
+  const c = currentCase();
+  if (!c) return;
+  const hours = Number($('hours').value), layout = Number($('layout').value);
+  const every = c.every || 3;
+  S.frames.f.clear();
+  S.hour = 0; S.follow = true; S.source = 'f';
+  S.running = true;
+  $('run').textContent = 'Stop';
+  setBar(0);
+  setMsg('Starting');
+  const done = (sec) => {
+    S.running = false;
+    $('run').textContent = 'Run forecast';
+    setBar(1);
+    setMsg(hours + ' h forecast finished in ' + sec.toFixed(0) + ' s.');
+  };
+  const fail = (text) => { stopRun(); setMsg(text, true); };
+  if (S.mode === 'server') runOnServer(c, hours, every, layout, done, fail);
+  else runInBrowser(c, hours, every, layout, done, fail);
+}
+
+async function runInBrowser(c, hours, every, layout, done, fail) {
+  let analysis = null;
+  try {
+    if (c.analysis) {
+      setMsg('Loading the starting analysis');
+      analysis = await fetchAnalysis(c.analysis);
+    }
+  } catch (err) { fail('Could not load the starting analysis.'); return; }
+  if (!S.running) return;
+  const w = new Worker('worker.js');
+  S.worker = w;
+  w.onerror = () => fail('The model could not start in this browser.');
+  w.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'meta') {
+      const keep = S.meta && S.meta.grids.length === m.meta.grids.length;
+      setMeta(m.meta);
+      if (!keep) S.frames.a.clear();
+      loadVerification(c, hours, keep);
+    } else if (m.type === 'frame') {
+      gotFrame('f', m.hour, m.buffer);
+      setBar(m.hour / hours);
+      if (m.hour > 0) setMsg('Computing: +' + m.hour + ' of ' + hours + ' h, ' + m.seconds.toFixed(0) + ' s so far');
+      else setMsg('Computing the first hours');
+    } else if (m.type === 'done') {
+      S.worker = null;
+      done(m.seconds);
+    } else if (m.type === 'error') {
+      fail('The run failed: ' + m.message);
+    }
+  };
+  const msg = { cmd: 'run', layout, hours, every, dt: layout === 3 ? 240 : 480, fields: FIELDS, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
+  w.postMessage(msg, analysis ? [analysis] : []);
+}
+
+async function loadVerification(c, hours, keep) {
+  /* pre-computed analyses on the model grids exist for the standard three-grid set-up */
+  if (!c.verification || !keep) return;
+  for (const [h, url] of Object.entries(c.verification)) {
+    const hour = Number(h);
+    if (hour > hours || S.frames.a.has(hour)) continue;
+    try {
+      const buf = await fetchFrame(url);
+      if (currentCase() === c) { S.frames.a.set(hour, parseFrame(S.meta, buf)); renderScores(); refresh(); }
+    } catch (err) { /* scores simply stay incomplete */ }
+  }
+}
+
+async function runOnServer(c, hours, every, layout, done, fail) {
+  let id;
+  try {
+    const r = await fetch('api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ case: c.id, hours, every, layout }) });
+    const j = await r.json();
+    if (!r.ok) { fail(j.error || 'The server refused the run.'); return; }
+    id = j.id;
+  } catch (err) { fail('Could not reach the server.'); return; }
+  S.runId = id;
+  S.frames.a.clear();
+  let meta = null;
+  const have = { f: new Set(), a: new Set() };
+  const tick = async () => {
+    if (S.runId !== id) return;
+    try {
+      const st = await (await fetch('api/runs/' + id + '/status')).json();
+      if (!meta && st.meta) { meta = st.meta; setMeta(meta); }
+      if (meta) {
+        for (const kind of ['a', 'f']) {
+          for (const h of st.frames[kind]) {
+            if (have[kind].has(h)) continue;
+            have[kind].add(h);
+            const buf = await fetchFrame('api/runs/' + id + '/frame/' + kind + '/' + h);
+            if (S.runId !== id) return;
+            gotFrame(kind, h, buf);
+          }
+        }
+      }
+      setBar(st.hour / hours);
+      if (st.state === 'done') { S.runId = null; done(st.wall); return; }
+      if (st.state === 'failed') { fail('The run failed: ' + (st.message || 'unknown error')); return; }
+      setMsg(st.state === 'queued' ? 'Waiting for the model to start' : 'Computing: +' + Math.round(st.hour) + ' of ' + hours + ' h, ' + st.wall.toFixed(0) + ' s so far');
+    } catch (err) { /* a missed poll is retried */ }
+    S.poll = setTimeout(tick, 400);
+  };
+  tick();
+}
+
+/* ------------------------------------------------------------------ */
+/* start-up                                                            */
+/* ------------------------------------------------------------------ */
+async function loadInfo() {
+  /* config.json says "browser" in the static copy; server.py answers "server" for the same address */
+  let mode = 'browser';
+  try {
+    const r = await fetch('config.json');
+    if (r.ok) mode = (await r.json()).mode || 'browser';
+  } catch (err) { /* treat as static */ }
+  if (mode === 'server') {
+    try {
+      const j = await (await fetchOk('api/info')).json();
+      S.mode = 'server'; S.info = j; S.cases = j.cases;
+      return;
+    } catch (err) { /* fall back to the static demo */ }
+  }
+  S.mode = 'browser';
+  S.cases = (await (await fetch('demo/cases.json')).json()).cases;
+}
+
+function fillCases() {
+  const sel = $('case');
+  sel.textContent = '';
+  for (const c of S.cases) {
+    const o = el('option', '', c.name);
+    o.value = c.id;
+    sel.appendChild(o);
+  }
+  if (!S.cases.find((c) => c.id === S.caseId)) S.caseId = S.cases.length ? S.cases[0].id : null;
+  if (S.caseId) sel.value = S.caseId;
+  $('run').disabled = !S.cases.length;
+}
+
+function wire() {
+  for (const p of PRODUCTS) {
+    const b = el('button', '', p.tab);
+    b.type = 'button'; b.dataset.v = p.id;
+    b.addEventListener('click', () => { S.product = p.id; refresh(); });
+    $('products').appendChild(b);
+  }
+  for (const b of $('views').children) b.addEventListener('click', () => { S.view = b.dataset.v; refresh(); });
+  for (const b of $('sources').children) b.addEventListener('click', () => { S.source = b.dataset.v; S.follow = false; refresh(); });
+  $('case').addEventListener('change', () => { S.caseId = $('case').value; showCase(); });
+  $('run').addEventListener('click', startRun);
+  $('time').addEventListener('input', () => {
+    const hours = hoursFor(S.source);
+    S.hour = hours[Number($('time').value)] || 0;
+    S.follow = false;
+    refresh();
+  });
+  $('play').addEventListener('click', () => {
+    S.playing = !S.playing;
+    $('play').textContent = S.playing ? 'Pause' : 'Play';
+    clearInterval(S.timer);
+    if (!S.playing) return;
+    S.follow = false;
+    S.timer = setInterval(() => {
+      const hours = hoursFor(S.source);
+      if (hours.length < 2) return;
+      S.hour = hours[(hours.indexOf(S.hour) + 1) % hours.length];
+      refresh();
+    }, 650);
+  });
+  $('newbtn').addEventListener('click', () => $('newcase').classList.toggle('on'));
+  $('fetch').addEventListener('click', async () => {
+    const start = $('ndate').value + 'T' + $('ncycle').value;
+    $('fetch').disabled = true;
+    setMsg('Fetching analyses for ' + start + ' UTC. This takes up to a minute.');
+    try {
+      const r = await fetch('api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'the download failed');
+      await loadInfo();
+      S.caseId = j.id;
+      fillCases();
+      await showCase();
+    } catch (err) {
+      setMsg('Could not fetch that date: ' + err.message, true);
+    }
+    $('fetch').disabled = false;
+  });
+
+  /* pointer read-out */
+  const wrap = $('cwrap'), tip = $('tip');
+  const hide = () => { tip.style.display = 'none'; };
+  wrap.addEventListener('pointerleave', hide);
+  wrap.addEventListener('mouseleave', hide);
+  const readout = (e) => {
+    if (!S.meta || !hoursFor(S.source).length) { hide(); return; }
+    const r = wrap.getBoundingClientRect(), v = viewRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const x = v.x0 + px / r.width * (v.x1 - v.x0), y = v.y1 - py / r.height * (v.y1 - v.y0);
+    const P = PRODUCTS.find((p) => p.id === S.product);
+    const rows = [];
+    const list = S.source === 'd' ? [[P.diff.field, 'Forecast minus analysis', P.diff.unit, 1]] : P.tip;
+    for (const [field, name, unit, digits] of list) {
+      const data = fieldOn(field, S.source, S.hour);
+      if (!data) continue;
+      const val = valueAt(data, x, y);
+      if (val === val) rows.push([name, val.toFixed(digits) + ' ' + unit]);
+    }
+    if (!rows.length) { hide(); return; }
+    const [lon, lat] = unproject(x, y);
+    tip.textContent = '';
+    tip.appendChild(el('div', 'pos', Math.abs(lat).toFixed(1) + '°' + (lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(lon).toFixed(1) + '°' + (lon >= 0 ? 'E' : 'W')));
+    for (const [k, val] of rows) {
+      const row = el('div', 'row');
+      row.appendChild(el('span', '', k));
+      row.appendChild(el('b', '', val));
+      tip.appendChild(row);
+    }
+    tip.style.display = 'block';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.max(4, Math.min(r.width - tw - 4, px + 14)) + 'px';
+    tip.style.top = Math.max(4, Math.min(r.height - th - 4, py + 14)) + 'px';
+  };
+  for (const type of ['pointermove', 'pointerdown', 'mousemove']) wrap.addEventListener(type, readout);
+  let rz = null;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { S.samplers.clear(); draw(); }, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+}
+
+async function main() {
+  wire();
+  try {
+    const [, bm] = await Promise.all([loadInfo(), fetch('basemap.json').then((r) => r.json()).catch(() => null)]);
+    S.basemap = bm;
+  } catch (err) {
+    $('empty').textContent = 'The page could not load its data files.';
+    $('modechip').textContent = 'offline';
+    return;
+  }
+  $('modechip').textContent = S.mode === 'server' ? 'model runs on this server' : 'model runs in your browser';
+  $('newbtn').hidden = S.mode !== 'server';
+  $('empty').textContent = 'Press Run forecast to start';
+  fillCases();
+  await showCase();
+}
+
+main();
