@@ -108,12 +108,12 @@ static void usage(void)
          "  --layout N       0: grid A only, 1: A+B, 2: A+B+C (default), 3: the 1991 two-grid set-up\n"
          "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
          "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
-         "                   with its smoothing every three hours (Phillips 1979)\n"
+         "                   with its smoothing, nesting and layers (Phillips 1979, Hoke et al. 1989)\n"
          "  --dt S           time step on the outermost grid, seconds (default 480, original 300)\n"
          "  --k4 X           modern: strength of the fourth-order filter (default 0.004)\n"
-         "  --smooth H       original: hours between passes of the NGM smoothing (default 3, 0 = never)\n"
-         "  --smooth-outer N original: 0 leaves the hemispheric grid unsmoothed, as in 1979 (default 1)\n"
-         "  --nest-relax N   original: 1 also nudges five rows inside a nest's edge (default 0)\n"
+         "  --smooth H       original: hours between passes of the NGM smoothing (default 0.5 as in 1988;\n"
+         "                   3 as in 1979; 0 = never)\n"
+         "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
          "  --rhcrit X       relative humidity at which grid-scale rain starts (default 0.90)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
@@ -124,7 +124,7 @@ int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
     double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1;
-    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, nest_relax = -1;
+    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -145,7 +145,6 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--smooth")) { smooth = atof(v); i++; }
         else if (!strcmp(a, "--smooth-outer")) { smooth_outer = atoi(v); i++; }
-        else if (!strcmp(a, "--nest-relax")) { nest_relax = atoi(v); i++; }
         else if (!strcmp(a, "--dt")) { dt = atof(v); i++; }
         else if (!strcmp(a, "--k4")) { k4 = atof(v); i++; }
         else if (!strcmp(a, "--rhcrit")) { rhcrit = atof(v); i++; }
@@ -160,7 +159,6 @@ int main(int argc, char **argv)
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
     if (smooth >= 0) c.smooth_hours = smooth;
     if (smooth_outer >= 0) c.smooth_outer = smooth_outer;
-    if (nest_relax >= 0) c.nest_relax = nest_relax;
     if (dt > 0) c.dt0 = dt;
     if (k4 >= 0) c.k4 = k4;
     if (rhcrit > 0) c.rhcrit = rhcrit;

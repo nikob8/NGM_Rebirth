@@ -10,7 +10,7 @@
  * horizontal, second-order in the vertical, low-storage Runge-Kutta in time,
  * and a fourth-order filter once per step.  The NGM itself used a two-step
  * Lax-Wendroff scheme on a staggered grid; that is the "original" numerics, in
- * ngm_lw.c, which shares the grids, nesting and boundary handling in this file.
+ * ngm_lw.c, which also has the NGM's own nesting, equator and order of steps.
  */
 #include "ngm.h"
 
@@ -45,22 +45,33 @@ static real *ralloc(size_t n) { return (real *)calloc(n ? n : 1, sizeof(real)); 
 /* configuration                                                       */
 /* ------------------------------------------------------------------ */
 
-void ngm_default_config(NgmConfig *c, int layout)
+/* 16 layers, from the top.  Modern numerics: thin at the top and bottom like the NGM's
+ * (35 hPa bottom layer). */
+static const double layers_modern[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
+                                          0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
+/* Original numerics: the operational NGM's own layers, read from figure 2 of Hoke et al.
+ * (1989): 35 hPa at the ground growing to 75 hPa near 450 hPa, 54 hPa at the top. */
+static const double layers_ngm[16] = { 0.054, 0.061, 0.066, 0.070, 0.073, 0.074, 0.075, 0.074,
+                                       0.072, 0.070, 0.066, 0.061, 0.056, 0.050, 0.043, 0.035 };
+
+static void set_layers(NgmConfig *c, const double *ds)
 {
-    /* 16 layers, thin at the top and bottom like the NGM's (35 hPa bottom layer) */
-    static const double ds[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
-                                   0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
-    memset(c, 0, sizeof(*c));
     c->nz = 16;
     c->sigh[0] = 0.0;
     for (int k = 0; k < 16; k++) c->sigh[k + 1] = c->sigh[k] + ds[k];
     c->sigh[16] = 1.0;
+}
+
+void ngm_default_config(NgmConfig *c, int layout)
+{
+    memset(c, 0, sizeof(*c));
+    set_layers(c, layers_modern);
     c->lonc = -105.0;
     c->numerics = NGM_NUM_MODERN;
     c->nstage = 4;
     c->k4 = 0.004;
-    c->smooth_hours = 3.0;
-    c->smooth_outer = 1;
+    c->smooth_hours = 0.5;
+    c->smooth_outer = 0;
     c->rhcrit = 0.90;
     c->physics = NGM_PHYS_ALL;
     c->year = 1993; c->month = 3; c->day = 13; c->hour = 0.0;
@@ -85,12 +96,13 @@ void ngm_default_config(NgmConfig *c, int layout)
     c->ngrids = layout < 0 ? 1 : (layout > 2 ? 3 : layout + 1);
 }
 
-/* Choose the numerics, with the time step that goes with them.  The original scheme is
- * stable up to c dt/dx = 0.71 (0.76 would do for the modern one's gravity waves alone)
- * and the NGM ran it at 300, 150 and 75 s on grids A, B and C. */
+/* Choose the numerics, with the time step and the layers that go with them.  The original
+ * scheme is stable up to c dt/dx = 0.71 (0.76 would do for the modern one's gravity waves
+ * alone) and the NGM ran it at 300, 150 and 75 s on grids A, B and C (Hoke et al. 1989). */
 void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
+    if (c->nz == 16) set_layers(c, c->numerics == NGM_NUM_ORIGINAL ? layers_ngm : layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 480.0) * scale;
 }
@@ -269,7 +281,9 @@ NgmModel *ngm_create(const NgmConfig *c)
         } else {
             NgmGrid *p = &M->g[s->parent];
             g->dx = 0.5 * p->dx; g->dt = 0.5 * p->dt;
-            g->x0 = p->x0 + s->pi0 * p->dx; g->y0 = p->y0 + s->pj0 * p->dx;
+            /* the NGM put its coarse points at the centres of the fine grid's squares (ngm_lw.c) */
+            const double off = c->numerics == NGM_NUM_ORIGINAL ? 0.25 : 0.0;
+            g->x0 = p->x0 + (s->pi0 - off) * p->dx; g->y0 = p->y0 + (s->pj0 - off) * p->dx;
             p->child[p->nchild++] = gi;
         }
         size_t n2 = (size_t)g->nx * g->ny, n3 = n2 * nz;
@@ -296,6 +310,7 @@ NgmModel *ngm_create(const NgmConfig *c)
             for (int i = NGM_NFB; i <= g->nx - 1 - NGM_NFB; i += 2)
                 p->covered[(g->pj0 + j / 2) * p->nx + g->pi0 + i / 2] = 1;
     }
+    if (c->numerics == NGM_NUM_ORIGINAL) ngm_lw_finish_setup(M);
     return M;
 }
 
@@ -351,12 +366,12 @@ static void equator_bc(NgmModel *M, NgmGrid *g)
             q[d] = qq > 0 ? qq : 0;
         }
     }
-    ngm_lw_equator(M, g);
 }
 
 /* give a surface field on the outermost grid the same equatorial symmetry as the flow */
 void ngm_equator_fill(NgmGrid *g, real *f)
 {
+    if (g->ud) { ngm_lw_equator_fill(g, f); return; }
     if (!g->nghost) return;
     const int nx = g->nx, n = g->nghost;
     for (int m = 0; m < n; m++) {
@@ -401,16 +416,14 @@ static void band_fetch(NgmModel *M, NgmGrid *g, real *dst)
             o[4 + 4 * k] = q > 0 ? q : 0;
         }
     }
-    ngm_lw_band_fetch(M, g, dst == g->bnew);
 }
 
 /* weight given to the parent's value in each row of a nest's boundary band, from the edge inwards */
-const double ngm_wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 };
+static const double wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 };
 
 /* prescribe the outer rows of a nest; with relax != 0 also nudge the next rows */
 static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
 {
-    const double *wrel = ngm_wrel;
     const int nz = M->nz, nb = g->nband;
     const size_t n2 = (size_t)g->nx * g->ny;
     const double tau = 0.5 * (g->bsub + frac);
@@ -431,7 +444,6 @@ static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
             t = a[4 + 4 * k] + tau * (b[4 + 4 * k] - a[4 + 4 * k]); g->q[o] += w * (t - g->q[o]);
         }
     }
-    ngm_lw_nest_bc(M, g, tau, relax);
 }
 
 void ngm_apply_bc(NgmModel *M, NgmGrid *g, double frac)
@@ -464,13 +476,13 @@ static void feedback(NgmModel *M, NgmGrid *g)
                 p->q[k * pn2 + pij] = restrict9(g->q + k * n2 + ij, nx);
             }
         }
-    ngm_lw_feedback(M, g);
 }
 
 /* Make terrain consistent across grids: a nest uses the parent's terrain in its
  * boundary zone, and the parent uses the averaged nest terrain underneath it. */
 void ngm_merge_terrain(NgmModel *M)
 {
+    if (M->cfg.numerics == NGM_NUM_ORIGINAL) { ngm_lw_merge_terrain(M); return; }
     ngm_equator_fill(&M->g[0], M->g[0].phis);
     for (int it = 0; it < 6; it++)
         for (int gi = M->ngrids - 1; gi >= 1; gi--) {
@@ -505,16 +517,13 @@ void ngm_merge_terrain(NgmModel *M)
 /* after initialisation: nests get their boundary rows from the parent, parents get nest values */
 void ngm_sync_grids(NgmModel *M)
 {
+    if (M->cfg.numerics == NGM_NUM_ORIGINAL) { ngm_lw_sync(M); return; }
     for (int gi = M->ngrids - 1; gi >= 1; gi--) feedback(M, &M->g[gi]);
     equator_bc(M, &M->g[0]);
     for (int gi = 1; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
         band_fetch(M, g, g->bold);
         memcpy(g->bnew, g->bold, sizeof(real) * (size_t)g->nband * (1 + 4 * M->nz));
-        if (g->ud) {
-            memcpy(g->bunew, g->buold, sizeof(real) * (size_t)g->nbu * M->nz);
-            memcpy(g->bvnew, g->bvold, sizeof(real) * (size_t)g->nbv * M->nz);
-        }
         g->bsub = 0;
         nest_bc(M, g, 0.0, 0);
     }
@@ -719,34 +728,11 @@ static void filter4(NgmModel *M, NgmGrid *g)
 #undef D2
 }
 
-/* One step with the original numerics: the Lax-Wendroff step, then the physics at the
- * mass points, then every three hours the NGM's smoothing.  Phillips (1979) smoothed the
- * nested grids only; the outermost grid is smoothed too unless smooth_outer is 0. */
-static void step_grid_original(NgmModel *M, NgmGrid *g)
-{
-    ngm_lw_dynamics(M, g);
-    ngm_apply_bc(M, g, 1.0);
-    ngm_lw_to_mass_points(M, g);
-    if (M->cfg.physics) {
-        ngm_physics(M, g);              /* everything but the winds, which it only reads */
-        ngm_lw_mix_momentum(M, g);
-    }
-    g->time += g->dt;
-    if (M->cfg.smooth_hours > 0 && (g->parent >= 0 || M->cfg.smooth_outer)) {
-        const long every = (long)(M->cfg.smooth_hours * 3600.0 / g->dt + 0.5), n = (long)(g->time / g->dt + 0.5);
-        if (every > 0 && n % every == 0) ngm_lw_smooth(M, g);
-    }
-    if (g->parent < 0) equator_bc(M, g);
-    else nest_bc(M, g, 1.0, M->cfg.nest_relax);
-    ngm_lw_to_mass_points(M, g);
-}
-
 static void step_grid(NgmModel *M, NgmGrid *g)
 {
     const int nx = g->nx, ny = g->ny, nz = M->nz, n2 = nx * ny;
     const size_t n3 = (size_t)n2 * nz;
     const int ns = M->cfg.nstage;
-    if (M->cfg.numerics == NGM_NUM_ORIGINAL) { step_grid_original(M, g); return; }
     memcpy(g->ps0, g->ps, sizeof(real) * n2);
     memcpy(g->u0, g->u, sizeof(real) * n3);
     memcpy(g->v0, g->v, sizeof(real) * n3);
@@ -799,7 +785,8 @@ static void advance(NgmModel *M, int gi)
 
 void ngm_step(NgmModel *M)
 {
-    advance(M, 0);
+    if (M->cfg.numerics == NGM_NUM_ORIGINAL) ngm_lw_step(M);
+    else advance(M, 0);
     M->time += M->g[0].dt;
     M->nstep++;
     /* stability watchdog */

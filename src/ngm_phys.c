@@ -188,7 +188,7 @@ void ngm_physics(NgmModel *M, NgmGrid *g)
                     cs_q = beta * cs_h;
                 }
                 /* original numerics: the winds live on staggered points and are mixed there
-                 * (ngm_lw_mix_momentum), with these exchange coefficients */
+                 * (friction_tendency in ngm_lw.c), with these exchange coefficients */
                 if (g->cmix) {
                     for (int k = 0; k < nz - 1; k++) g->cmix[(size_t)k * n2 + ij] = cond[k];
                     g->cmix[(size_t)(nz - 1) * n2 + ij] = cs_m;
