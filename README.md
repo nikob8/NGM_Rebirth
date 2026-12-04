@@ -9,7 +9,10 @@ not a port of the original Fortran and it will not reproduce the original's numb
 * a 48-hour forecast on the 1985 three-grid set-up takes about 40 s on one 2.3 GHz core
   (22 s on four cores), and about a minute inside a web browser as WebAssembly
 * a small website that starts runs and draws the charts, with or without a server
-* starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis
+* starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
+  or today's weather, taken from NOAA's GFS analysis
+* makes a live 48-hour forecast twice a day on GitHub Actions, publishes it with GitHub
+  Pages, and keeps a track record of how each forecast turned out
 
 ## Quick start
 
@@ -52,6 +55,67 @@ archive (Google Cloud Storage, no account needed) and writes the starting analys
 the analyses the forecast is later scored against. Dates run from 2 January 1959 to the
 end of 2021, at 00, 06, 12 and 18 UTC.
 
+## Today's weather
+
+    pip install numpy eccodes
+    python3 tools/fetch_gfs.py latest --out cases/today --name "Today"
+    ./ngm --case cases/today --out runs/today --hours 48
+
+This reads the newest GFS analysis, which NOAA publishes every six hours about three and
+a half hours after its nominal time, on a 1 degree grid and the same 13 pressure levels
+as the ERA5 cases. Only the fields the model needs are downloaded, about 5 MB. A time
+such as `2026-12-01T12` works in place of `latest` (the archive goes back to 2021), and
+`--hours 48` also fetches the later analyses to score a past forecast against. The case
+shows up in the website's list like any other.
+
+The model covers the whole northern hemisphere, with a wall at the equator, so it needs
+nothing from outside during the run. Only the starting state comes from GFS; the
+forecast after that is the model's own.
+
+## Live forecasts
+
+`.github/workflows/live-forecast.yml` runs the model on GitHub's machines at about 04:17
+and 16:17 UTC, when the 00 and 12 UTC analyses are out, with a second pass two and a
+half hours later in case the first was early or failed. Each run takes about two
+minutes and costs nothing for a public repository. It
+
+1. fetches the newest GFS analysis and runs the 48-hour forecast from it;
+2. scores every stored forecast whose hours have passed against the GFS analyses for
+   those times, and adds the scores to the track record;
+3. keeps the six newest forecasts in full (three days) and drops older ones, whose
+   scores stay in the record;
+4. publishes the page with the forecasts to GitHub Pages.
+
+The page then opens on the latest forecast, at the chart nearest to the present. Earlier
+forecasts stay in the list with their scores and error maps, and "Live track record"
+shows the average error at each lead time over every forecast scored so far. A forecast
+is stored once and never recomputed, so the record shows what the model said at the
+time, whatever is changed in the model later.
+
+To switch it on, once: in the repository on GitHub open **Settings**, then **Pages** in
+the left-hand list, and under "Build and deployment" set **Source** to **GitHub
+Actions**. The next run publishes the site at `https://<user>.github.io/<repository>/`.
+To start a run by hand, open the **Actions** tab, choose **Live forecast** and press
+**Run workflow**.
+
+Things to know:
+
+* The forecasts and the track record live on a branch called `forecast-data`, as a single
+  commit that is replaced on every run, so the repository does not grow. Deleting that
+  branch erases the track record.
+* GitHub starts scheduled jobs late when it is busy, sometimes by an hour, and now and
+  then skips one. A skipped start is filled in by the next run.
+* GitHub pauses the schedule of a repository that sees no activity for 60 days. The job
+  renews itself on every run to prevent that. If it is ever paused all the same, GitHub
+  sends an email, and the **Enable workflow** button on the Actions tab restarts it.
+* Scores are against the GFS analysis, on a 1 degree grid, over the innermost grid north
+  of 20N. That is a fair test of the large-scale pattern, not of local weather.
+
+The same thing runs on any machine, and the result is a folder any static host can serve:
+
+    python3 tools/live_forecast.py --data live-data --site site
+    python3 -m http.server -d site 8080
+
 ## Command line
 
     ./ngm --case cases/superstorm93 --out runs/demo --hours 48
@@ -91,12 +155,14 @@ of the deepest low against the analysis.
 * Radiation is a simple scheme: solar heating by sun angle and diagnosed cloud, and a
   temperature-dependent cooling rate, not the NGM's package.
 * Starting data. The NGM started from the Regional Analysis and Forecast System. This
-  code starts from ERA5, a modern reanalysis, so it begins from a better picture of the
-  atmosphere than the operational model had. There is no initialization (balancing) step.
+  code starts from ERA5, a modern reanalysis, or from today's GFS analysis, so it begins
+  from a better picture of the atmosphere than the operational model had. There is no
+  initialization (balancing) step.
 * Grid sizes and positions are approximate, because I could not find the exact
   operational grid corners. The nested grids sit 726 km east of a placement centred on
   105W, so that East Coast storms stay inside the fine grid.
-* Terrain comes from the 1.5 degree ERA5 field, which is coarse for a 91 km grid.
+* Terrain comes from the analysis (1.5 degree for ERA5, 1 degree for GFS), which is coarse
+  for a 91 km grid.
 
 ## How well it does
 
@@ -122,6 +188,13 @@ Blizzard of 1996, from 12 UTC 6 January 1996:
 | 36 h | 5.3 (13.3) | 32 (119) | 984.8 hPa, 37.2N 74.5W | 993.4 hPa, 37.2N 74.5W |
 | 48 h | 5.4 (15.7) | 31 (124) | 979.4 hPa, 38.7N 72.3W | 989.3 hPa, 39.0N 73.1W |
 
+Forecasts from GFS analyses are scored the same way against later GFS analyses. In a
+rehearsal of the live system, seven forecasts started between 12 UTC 30 November and
+12 UTC 3 December 2026 averaged a sea-level pressure error of 2.4 hPa at 12 h (no
+change: 5.1) and, for the four that had reached it, 3.6 hPa at 48 h (no change: 9.3).
+Those were quiet early-winter days, not storms. The running average of the live
+forecasts is on the site under "Live track record".
+
 The Jablonowski-Williamson baroclinic wave test develops as it should (`--ideal wave`),
 an unperturbed jet stays steady for ten days, and five-day and ten-day runs with all
 physics stay stable. The WebAssembly build gives the same forecast as the native one.
@@ -133,8 +206,8 @@ physics stay stable. The WebAssembly build gives the same forecast as the native
   of a tight low, part is the model. I have not yet checked against station pressures.
 * Precipitation forms bullseyes that are too heavy (140 mm maxima in the 1993 case), a
   known trait of Kuo-type convection.
-* Only two real cases have been run. Summer convection, tropical systems and mountain
-  weather are untested.
+* Only two historical cases have been run, and the live forecasts have only just begun.
+  Summer convection, tropical systems and mountain weather are untested.
 * Two-way nesting does not conserve mass exactly (about +0.04 hPa per day in tests).
 * Near the equator the model is deliberately damped (softened terrain and extra smoothing
   south of 12N) to keep the symmetry wall quiet. Do not read anything into the tropics.
@@ -144,10 +217,10 @@ physics stay stable. The WebAssembly build gives the same forecast as the native
 1. An optional Lax-Wendroff core and the NGM's own smoothing, to get the original's damped
    character and its familiar biases.
 2. Fuller radiation, a soil model and finer terrain.
-3. A balancing step for the starting data, and starts from live GFS analyses so it can
-   make real forecasts every day.
+3. A balancing step for the starting data.
 4. The classic four-panel chart, station meteograms and model output statistics.
-5. Verification over many cases instead of two.
+5. Verification against station observations, and a longer look at the live track record
+   as it grows: by season, by lead time and against the GFS forecast itself.
 
 ## Layout
 
@@ -155,10 +228,12 @@ physics stay stable. The WebAssembly build gives the same forecast as the native
                 ngm_init.c (starting states), ngm_diag.c (chart fields), main.c (command
                 line), ngm_wasm.c (browser interface), ngm.h
     web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
-    tools/      fetch_era5.py, pack_web.py, track.py, ngmrun.py, make_basemap.py,
-                wasm_test.mjs
+    tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
+                twice-daily forecast, its scores and the published site), pack_web.py,
+                track.py, ngmrun.py, make_basemap.py, wasm_test.mjs
     cases/      starting data, one folder per case
     server.py   the website's server
+    .github/workflows/live-forecast.yml    the schedule for the live forecasts
 
 `make wasm` rebuilds `web/ngm.wasm` and needs clang with the wasm32 target and lld.
 
@@ -173,4 +248,7 @@ physics stay stable. The WebAssembly build gives the same forecast as the native
 * Starting data: ERA5 (Hersbach et al., 2020), Copernicus Climate Change Service, read
   from the WeatherBench 2 archive (Rasp et al., 2024). Contains modified Copernicus
   Climate Change Service information.
+* Live starting data: the Global Forecast System analysis of NOAA's National Centers for
+  Environmental Prediction (public domain), read from the NOAA Open Data Dissemination
+  archive on Amazon S3, with NOMADS as the fallback.
 * Coastlines and borders: Natural Earth (public domain).
