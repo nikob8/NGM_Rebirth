@@ -187,6 +187,12 @@ void ngm_physics(NgmModel *M, NgmGrid *g)
                     if (qss < q[kb]) beta = 1.0;      /* dew or frost forms freely */
                     cs_q = beta * cs_h;
                 }
+                /* original numerics: the winds live on staggered points and are mixed there
+                 * (ngm_lw_mix_momentum), with these exchange coefficients */
+                if (g->cmix) {
+                    for (int k = 0; k < nz - 1; k++) g->cmix[(size_t)k * n2 + ij] = cond[k];
+                    g->cmix[(size_t)(nz - 1) * n2 + ij] = cs_m;
+                }
                 /* implicit solve for u, v, potential temperature and humidity */
                 double a[NZ], b[NZ], c[NZ], d[NZ], x[NZ];
                 for (int var = 0; var < 4; var++) {

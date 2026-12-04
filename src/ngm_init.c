@@ -28,6 +28,43 @@ static void smooth121(real *f, int nx, int ny, real *tmp, int passes)
 /* Jablonowski-Williamson (2006) baroclinic wave                       */
 /* ------------------------------------------------------------------ */
 
+/* zonal wind of the test at one place, with the perturbation that starts the wave */
+static double jw_wind(double lat, double lon, double eta, double pert_lon, double pert_lat, double pert_amp)
+{
+    const double u0 = 35.0, eta0 = 0.252, a = NGM_AE;
+    double phi = lat * NGM_D2R, sp = sin(phi), cp = cos(phi);
+    double pl = pert_lon * NGM_D2R, pp = pert_lat * NGM_D2R;
+    double cd = sin(pp) * sp + cos(pp) * cp * cos(lon * NGM_D2R - pl);
+    if (cd > 1) cd = 1;
+    if (cd < -1) cd = -1;
+    double rr = a * atan2(sqrt(1 - cd * cd), cd) / (a / 10.0);
+    double ce = cos((eta - eta0) * NGM_PI / 2.0), s2 = sin(2.0 * phi);
+    return u0 * pow(ce, 1.5) * s2 * s2 + pert_amp * exp(-rr * rr);
+}
+
+/* original numerics: the same wind evaluated at the staggered wind points */
+static void jw_stagger(NgmModel *M, double pert_lon, double pert_lat, double pert_amp)
+{
+    const int nz = M->nz;
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        if (!g->ud) continue;
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (int which = 0; which < 2; which++)
+            for (int j = 0; j < g->ny; j++)
+                for (int i = 0; i < g->nx; i++) {
+                    double x, y, lat, lon, ug, vg;
+                    ngm_staggered_xy(g, which, i, j, &x, &y);
+                    ngm_xy_to_latlon(M, x, y, &lat, &lon);
+                    for (int k = 0; k < nz; k++) {
+                        earth_to_grid(M, lon, jw_wind(lat, lon, M->sigf[k], pert_lon, pert_lat, pert_amp), 0.0, &ug, &vg);
+                        if (which) g->vd[k * n2 + (size_t)j * g->nx + i] = vg;
+                        else g->ud[k * n2 + (size_t)j * g->nx + i] = ug;
+                    }
+                }
+    }
+}
+
 void ngm_init_baroclinic(NgmModel *M, int moist, double pert_lon, double pert_lat, double pert_amp)
 {
     const double u0 = 35.0, eta0 = 0.252, etat = 0.2, T0 = 288.0, gam = 0.005, dT = 4.8e5;
@@ -82,6 +119,7 @@ void ngm_init_baroclinic(NgmModel *M, int moist, double pert_lon, double pert_la
             g->z0[ij] = 1e-4; g->alb[ij] = 0.08; g->wet[ij] = 1.0;
         }
     }
+    jw_stagger(M, pert_lon, pert_lat, pert_amp);
     ngm_merge_terrain(M);
     ngm_sync_grids(M);
 }
@@ -152,6 +190,10 @@ void ngm_init_rest_at(NgmModel *M, double mountain_height, double lat0, double l
             }
             g->tg[ij] = g->tdeep[ij] = rest_temp(ps, tropical);
         }
+        if (g->ud) {
+            memset(g->ud, 0, sizeof(real) * n2 * nz);
+            memset(g->vd, 0, sizeof(real) * n2 * nz);
+        }
     }
     ngm_sync_grids(M);
 }
@@ -201,6 +243,47 @@ static double sym_weight(const NgmAnalysis *A, double lat)
     double south = A->dlat > 0 ? A->lat0 : A->lat0 + (A->nlat - 1) * A->dlat;
     if (-lat < south) return 0.0;
     return 0.5 * (1.0 + cos(NGM_PI * lat / band));
+}
+
+/* Wind along the grid axes in every layer, at a place where the surface pressure is ps.
+ * The same steps as for the mass points in ngm_init_analysis; used by the original
+ * numerics to read the analysis directly at the staggered wind points. */
+static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, const int *ord, const double *lnp,
+                          double lat, double lon, double ps, double *ug, double *vg)
+{
+    const int nz = M->nz, nl = A->nlev;
+    const size_t an2 = (size_t)A->nlat * A->nlon;
+    double uc[64], vc[64];
+    LLW w, wm;
+    if (lat < 0) lat = -lat;
+    double ws = sym_weight(A, lat);
+    ll_weights(A, lat, lon, &w);
+    ll_weights(A, -lat, lon, &wm);
+    for (int l = 0; l < nl; l++) {
+        size_t o = (size_t)ord[l] * an2;
+        uc[l] = ll_get(A->u + o, A->nlon, &w);
+        vc[l] = ll_get(A->v + o, A->nlon, &w);
+        if (ws > 0) {
+            uc[l] += ws * 0.5 * (ll_get(A->u + o, A->nlon, &wm) - uc[l]);
+            vc[l] -= ws * 0.5 * (ll_get(A->v + o, A->nlon, &wm) + vc[l]);   /* odd */
+        }
+    }
+    double taper = (ws > 0 || lat >= 20.0) ? 1.0 : 0.5 * (1.0 - cos(NGM_PI * lat / 20.0));
+    for (int k = 0; k < nz; k++) {
+        double lp = log(M->sigf[k] * ps), ue, vn;
+        if (lp <= lnp[0]) {
+            ue = uc[0]; vn = vc[0];
+        } else if (lp >= lnp[nl - 1]) {
+            ue = uc[nl - 1]; vn = vc[nl - 1];
+        } else {
+            int l = 1;
+            while (lnp[l] < lp) l++;
+            double f = (lp - lnp[l - 1]) / (lnp[l] - lnp[l - 1]);
+            ue = uc[l - 1] + f * (uc[l] - uc[l - 1]);
+            vn = vc[l - 1] + f * (vc[l] - vc[l - 1]);
+        }
+        earth_to_grid(M, lon, ue, vn * taper, &ug[k], &vg[k]);
+    }
 }
 
 int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
@@ -339,6 +422,26 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
         if (gi == 0) {
             real *sf[] = { g->land, g->ice, g->tg, g->tdeep, g->alb, g->wet, g->z0 };
             for (int f = 0; f < 7; f++) ngm_equator_fill(g, sf[f]);
+        }
+        if (g->ud) {
+            /* original numerics: winds at the staggered points, where the surface pressure
+             * is the mean of the two mass points on either side */
+            const int nx = g->nx, ny = g->ny;
+            double ug[NGM_NZMAX], vg[NGM_NZMAX];
+            for (int which = 0; which < 2; which++)
+                for (int j = 0; j < ny; j++)
+                    for (int i = 0; i < nx; i++) {
+                        const size_t ij = (size_t)j * nx + i;
+                        const int other = which ? (i < nx - 1 ? 1 : 0) : (j < ny - 1 ? nx : 0);
+                        double x, y, lat, lon;
+                        ngm_staggered_xy(g, which, i, j, &x, &y);
+                        ngm_xy_to_latlon(M, x, y, &lat, &lon);
+                        analysis_wind(M, A, ord, lnp, lat, lon, 0.5 * (g->ps[ij] + g->ps[ij + other]), ug, vg);
+                        for (int k = 0; k < nz; k++) {
+                            if (which) g->vd[k * n2 + ij] = vg[k];
+                            else g->ud[k * n2 + ij] = ug[k];
+                        }
+                    }
         }
     }
     ngm_sync_grids(M);
