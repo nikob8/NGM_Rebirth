@@ -64,7 +64,7 @@ def list_cases():
             if not ID_RE.match(name) or not meta or not os.path.exists(os.path.join(d, "analysis_000.ngma")):
                 continue
             c = {"id": name, "name": str(meta.get("name", name))[:120], "start": meta.get("start"),
-                 "hours": 48, "lengths": [24, 36, 48], "every": 3}
+                 "source": str(meta.get("source", ""))[:120], "hours": 48, "lengths": [24, 36, 48], "every": 3}
             if os.path.exists(os.path.join(d, "preview", "a_000.bin")):
                 c["preview"] = {"meta": "api/cases/%s/preview/meta" % name, "frame": "api/cases/%s/preview/frame" % name}
             out.append(c)

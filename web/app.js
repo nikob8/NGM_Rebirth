@@ -105,6 +105,9 @@ const S = {
   product: 'sfc', view: 'na', source: 'f', hour: 0,
   running: false, follow: true, playing: false, timer: null,
   basemap: null, proj: null, samplers: new Map(), worker: null, runId: null, poll: null,
+  record: null,      /* the live track record (live/record.json), when the site has one */
+  stored: false,     /* the forecast on screen was computed earlier and loaded, not run here */
+  loadId: 0,         /* guards against a slow download landing after the case was changed */
 };
 const $ = (id) => document.getElementById(id);
 
@@ -529,8 +532,14 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function validText(hour) {
   if (!S.start) return 'day ' + (hour / 24).toFixed(1);
-  const d = new Date(S.start.getTime() + hour * 3600e3);
-  return String(d.getUTCHours()).padStart(2, '0') + ' UTC ' + DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+  return stamp(new Date(S.start.getTime() + hour * 3600e3));
+}
+
+/* a UTC time as "00 UTC Fri 4 Dec 2026", or with minutes as "04:31 UTC Fri 4 Dec" */
+function stamp(d, minutes) {
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const day = DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
+  return minutes ? hh + ':' + String(d.getUTCMinutes()).padStart(2, '0') + ' UTC ' + day : hh + ' UTC ' + day + ' ' + d.getUTCFullYear();
 }
 
 function el(tag, cls, text) {
@@ -621,9 +630,42 @@ function renderFacts() {
     ['Layers', '16, sigma coordinate'],
     ['Time step', S.meta.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],
-    ['Runs', S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly'],
+    ['Runs', S.stored ? 'twice a day on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
   ];
+  const c = currentCase();
+  if (S.stored && c && c.made) rows.push(['Computed', stamp(new Date(c.made), true)]);
   for (const [k, v] of rows) { box.appendChild(el('dt', '', k)); box.appendChild(el('dd', '', v)); }
+  $('modechip').textContent = S.stored ? 'forecast computed on GitHub' : (S.mode === 'server' ? 'model runs on this server' : 'model runs in your browser');
+}
+
+/* the live track record: average scores of the stored forecasts, by lead time */
+function renderRecord() {
+  const card = $('recordcard'), rows = (S.record && S.record.scores) || [];
+  if (!S.cases.some((c) => c.live)) { card.hidden = true; return; }
+  card.hidden = false;
+  const tb = $('record').tBodies[0];
+  tb.textContent = '';
+  $('record').hidden = !rows.length;
+  if (!rows.length) {
+    $('recordnote').textContent = 'No live forecast has been scored yet. The first scores arrive about 16 hours after the first forecast starts.';
+    return;
+  }
+  const counts = [];
+  for (const lead of [...new Set(rows.map((r) => r.lead))].sort((a, b) => a - b)) {
+    const g = rows.filter((r) => r.lead === lead), mean = (k) => g.reduce((sum, r) => sum + r[k], 0) / g.length;
+    const tr = el('tr');
+    tr.appendChild(el('td', '', '+' + lead + ' h'));
+    tr.appendChild(el('td', '', mean('mslp').toFixed(1)));
+    tr.appendChild(el('td', 'dim', mean('mslp_nc').toFixed(1)));
+    tr.appendChild(el('td', '', mean('z500').toFixed(0)));
+    tr.appendChild(el('td', 'dim', mean('z500_nc').toFixed(0)));
+    tb.appendChild(tr);
+    counts.push(g.length + ' at +' + lead + ' h');
+  }
+  const starts = [...new Set(rows.map((r) => r.start))].sort();
+  $('recordnote').textContent = 'Average error of the ' + (starts.length === 1 ? 'one live forecast' : starts.length + ' live forecasts') +
+    ' started from ' + stamp(new Date(starts[0])) + (starts.length > 1 ? ' to ' + stamp(new Date(starts[starts.length - 1])) : '') +
+    ', each scored against the GFS analysis once its hours had passed. Forecasts scored so far: ' + counts.join(', ') + '.';
 }
 
 /* scores on the innermost grid, against the analysis */
@@ -635,7 +677,12 @@ function renderScores() {
   if (!m || !a0 || !hrs.length) {
     $('scores').hidden = true; $('scorefoot').hidden = true; $('lows').hidden = true; $('lowfoot').hidden = true;
     $('scorenote').hidden = false;
-    $('scorenote').textContent = S.frames.a.size ? 'Scores appear as the forecast reaches each verifying time.' : (S.frames.f.size ? 'This case has no verifying analyses, so there is nothing to score against.' : 'Run a forecast to compare it with what happened.');
+    const c0 = currentCase();
+    if (c0 && c0.live && !Object.keys(c0.verification || {}).length) {
+      $('scorenote').textContent = 'This forecast is for hours that have not happened yet. Its first score appears about 16 hours after the start, once the analysis for +12 h is out, and the rest follow every 12 hours.';
+    } else {
+      $('scorenote').textContent = S.frames.a.size ? 'Scores appear as the forecast reaches each verifying time.' : (S.frames.f.size ? 'This case has no verifying analyses, so there is nothing to score against.' : 'Run a forecast to compare it with what happened.');
+    }
     return;
   }
   const gi = m.grids.length - 1, g = m.grids[gi], re2 = m.re * m.re;
@@ -653,9 +700,13 @@ function renderScores() {
   };
   /* the lowest sea-level pressure, inside the case's watch box when it has one */
   const c = currentCase(), box = c && c.watch;
+  const gfs = Boolean(c && (c.live || /GFS/.test(c.source || '')));     /* which analysis the case was built from */
   $('lowhead').textContent = (box ? 'Storm centre' : 'Deepest low') + ', hPa';
   $('lowfoot').textContent = (box ? 'The lowest pressure between ' + box.lat[0] + ' and ' + box.lat[1] + '°N, ' + (-box.lon[0]) + ' and ' + (-box.lon[1]) + '°W.' : 'The deepest low in the analysis on the innermost grid, and the lowest forecast pressure within 1,000 km of it.') +
-    ' The analysis is on a 1.5° grid, which smooths the centre of a tight low by a few hPa.';
+    ' The analysis is on a ' + (gfs ? '1°' : '1.5°') + ' grid, which smooths the centre of a tight low by a few hPa.';
+  $('scorefoot').textContent = 'Root-mean-square error over the innermost grid north of 20°N, against the ' + (gfs ? 'GFS' : 'ERA5') +
+    ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
+    (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '');
   const low = (F, near) => {
     let best = { p: Infinity, lat: 0, lon: 0 };
     for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
@@ -737,7 +788,7 @@ async function fetchOk(url) {
 /* a frame: float32 values, grid after grid, field after field */
 async function fetchFrame(url) {
   const r = await fetchOk(url);
-  if (!/\.json$/.test(url)) return r.arrayBuffer();
+  if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
   const j = await r.json();
   const out = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0));
   unpackQ16(j, out, 0);
@@ -747,7 +798,7 @@ async function fetchFrame(url) {
 /* a starting analysis, in the layout the model reads (see tools/fetch_era5.py) */
 async function fetchAnalysis(url) {
   const r = await fetchOk(url);
-  if (!/\.json$/.test(url)) return r.arrayBuffer();
+  if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
   const j = await r.json();
   const total = j.slabs.reduce((sum, x) => sum + x[0], 0);
   const f = new Float32Array(j.nlev + total);
@@ -785,10 +836,14 @@ function currentCase() { return S.cases.find((c) => c.id === S.caseId); }
 async function showCase() {
   /* put the starting state on screen before anything is run */
   stopRun();
-  const c = currentCase();
+  const c = currentCase(), my = ++S.loadId;
   S.frames.f.clear(); S.frames.a.clear();
-  S.hour = 0; S.follow = true; S.source = 'f';
+  S.hour = 0; S.follow = true; S.source = 'f'; S.stored = false;
   S.start = c && c.start ? new Date(c.start) : null;
+  /* a stored forecast can be run again here only when its starting analysis is published */
+  $('run').disabled = !c || Boolean(c.stored && !c.analysis);
+  $('run').title = c && c.stored ? (c.analysis ? 'Compute this forecast again inside your browser' : 'Only the newest forecast can be run again here') : '';
+  renderFacts();
   const sel = $('hours');
   sel.textContent = '';
   for (const h of (c && c.lengths) || [48]) {
@@ -800,19 +855,65 @@ async function showCase() {
   setBar(0);
   try {
     if (c && c.preview) {
-      setMeta(await (await fetchOk(c.preview.meta)).json());
+      const meta = await (await fetchOk(c.preview.meta)).json();
+      if (my !== S.loadId) return;
+      setMeta(meta);
       const buf = await fetchFrame(c.preview.frame);
+      if (my !== S.loadId) return;
       S.frames.a.set(0, parseFrame(S.meta, buf));
       S.source = 'a';
-      setMsg(S.mode === 'server' ? 'Ready. Showing the starting analysis.' : 'Ready. The model will run inside this browser tab.');
+      setMsg(c.stored ? 'Loading the forecast' : (S.mode === 'server' ? 'Ready. Showing the starting analysis.' : 'Ready. The model will run inside this browser tab.'));
     } else {
       setMsg(c ? 'Ready.' : 'No case yet. Fetch a date to begin.');
     }
   } catch (err) {
+    if (my !== S.loadId) return;
     setMsg('Could not load the starting state.', true);
+    renderScores();
+    refresh();
+    return;
   }
   renderScores();
   refresh();
+  if (c && c.stored && S.meta) loadStored(c, my);
+}
+
+/* a forecast that was computed earlier (the live forecasts): load its charts instead of running it */
+async function loadStored(c, my) {
+  const hours = Object.keys(c.stored.frames).map(Number).sort((a, b) => a - b), last = hours[hours.length - 1];
+  /* open on the chart nearest to the present; a forecast whose hours have all passed opens on its last chart */
+  const lead = Math.max(0, Math.min(last, (Date.now() - S.start.getTime()) / 3600e3));
+  const first = hours.reduce((best, h) => (Math.abs(h - lead) < Math.abs(best - lead) ? h : best), hours[0]);
+  const current = Date.now() - S.start.getTime() < (last + 1.5) * 3600e3;
+  const queue = [first].concat(hours.filter((h) => h !== first));
+  const total = queue.length;
+  let n = 0, missing = 0;
+  const live = () => my === S.loadId && S.stored;
+  const one = async () => {
+    const h = queue.shift();
+    let buf = null;
+    try { buf = await fetchFrame(c.stored.frames[h]); } catch (err) { missing++; }
+    if (!live()) return;
+    if (buf) S.frames.f.set(h, parseFrame(S.meta, buf));
+    if (h === first && buf) { S.source = 'f'; S.hour = first; S.follow = false; }
+    n++;
+    setBar(n / total);
+    if (n < total) setMsg('Loading the forecast: ' + n + ' of ' + total + ' charts');
+    renderScores();
+    refresh();
+  };
+  const rest = async () => { while (queue.length && live()) await one(); };
+  S.stored = true;
+  renderFacts();
+  await one();                                   /* the chart to open on comes first, so it shows quickly */
+  await Promise.all([rest(), rest(), rest()]);
+  if (!live()) return;
+  const made = c.made ? 'Computed ' + stamp(new Date(c.made), true) : 'Computed';
+  const from = ' from the ' + String(S.start.getUTCHours()).padStart(2, '0') + ' UTC GFS analysis.';
+  if (!S.frames.f.size) { setMsg('Could not load this forecast.', true); return; }
+  setMsg(made + from + (current && first > 0 ? ' Showing the chart nearest to now.' : '') + (missing ? ' ' + missing + ' charts could not be loaded.' : ''));
+  setBar(1);
+  loadVerification(c, c.hours, true);
 }
 
 function stopRun() {
@@ -829,6 +930,8 @@ function startRun() {
   if (!c) return;
   const hours = Number($('hours').value), layout = Number($('layout').value);
   const every = c.every || 3;
+  S.loadId++;
+  S.stored = false;
   S.frames.f.clear();
   S.hour = 0; S.follow = true; S.source = 'f';
   S.running = true;
@@ -889,7 +992,7 @@ async function loadVerification(c, hours, keep) {
     if (hour > hours || S.frames.a.has(hour)) continue;
     try {
       const buf = await fetchFrame(url);
-      if (currentCase() === c) { S.frames.a.set(hour, parseFrame(S.meta, buf)); renderScores(); refresh(); }
+      if (currentCase() === c && !S.frames.a.has(hour)) { S.frames.a.set(hour, parseFrame(S.meta, buf)); renderScores(); refresh(); }
     } catch (err) { /* scores simply stay incomplete */ }
   }
 }
@@ -950,16 +1053,54 @@ async function loadInfo() {
     } catch (err) { /* fall back to the static demo */ }
   }
   S.mode = 'browser';
-  S.cases = (await (await fetch('demo/cases.json')).json()).cases;
+  const [live, demo] = await Promise.all([loadLive(), fetch('demo/cases.json').then((r) => r.json()).catch(() => null)]);
+  if (!demo && !live.length) throw new Error('no cases');
+  S.cases = live.concat(demo ? demo.cases : []);
+}
+
+/* Live forecasts: the scheduled job (tools/live_forecast.py) stores them beside the page
+ * in live/.  A copy of the site without that folder simply has none. */
+async function loadLive() {
+  let idx;
+  try {
+    const r = await fetch('live/index.json', { cache: 'no-cache' });
+    if (!r.ok) return [];
+    idx = await r.json();
+  } catch (err) { return []; }
+  fetch('live/record.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null))
+    .then((j) => { S.record = j; renderRecord(); }).catch(() => {});
+  const leads = idx.leads || [12, 24, 36, 48];
+  return (idx.runs || []).map((r, i) => {
+    const base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
+    for (const h of r.frames) frames[h] = base + 'f_' + String(h).padStart(3, '0') + '.json';
+    for (const [h, path] of Object.entries(r.verification || {})) verification[h] = 'live/' + path;
+    return {
+      id: 'live-' + r.id, live: true,
+      name: (i === 0 ? 'Latest forecast, from ' : 'Earlier forecast, from ') + stamp(new Date(r.start)),
+      start: r.start, hours: r.hours, lengths: [r.hours], every: r.every, made: r.made,
+      stored: { meta: base + 'meta.json', frames },
+      preview: { meta: base + 'meta.json', frame: 'live/' + r.start_analysis },
+      verification, pending: leads.filter((h) => !(h in verification)).length,
+      analysis: r.analysis ? 'live/' + r.analysis + '?v=' + r.id : null,
+    };
+  });
 }
 
 function fillCases() {
   const sel = $('case');
   sel.textContent = '';
-  for (const c of S.cases) {
-    const o = el('option', '', c.name);
-    o.value = c.id;
-    sel.appendChild(o);
+  const grouped = S.cases.some((c) => c.live);
+  const groups = [['Live forecasts', (c) => c.live], ['Past storms', (c) => !c.live && c.ideal === undefined], ['Idealised', (c) => !c.live && c.ideal !== undefined]];
+  for (const [label, test] of groups) {
+    const list = S.cases.filter(test);
+    if (!list.length) continue;
+    let parent = sel;
+    if (grouped) { parent = document.createElement('optgroup'); parent.label = label; sel.appendChild(parent); }
+    for (const c of list) {
+      const o = el('option', '', c.name);
+      o.value = c.id;
+      parent.appendChild(o);
+    }
   }
   if (!S.cases.find((c) => c.id === S.caseId)) S.caseId = S.cases.length ? S.cases[0].id : null;
   if (S.caseId) sel.value = S.caseId;
@@ -1067,6 +1208,7 @@ async function main() {
   }
   $('modechip').textContent = S.mode === 'server' ? 'model runs on this server' : 'model runs in your browser';
   $('newbtn').hidden = S.mode !== 'server';
+  renderRecord();
   $('empty').textContent = 'Press Run forecast to start';
   fillCases();
   await showCase();

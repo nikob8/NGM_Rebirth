@@ -1,0 +1,155 @@
+name: Live forecast
+
+# Twice a day: fetch the newest GFS analysis, run the 48 hour forecast, score the
+# forecasts whose hours have passed, and publish the site to GitHub Pages.
+#
+# The forecasts and the track record are kept on the branch named below, as one
+# commit that is replaced on every run, so the repository does not grow.
+# One-time set-up: Settings > Pages > Source: "GitHub Actions".
+
+on:
+  schedule:
+    # The GFS analyses for 00 and 12 UTC appear at about 03:30 and 15:30 UTC.
+    - cron: '17 4,16 * * *'
+    # A second pass, in case the first one ran before the data was out or failed.
+    # It does nothing when the forecast is already published.
+    - cron: '47 6,18 * * *'
+  workflow_dispatch:
+    inputs:
+      cycle:
+        description: 'Start time such as 2026-12-01T12 (00 or 12 UTC), or latest'
+        default: latest
+      backfill:
+        description: 'Also run this many earlier starts, where they are missing (two per day)'
+        default: '1'
+  push:
+    branches: [main]
+    paths: ['src/**', 'web/**', 'tools/**', 'Makefile', '.github/workflows/live-forecast.yml']
+  pull_request:
+    paths: ['src/**', 'web/**', 'tools/**', 'Makefile', '.github/workflows/live-forecast.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  # one publishing run at a time; runs for pull requests only test and do not publish
+  group: live-forecast-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: forecast-data
+
+jobs:
+  forecast:
+    name: Forecast and score
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write     # to save the forecasts on the data branch
+      pages: read         # to see whether GitHub Pages is switched on
+      actions: write      # to stop GitHub pausing the schedule after 60 quiet days
+    outputs:
+      deploy: ${{ steps.plan.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install the tools
+        run: pip install --quiet -r tools/requirements-live.txt
+
+      - name: Build the model
+        run: make
+
+      - name: Get the stored forecasts
+        id: data
+        run: |
+          mkdir live-data
+          set +e
+          git ls-remote --exit-code --heads origin "$DATA_BRANCH" > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            git fetch --quiet --depth 1 origin "$DATA_BRANCH"
+            git archive FETCH_HEAD | tar -x -C live-data
+            echo "first=false" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" -eq 2 ]; then
+            echo "No stored forecasts yet: this is the first run."
+            echo "first=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not read the repository to look for stored forecasts."
+            exit 1
+          fi
+
+      - name: Forecast, score and build the site
+        id: run
+        env:
+          CYCLE: ${{ inputs.cycle || 'latest' }}
+          # The very first run starts with three days of forecasts, so there is something to score.
+          # A pull request makes a short test of the same thing. Otherwise the previous start is
+          # filled in if a scheduled run was missed.
+          BACKFILL: ${{ inputs.backfill || (github.event_name == 'pull_request' && '2') || (steps.data.outputs.first == 'true' && '6') || '1' }}
+        run: python3 tools/live_forecast.py --data live-data --site site --cycle "$CYCLE" --backfill "$BACKFILL"
+
+      - name: Save the forecasts
+        if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEWEST: ${{ steps.run.outputs.newest }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          # one commit with no parent, holding exactly the contents of live-data
+          export GIT_INDEX_FILE="$RUNNER_TEMP/live-data-index"
+          git --work-tree=live-data add --all
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -m "Forecasts up to $NEWEST")
+          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$DATA_BRANCH"
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Decide whether to publish
+        id: plan
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.run.outputs.changed }}
+        run: |
+          kind=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2> /dev/null || true)
+          if [ "$kind" != "workflow" ]; then
+            echo "::warning title=The site is not published yet::Switch on GitHub Pages: Settings > Pages > Source: GitHub Actions. Then run this workflow again from the Actions tab."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CHANGED" = "true" ] || [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/live-forecast.yml/enable"
+
+  publish:
+    name: Publish the site
+    needs: forecast
+    if: needs.forecast.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

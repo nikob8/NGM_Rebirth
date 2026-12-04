@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""
+live_forecast.py - make today's forecast, keep the recent ones, and score the old ones.
+
+This is what the scheduled job runs (see .github/workflows/live-forecast.yml), and it
+works the same on your own machine:
+
+    make
+    pip install numpy eccodes
+    python3 tools/live_forecast.py --data live-data --site site
+    python3 -m http.server -d site 8080        # then open http://127.0.0.1:8080
+
+Each time it is run it
+
+  1. finds the newest GFS analysis (00 or 12 UTC) and, if there is no forecast from it
+     yet, downloads it, runs the 48 hour forecast and stores the charts;
+  2. scores every stored forecast whose hours have now passed against the GFS analyses
+     for those times, and adds the scores to the track record;
+  3. drops forecasts older than the last few (their scores stay in the record);
+  4. with --site, puts the web page and the stored data together into one folder that
+     any static host can serve.
+
+A forecast is stored once and never recomputed, so the track record is a record of what
+the model said at the time.
+
+The data folder holds
+    index.json                the stored forecasts, newest first
+    record.json               the track record: one entry per forecast and lead time
+    runs/<start>/             meta.json and one chart frame per three hours
+    analyses/<time>-<grid>.json   GFS analyses on the model's grids, to start from and score against
+    start/analysis.json       the newest starting analysis, so the page can rerun it in the browser
+"""
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fetch_gfs                                    # noqa: E402
+from pack_web import pack_analysis, pack_frame      # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOURS = 48                  # forecast length
+EVERY = 3                   # hours between stored charts
+CYCLE = 12                  # hours between forecasts: 00 and 12 UTC, as the NGM ran
+LEADS = [12, 24, 36, 48]    # lead times that are scored
+SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
+SCORED = ["mslp", "z500", "t850"]
+UTC = dt.timezone.utc
+
+
+def rid(when):
+    return when.strftime("%Y%m%d%H")
+
+
+def iso(when):
+    return when.strftime("%Y-%m-%dT%H:%M:00Z")
+
+
+def from_rid(text):
+    return dt.datetime.strptime(text, "%Y%m%d%H")
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, obj, **kw):
+    text = json.dumps(obj, **kw)
+    if kw.get("indent"):
+        # lists of plain numbers read better on one line
+        text = re.sub(r"\[\s*(-?\d+(?:,\s*-?\d+)*)\s*\]",
+                      lambda m: "[" + ", ".join(x.strip() for x in m.group(1).split(",")) + "]", text)
+    tmp = path + ".part"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def grid_key(meta):
+    """Frames can only be compared when they are on the same grids with the same fields.
+    This short code names that layout; it changes if the model's grids are ever changed."""
+    text = ";".join("%dx%d@%.0f,%.0f,%.0f" % (g["nx"], g["ny"], g["dx"], g["x0"], g["y0"]) for g in meta["grids"]) \
+        + ";" + ",".join(meta["fields"])
+    return hashlib.sha1(text.encode()).hexdigest()[:8]
+
+
+def read_frame(path, meta):
+    """A packed frame -> list (one per grid) of {field: 2-D array}; None if it does not fit the grids."""
+    j = read_json(path)
+    if not j or j.get("format") != "ngm-frame-q16":
+        return None
+    sizes = [g["nx"] * g["ny"] for g in meta["grids"] for _ in meta["fields"]]
+    if [s[0] for s in j["slabs"]] != sizes:
+        return None
+    q = np.frombuffer(base64.b64decode(j["data"]), dtype="<i2")
+    out, pos, k = [], 0, 0
+    for g in meta["grids"]:
+        n, fields = g["nx"] * g["ny"], {}
+        for name in meta["fields"]:
+            _, mid, scale = j["slabs"][k]
+            a = mid + scale * q[pos:pos + n].astype(np.float64)
+            a[q[pos:pos + n] == -32768] = np.nan
+            fields[name] = a.reshape(g["ny"], g["nx"])
+            pos += n
+            k += 1
+        out.append(fields)
+    return out
+
+
+def score(meta, gi, forecast, analysis, start):
+    """Root-mean-square error of the forecast and of "no change" on one grid, north of 20N,
+    weighted by area.  The same sum as rmse() in src/main.c and stat() in web/app.js."""
+    g, re = meta["grids"][gi], meta["re"]
+    x = g["x0"] + g["dx"] * np.arange(g["nx"])[None, :]
+    y = g["y0"] + g["dx"] * np.arange(g["ny"])[:, None]
+    r2 = x * x + y * y
+    sinlat = (re * re - r2) / (re * re + r2)
+    w = 1.0 / (re * re + r2) ** 2
+    ok = sinlat >= np.sin(np.radians(20.0))
+    ok[:SCORE_EDGE, :] = False
+    ok[-SCORE_EDGE:, :] = False
+    ok[:, :SCORE_EDGE] = False
+    ok[:, -SCORE_EDGE:] = False
+    w = np.where(ok, w, 0.0)
+    out = {}
+    for name in SCORED:
+        d = forecast[gi][name] - analysis[gi][name]
+        p = start[gi][name] - analysis[gi][name]
+        digits = 1 if name == "z500" else 2
+        out[name] = round(float(np.sqrt(np.sum(w * d * d) / np.sum(w))), digits)
+        out[name + "_nc"] = round(float(np.sqrt(np.sum(w * p * p) / np.sum(w))), digits)
+        out[name + "_bias"] = round(float(np.sum(w * d) / np.sum(w)), digits)
+    return out
+
+
+class Live:
+    def __init__(self, data, work, exe, quiet=False):
+        self.data, self.work, self.exe, self.quiet = data, work, exe, quiet
+        for d in ("runs", "analyses", "start"):
+            os.makedirs(os.path.join(data, d), exist_ok=True)
+        self.index = read_json(os.path.join(data, "index.json")) or {"runs": []}
+        self.record = read_json(os.path.join(data, "record.json")) or {"scores": []}
+        self.changed = False
+        self.notes = []
+        self.ngma = {}          # analyses downloaded during this session: time -> path
+
+    def say(self, text):
+        self.notes.append(text)
+        if not self.quiet:
+            print(text, flush=True)
+
+    # -- pieces ------------------------------------------------------------
+    def run(self, rid_):
+        return next((r for r in self.index["runs"] if r["id"] == rid_), None)
+
+    def analysis_name(self, when, key):
+        return "analyses/%s-%s.json" % (rid(when), key)
+
+    def analysis_path(self, when, key):
+        return os.path.join(self.data, "analyses", "%s-%s.json" % (rid(when), key))
+
+    def download(self, when):
+        """The GFS analysis for one time as an .ngma file (kept for the session)."""
+        if when not in self.ngma:
+            d = os.path.join(self.work, "gfs_" + rid(when))
+            os.makedirs(d, exist_ok=True)
+            fetch_gfs.fetch_analysis(when, os.path.join(d, "analysis_000.ngma"), quiet=self.quiet)
+            self.ngma[when] = d
+        return self.ngma[when]
+
+    def model(self, case, out, hours):
+        os.makedirs(out, exist_ok=True)
+        p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(EVERY), "--quiet"],
+                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
+        if p.returncode:
+            raise RuntimeError("the model stopped with code %d: %s" % (p.returncode, p.stdout.strip()[-400:]))
+        return read_json(os.path.join(out, "meta.json")), read_json(os.path.join(out, "status.json")) or {}
+
+    def grid_analysis(self, when, key):
+        """Make sure the analysis for one time is stored on the model's grids.  False if it cannot be had."""
+        if os.path.exists(self.analysis_path(when, key)):
+            return True
+        try:
+            case = self.download(when)
+        except fetch_gfs.NotAvailable:
+            return False
+        out = os.path.join(self.work, "an_" + rid(when))
+        meta, _ = self.model(case, out, 0)
+        if grid_key(meta) != key:
+            return False
+        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta)
+        return True
+
+    def store_analysis(self, when, src, meta):
+        path = self.analysis_path(when, grid_key(meta))
+        pack_frame(src, path, meta)
+        j = read_json(path)
+        j["grid"] = grid_key(meta)
+        j["valid"] = iso(when)
+        write_json(path, j, separators=(",", ":"))
+        self.changed = True
+
+    # -- steps -------------------------------------------------------------
+    def forecast(self, when):
+        """Run and store the forecast that starts at `when`, unless it is already stored."""
+        if self.run(rid(when)):
+            return False
+        case = self.download(when)
+        out = os.path.join(self.work, "run_" + rid(when))
+        meta, status = self.model(case, out, HOURS)
+        meta["title"] = "Live forecast from the GFS analysis of " + when.strftime("%H UTC %d %b %Y")
+        meta["start"] = iso(when)
+        dst = os.path.join(self.data, "runs", rid(when))
+        os.makedirs(dst, exist_ok=True)
+        frames = list(range(0, HOURS + 1, EVERY))
+        for h in frames:
+            pack_frame(os.path.join(out, "f_%03d.bin" % h), os.path.join(dst, "f_%03d.json" % h), meta)
+        write_json(os.path.join(dst, "meta.json"), meta, indent=1)
+        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta)
+        entry = {
+            "id": rid(when), "start": iso(when), "hours": HOURS, "every": EVERY, "frames": frames,
+            "made": iso(dt.datetime.now(UTC)), "seconds": round(float(status.get("wall", 0)), 1),
+            "grid": grid_key(meta), "start_analysis": self.analysis_name(when, grid_key(meta)), "verification": {},
+        }
+        self.index["runs"] = sorted(self.index["runs"] + [entry], key=lambda r: r["id"], reverse=True)
+        if self.index["runs"][0]["id"] == rid(when):
+            # the newest start is also published in the form the model reads, for runs in the browser
+            pack_analysis(os.path.join(case, "analysis_000.ngma"), os.path.join(self.data, "start", "analysis.json"))
+        self.changed = True
+        self.say("Forecast from %s: computed in %.0f s" % (when.strftime("%H UTC %d %b %Y"), entry["seconds"]))
+        return True
+
+    def verify(self, now):
+        """Score stored forecasts against the analyses for the hours that have passed."""
+        done = {(s["start"], s["lead"]) for s in self.record["scores"]}
+        for r in sorted(self.index["runs"], key=lambda r: r["id"]):
+            start = from_rid(r["id"])
+            meta = read_json(os.path.join(self.data, "runs", r["id"], "meta.json"))
+            if not meta:
+                continue
+            for lead in LEADS:
+                valid = start + dt.timedelta(hours=lead)
+                # an analysis appears about three and a half hours after its time
+                if str(lead) in r["verification"] or valid + dt.timedelta(hours=3) > now:
+                    continue
+                if not self.grid_analysis(valid, r["grid"]):
+                    continue
+                r["verification"][str(lead)] = self.analysis_name(valid, r["grid"])
+                self.changed = True
+                if (r["start"], lead) in done:
+                    continue
+                f = read_frame(os.path.join(self.data, "runs", r["id"], "f_%03d.json" % lead), meta)
+                a = read_frame(self.analysis_path(valid, r["grid"]), meta)
+                a0 = read_frame(self.analysis_path(start, r["grid"]), meta)
+                if not (f and a and a0):
+                    continue
+                inner = len(meta["grids"]) - 1
+                s = {"start": r["start"], "lead": lead}
+                s.update(score(meta, inner, f, a, a0))
+                if inner > 0:
+                    s["hemisphere"] = score(meta, 0, f, a, a0)
+                self.record["scores"].append(s)
+                self.say("Scored %s +%d h: pressure error %.1f hPa (no change %.1f), 500 mb %.0f m (no change %.0f)"
+                         % (start.strftime("%H UTC %d %b"), lead, s["mslp"], s["mslp_nc"], s["z500"], s["z500_nc"]))
+        self.record["scores"].sort(key=lambda s: (s["start"], s["lead"]))
+
+    def prune(self, keep, now):
+        """Keep the newest forecasts; older ones go once scored (or once too old to be scored)."""
+        runs, kept = self.index["runs"], []
+        for i, r in enumerate(runs):
+            full = all(str(lead) in r["verification"] for lead in LEADS)
+            stale = now - from_rid(r["id"]) > dt.timedelta(days=7)
+            if i < keep or not (full or stale):
+                kept.append(r)
+            else:
+                shutil.rmtree(os.path.join(self.data, "runs", r["id"]), ignore_errors=True)
+                self.changed = True
+        self.index["runs"] = kept
+        # nothing stays on disk that the index does not point to
+        ids = {r["id"] for r in kept}
+        for name in os.listdir(os.path.join(self.data, "runs")):
+            if name not in ids:
+                shutil.rmtree(os.path.join(self.data, "runs", name), ignore_errors=True)
+                self.changed = True
+        used = {os.path.basename(v) for r in kept for v in list(r["verification"].values()) + [r["start_analysis"]]}
+        for name in os.listdir(os.path.join(self.data, "analyses")):
+            if name not in used:
+                os.remove(os.path.join(self.data, "analyses", name))
+                self.changed = True
+
+    def save(self):
+        newest = self.index["runs"][0] if self.index["runs"] else None
+        for r in self.index["runs"]:
+            r.pop("analysis", None)
+        if newest and os.path.exists(os.path.join(self.data, "start", "analysis.json")):
+            j = read_json(os.path.join(self.data, "start", "analysis.json")) or {}
+            if j.get("date") == [int(newest["id"][0:4]), int(newest["id"][4:6]), int(newest["id"][6:8]), int(newest["id"][8:10])]:
+                newest["analysis"] = "start/analysis.json"
+        self.index["source"] = fetch_gfs.SOURCE_TEXT
+        self.index["leads"] = LEADS
+        if self.changed:
+            self.index["updated"] = iso(dt.datetime.now(UTC))
+        write_json(os.path.join(self.data, "index.json"), self.index, indent=1)
+        write_json(os.path.join(self.data, "record.json"), self.record, indent=0)
+
+
+def build_site(data, site):
+    """The web page plus the stored data, as one folder for a static host."""
+    web = os.path.join(ROOT, "web")
+    os.makedirs(site, exist_ok=True)
+    for name in os.listdir(web):
+        src, dst = os.path.join(web, name), os.path.join(site, name)
+        if os.path.isdir(src):
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
+    live = os.path.join(site, "live")
+    shutil.rmtree(live, ignore_errors=True)
+    shutil.copytree(data, live, ignore=shutil.ignore_patterns(".git", "*.part"))
+    write_json(os.path.join(site, "config.json"), {"mode": "browser"})
+    open(os.path.join(site, ".nojekyll"), "w").close()      # tells GitHub Pages to serve the files as they are
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Make the newest live forecast, score the old ones, build the site")
+    ap.add_argument("--data", required=True, help="folder that holds the stored forecasts and the track record")
+    ap.add_argument("--site", help="also assemble the static site (web page plus data) in this folder")
+    ap.add_argument("--cycle", default="latest", help="start time such as 2026-12-01T12, or latest (default)")
+    ap.add_argument("--backfill", type=int, default=0, help="also run this many earlier 12-hourly starts, where they are missing")
+    ap.add_argument("--keep", type=int, default=6, help="how many forecasts to keep in full (default 6, three days)")
+    ap.add_argument("--no-forecast", action="store_true", help="only score, prune and build the site")
+    ap.add_argument("--ngm", default=os.path.join(ROOT, "ngm"), help="the model program (default ./ngm)")
+    ap.add_argument("--now", help="pretend it is this UTC time, such as 2026-12-02T04:17 (for testing)")
+    ap.add_argument("--quiet", action="store_true")
+    a = ap.parse_args()
+    if not a.no_forecast and not os.path.exists(a.ngm):
+        sys.exit("build the model first (make)")
+    if not 0 <= a.backfill <= 60 or a.keep < 1:
+        sys.exit("--backfill must be 0 to 60 and --keep at least 1")
+
+    now = dt.datetime.now(UTC).replace(tzinfo=None)
+    if a.now:
+        try:
+            now = dt.datetime.strptime(a.now, "%Y-%m-%dT%H:%M")
+        except ValueError:
+            sys.exit("--now must look like 2026-12-02T04:17")
+    os.makedirs(a.data, exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        live = Live(a.data, work, a.ngm, a.quiet)
+        if not a.no_forecast:
+            try:
+                if a.cycle == "latest":
+                    newest = fetch_gfs.latest_cycle(CYCLE, now)
+                else:
+                    newest = fetch_gfs.parse_time(a.cycle)
+                    if newest.hour % CYCLE:
+                        sys.exit("live forecasts start at 00 and 12 UTC")
+                for back in range(a.backfill, -1, -1):
+                    when = newest - dt.timedelta(hours=CYCLE * back)
+                    try:
+                        live.forecast(when)
+                    except (fetch_gfs.NotAvailable, OSError, RuntimeError) as e:
+                        # a missed earlier start is worth filling in, but it must not hold up today's forecast
+                        if back == 0:
+                            raise
+                        live.say("Skipped the start of %s: %s" % (when.strftime("%H UTC %d %b"), e))
+            except fetch_gfs.NotAvailable as e:
+                sys.exit(str(e))
+            except (OSError, RuntimeError) as e:
+                sys.exit("The forecast could not be made: %s" % e)
+        try:
+            live.verify(now)
+        except (OSError, RuntimeError) as e:
+            # scoring can wait for the next run; the forecast itself still goes out
+            live.say("Scoring was cut short: %s" % e)
+        live.prune(a.keep, now)
+        live.save()
+    if a.site:
+        build_site(a.data, a.site)
+
+    if not live.changed:
+        live.say("Nothing new: the newest forecast is already stored.")
+    runs = live.index["runs"]
+    lines = ["Stored forecasts: %d, newest from %s. Track record: %d scores."
+             % (len(runs), from_rid(runs[0]["id"]).strftime("%H UTC %d %b %Y") if runs else "none", len(live.record["scores"]))]
+    if not a.quiet:
+        print(lines[0])
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a") as f:
+            f.write("changed=%s\n" % ("true" if live.changed else "false"))
+            f.write("newest=%s\n" % (runs[0]["id"] if runs else ""))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write("### Live forecast\n\n" + "\n".join("- " + n for n in live.notes + lines) + "\n")
+
+
+if __name__ == "__main__":
+    main()
