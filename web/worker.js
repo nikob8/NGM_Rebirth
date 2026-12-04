@@ -41,6 +41,8 @@ self.onmessage = async (e) => {
     const dt = every / Math.ceil(every / m.dt);
     w.ngm_w_reset();
     w.ngm_w_config(m.layout, dt, -1, -1, -1);
+    const numerics = m.numerics === 1 && w.ngm_w_numerics ? 1 : 0;
+    if (w.ngm_w_numerics) w.ngm_w_numerics(numerics);
     if (m.analysis) {
       const bytes = new Uint8Array(m.analysis);
       const p = w.ngm_w_alloc(bytes.length);
@@ -51,7 +53,7 @@ self.onmessage = async (e) => {
       const rc = w.ngm_w_init_ideal(m.ideal);
       if (rc) throw new Error('could not set up the idealised case');
     }
-    const meta = { fields: m.fields, re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), dt, grids: [] };
+    const meta = { fields: m.fields, re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), dt, numerics: numerics ? 'original' : 'modern', grids: [] };
     for (let gi = 0; gi < w.ngm_w_ngrids(); gi++) {
       meta.grids.push({
         nx: w.ngm_w_grid(gi, 0), ny: w.ngm_w_grid(gi, 1), dx: w.ngm_w_grid(gi, 2),

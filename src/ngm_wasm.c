@@ -9,6 +9,7 @@ static NgmModel *M, *V;
 static NgmConfig cfg;
 static float *diagbuf;
 static size_t diagcap;
+static int dt_given;
 
 #define EXPORT __attribute__((visibility("default")))
 
@@ -20,10 +21,21 @@ EXPORT void *ngm_w_alloc(int n) { return malloc((size_t)n); }
 EXPORT void ngm_w_config(int layout, double dt, double k4, double rhcrit, int physics)
 {
     ngm_default_config(&cfg, layout);
-    if (dt > 0) cfg.dt0 = dt;
+    dt_given = dt > 0;
+    if (dt_given) cfg.dt0 = dt;
     if (k4 >= 0) cfg.k4 = k4;
     if (rhcrit > 0) cfg.rhcrit = rhcrit;
     if (physics >= 0) cfg.physics = physics;
+}
+
+/* which numerics the next run uses: 0 modern (the default), 1 original NGM.  Call it after
+ * ngm_w_config, which starts from the defaults.  A time step given there is kept; otherwise
+ * the numerics bring their own. */
+EXPORT void ngm_w_numerics(int numerics)
+{
+    const double dt = cfg.dt0;
+    ngm_set_numerics(&cfg, numerics);
+    if (dt_given) cfg.dt0 = dt;
 }
 
 static int load(NgmModel **pm, const void *buf, int n, int setdate)
