@@ -843,6 +843,7 @@ async function showCase() {
   /* a stored forecast can be run again here only when its starting analysis is published */
   $('run').disabled = !c || Boolean(c.stored && !c.analysis);
   $('run').title = c && c.stored ? (c.analysis ? 'Compute this forecast again inside your browser' : 'Only the newest forecast can be run again here') : '';
+  renderFacts();
   const sel = $('hours');
   sel.textContent = '';
   for (const h of (c && c.lengths) || [48]) {
