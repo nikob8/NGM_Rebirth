@@ -1,0 +1,99 @@
+{
+ "runs": [
+  {
+   "id": "2026120512",
+   "start": "2026-12-05T12:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-05T19:32:00Z",
+   "seconds": 38.1,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120512-78a8d037.json",
+   "verification": {},
+   "analysis": "start/analysis.json"
+  },
+  {
+   "id": "2026120500",
+   "start": "2026-12-05T00:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-05T11:14:00Z",
+   "seconds": 43.0,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120500-78a8d037.json",
+   "verification": {
+    "12": "analyses/2026120512-78a8d037.json"
+   }
+  },
+  {
+   "id": "2026120412",
+   "start": "2026-12-04T12:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-04T19:58:00Z",
+   "seconds": 26.0,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120412-78a8d037.json",
+   "verification": {
+    "12": "analyses/2026120500-78a8d037.json",
+    "24": "analyses/2026120512-78a8d037.json"
+   }
+  },
+  {
+   "id": "2026120400",
+   "start": "2026-12-04T00:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-04T06:38:00Z",
+   "seconds": 47.1,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120400-78a8d037.json",
+   "verification": {
+    "12": "analyses/2026120412-78a8d037.json",
+    "24": "analyses/2026120500-78a8d037.json",
+    "36": "analyses/2026120512-78a8d037.json"
+   }
+  },
+  {
+   "id": "2026120312",
+   "start": "2026-12-03T12:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-04T06:37:00Z",
+   "seconds": 47.0,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120312-78a8d037.json",
+   "verification": {
+    "12": "analyses/2026120400-78a8d037.json",
+    "24": "analyses/2026120412-78a8d037.json",
+    "36": "analyses/2026120500-78a8d037.json",
+    "48": "analyses/2026120512-78a8d037.json"
+   }
+  },
+  {
+   "id": "2026120300",
+   "start": "2026-12-03T00:00:00Z",
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-04T06:36:00Z",
+   "seconds": 47.0,
+   "grid": "78a8d037",
+   "start_analysis": "analyses/2026120300-78a8d037.json",
+   "verification": {
+    "12": "analyses/2026120312-78a8d037.json",
+    "24": "analyses/2026120400-78a8d037.json",
+    "36": "analyses/2026120412-78a8d037.json",
+    "48": "analyses/2026120500-78a8d037.json"
+   }
+  }
+ ],
+ "source": "GFS analysis (NOAA / NCEP), 1 degree",
+ "leads": [12, 24, 36, 48],
+ "updated": "2026-12-05T19:32:00Z"
+}
