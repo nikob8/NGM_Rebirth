@@ -1,0 +1,59 @@
+{
+ "title": "Live forecast from the GFS analysis of 00 UTC 11 Dec 2026",
+ "start": "2026-12-11T00:00:00Z",
+ "hours": 48,
+ "every": 3,
+ "lonc": -105,
+ "re": 11888821.053,
+ "nz": 16,
+ "dt": 469.565,
+ "verification": true,
+ "numerics": "modern",
+ "fields": [
+  "mslp",
+  "z500",
+  "avor500",
+  "thick",
+  "z700",
+  "rh",
+  "precip",
+  "omega700",
+  "t850",
+  "tsfc",
+  "usfc",
+  "vsfc",
+  "wind250",
+  "psfc",
+  "zs",
+  "land"
+ ],
+ "grids": [
+  {
+   "nx": 73,
+   "ny": 73,
+   "dx": 363018.56,
+   "x0": -13068668.16,
+   "y0": -13068668.16,
+   "dt": 469.565,
+   "parent": -1
+  },
+  {
+   "nx": 57,
+   "ny": 63,
+   "dx": 181509.28,
+   "x0": -4356222.72,
+   "y0": -9801501.12,
+   "dt": 234.783,
+   "parent": 0
+  },
+  {
+   "nx": 85,
+   "ny": 83,
+   "dx": 90754.64,
+   "x0": -3085657.76,
+   "y0": -8893954.72,
+   "dt": 117.391,
+   "parent": 1
+  }
+ ]
+}
