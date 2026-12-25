@@ -635,6 +635,9 @@ function renderFacts() {
     ['Numerics', S.meta.numerics === 'original'
       ? 'original NGM: two-step Lax-Wendroff on the staggered grid, nests smoothed every half hour'
       : 'modern: fourth-order differences, Runge-Kutta steps, weak filter'],
+    ['Physics', (S.meta.package || S.meta.numerics) === 'original'
+      ? 'original NGM: NASA\'s radiation codes, mixed layer, Kuo convection, rain from 95% humidity'
+      : 'this project\'s own, of the same kind as the NGM\'s'],
     ['Map', 'polar stereographic, true at 60°N'],
     ['Runs', S.stored ? 'twice a day on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
   ];
@@ -713,7 +716,7 @@ function renderScores() {
   $('scorefoot').textContent = 'Root-mean-square error over the innermost grid north of 20°N, against the ' + (gfs ? 'GFS' : 'ERA5') +
     ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
     (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '') +
-    (S.stdA ? ' These analyses were prepared on the modern scheme\'s grids and layers; against a forecast with the original scheme that makes the 500 mb error read too high, by roughly 10 m.' : '');
+    (S.stdA ? ' These analyses were prepared on the modern mode\'s grids and layers; against a forecast with the original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
   const low = (F, near) => {
     let best = { p: Infinity, lat: 0, lon: 0 };
     for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {

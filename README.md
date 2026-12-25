@@ -3,16 +3,17 @@
 A working re-creation of the Nested Grid Model (NGM), the regional forecast model the
 U.S. National Weather Service ran from 1985 into the 2000s. It is a new, compact
 implementation of the same kind of model, written from the published descriptions. It is
-not a port of the original Fortran and it will not reproduce the original's numbers.
+not a port of the original Fortran, apart from the radiation codes that NASA published,
+and it will not reproduce the original's numbers.
 
-* about 3,400 lines of C with no dependencies beyond the C library
-* two sets of numerics to choose between: a modern scheme, which is the default and what
-  the live forecasts use, and the NGM's own two-step Lax-Wendroff scheme on its staggered
-  grid, written from the model's 1979 technical report and set up like the operational
-  model of 1988
+* about 4,400 lines of C with no dependencies beyond the C library
+* two modes to choose between: a modern one, which is the default and what the live
+  forecasts use, and the original, with the NGM's own numerics and its own physics,
+  written from the reports that describe them and set up like the operational model of
+  1988
 * a 48-hour forecast on the 1985 three-grid set-up takes about 40 s on one 2.3 GHz core
   (22 s on four cores), and about a minute inside a web browser as WebAssembly; the
-  original numerics take about 1.3 times as long
+  original mode takes about 1.4 times as long, and 1.7 times in a browser
 * a small website that starts runs and draws the charts, with or without a server
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
   or today's weather, taken from NOAA's GFS analysis
@@ -141,13 +142,16 @@ The same thing runs on any machine, and the result is a folder any static host c
 
 `--layout 2` (default) is the 1985 set-up with grids A, B and C. `--layout 3` is the
 two-grid set-up used from August 1991 (about 110 s for 48 h on one core). `--layout 0`
-and `1` drop the inner grids. `--numerics original` runs the NGM's own numerics in place
-of the modern ones (see "The two sets of numerics" below) and takes about 1.3 times as
-long; the website has the same choice under "Numerics". The output directory must exist. Output is `meta.json`,
-one `f_HHH.bin` frame per output time (16 chart fields on every grid, float32),
-`a_HHH.bin` with the verifying analysis on the same grids, and `scores.csv`.
-`tools/ngmrun.py` reads these in Python and `tools/track.py runs/demo` prints the track
-of the deepest low against the analysis.
+and `1` drop the inner grids. `--numerics original` runs the NGM's own numerics and
+physics in place of the modern ones (see "The two modes" below) and takes about 1.4 times
+as long; the website has the same choice under "Model". `--package modern` or
+`--package original` chooses the physics by itself, which shows how much of a difference
+between the modes comes from the physics.
+
+The output directory must exist. Output is `meta.json`, one `f_HHH.bin` frame per output
+time (16 chart fields on every grid, float32), `a_HHH.bin` with the verifying analysis on
+the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in Python and
+`tools/track.py runs/demo` prints the track of the deepest low against the analysis.
 
 ## What is the same as the NGM
 
@@ -160,24 +164,29 @@ of the deepest low against the analysis.
   the time step halved, and with two-way interaction (the fine grid gets its boundary from
   the coarse one and overwrites the coarse grid's interior)
 * a symmetry wall at the equator, with the starting data made symmetric in the tropics
-* physics of the NGM's kind: bulk surface fluxes, vertical mixing by K-theory, dry
-  convective adjustment, Kuo-type moist convection driven by moisture convergence,
-  grid-scale rain when humidity passes 90% with evaporation of falling rain
+* physics of the NGM's kind: radiation with a daily cycle, bulk surface fluxes, vertical
+  mixing, dry convective adjustment, convection driven by gathering moisture (Kuo's
+  scheme), and grid-scale rain that starts before the air is saturated and evaporates on
+  its way down
 * the 1991 change to two grids (hemispheric 182 km plus a large 91 km grid) is available
 * with `--numerics original`, the NGM's own numerics as it ran from 1985 to late 1990: the
   two-step Lax-Wendroff scheme on the Eliassen staggered grid, time steps of 300, 150 and
   75 s on grids A, B and C, the NGM's way of joining the grids and of closing the
   equator, and its smoothing of the nested grids every half hour
+* with `--numerics original`, also the NGM's own physics as it ran in 1988: NASA's
+  radiation codes, the surface and the mixed layer above it, convection, grid-scale rain,
+  and the hourly correction of the mean temperature
 
 ## What is different
 
-* Numerics, unless you ask for the original. By default the model uses fourth-order
-  centred differences on an unstaggered grid with four-stage Runge-Kutta time stepping
-  and a fourth-order filter. The NGM's own scheme is the other choice. The next section
-  describes both, says what in the original mode follows the NGM's documents and what is
-  still this project's own, and compares them.
-* Radiation is a simple scheme: solar heating by sun angle and diagnosed cloud, and a
-  temperature-dependent cooling rate, not the NGM's package.
+* Numerics and physics, unless you ask for the original. By default the model uses
+  fourth-order centred differences on an unstaggered grid with four-stage Runge-Kutta
+  time stepping and a fourth-order filter, and a physics package of this project's own.
+  That package has a simple radiation scheme: solar heating by sun angle and diagnosed
+  cloud, and a cooling rate that depends on temperature. The NGM's own numerics and
+  physics are the other choice. The next section describes both, says what in the original
+  mode follows the NGM's documents and what is still this project's own, and compares
+  them.
 * Starting data. The NGM started from the Regional Analysis and Forecast System. This
   code starts from ERA5, a modern reanalysis, or from today's GFS analysis, so it begins
   from a better picture of the atmosphere than the operational model had. There is no
@@ -188,16 +197,16 @@ of the deepest low against the analysis.
 * Terrain comes from the analysis (1.5 degree for ERA5, 1 degree for GFS), which is coarse
   for a 91 km grid.
 
-## The two sets of numerics
+## The two modes
 
-"Numerics" means how the equations are stepped forward on the grid. The physics (rain,
-convection, surface fluxes, radiation) and the starting data are the same whichever is
-chosen.
+The modes differ in their numerics, which is how the equations are stepped forward on the
+grid, and in their physics: radiation, the exchange with the ground, mixing, convection
+and rain. The starting data are the same.
 
 **Modern** (`--numerics modern`, the default, and what the live forecasts use): all
 variables at the same points, fourth-order centred differences, four-stage Runge-Kutta
 time stepping with 480, 240 and 120 s steps on grids A, B and C, and a fourth-order
-filter at every step.
+filter at every step. The physics is this project's own, built to resemble the NGM's.
 
 **Original** (`--numerics original`): the NGM's own scheme, written from the
 finite-difference equations in Phillips (1979) and set up the way Hoke et al. (1989)
@@ -206,9 +215,10 @@ describe the operational model of 1988. Winds and mass variables sit at differen
 300, 150 and 75 s steps, and a smoothing pass on the nested grids every half hour takes
 the place of diffusion. The original mode also has the NGM's own sixteen layers and its
 own way of joining the grids, which puts its nests a little to one side of the modern
-mode's, as described below.
+mode's, as described below. The physics is the package the NGM was given in July 1986, as
+the same paper describes it, with the corrections made up to 1988.
 
-### What the original mode takes from the two documents
+### The original numerics, from the two documents
 
 The first version of this mode was written from the opening chapters of the 1979 report
 alone, with eleven details filled in by judgment. The whole report and the 1989 paper
@@ -269,18 +279,92 @@ the scheme reproduces all eighteen entries of table 8.2 (the speed of advected w
 of gravity waves, by wavelength) to three decimals, and it goes unstable where the report
 says it should, at a gravity-wave Courant number of 0.71.
 
+### The original physics, and where each part comes from
+
+Hoke et al. (1989) describe the physics in words, in section 4d, and name the reports that
+hold the equations. I read those reports as well. They are listed under "Sources and
+credits".
+
+* **Radiation.** The codes of NASA's Goddard Space Flight Center, rewritten in C from the
+  Fortran printed in their reports: Harshvardhan and Corsetti (1984) for longwave
+  radiation and Davies (1982) for sunlight, with water vapour, carbon dioxide, ozone and
+  cloud. Cloud follows from humidity alone: none below 80%, overcast at 100%.
+* **The ground.** Heat, moisture and momentum are exchanged through a drag coefficient that
+  grows with the wind, with the roughness (3.3) and, over land, as the air becomes less
+  stable. Over land the ground temperature is forecast from sunlight, longwave radiation,
+  heat, evaporation and the exchange with the soil below. The sea keeps its temperature,
+  and frozen sea does not evaporate.
+* **The mixed layer** (Phillips 1986). Heat and moisture from below and stirring by the
+  wind mix the air upward from the ground, layer by layer, as far as their energy reaches.
+* **Convection** (chapter IV of the 1979 report, with the changes the paper describes). It
+  rains where enough moisture gathers in the lowest six layers and air from one of the
+  lowest four would rise by itself. Of the moisture that gathers, 80% falls as rain and
+  20% moistens the layers of the cloud. The rain evaporates in the layers below until they
+  reach 48% humidity.
+* **Grid-scale rain** (Phillips 1981, Hoke 1982). It starts at 95% humidity and evaporates
+  in the layers below until they reach 95%.
+* **Dry adjustment** (3.10) and the **mixing of momentum** at all heights, stronger where
+  the air is less stable or the wind shear larger (3.5, 3.6).
+* **The hourly correction of the mean temperature.** The physics of July 1986 made the NGM
+  cool by about 1.5 °C in 48 hours at almost all levels, and NMC could not find the
+  reason. From 21 October 1987 it worked out the mean potential temperature of each layer
+  over the hemisphere once an hour, and moved every point by the difference from the mean
+  at the start. The original mode does the same. `--hold-mean 0` turns it off.
+
+`make check` compares the parts with the numbers printed in those reports:
+
+| part | result |
+|------|------|
+| longwave cooling in three of NASA's test atmospheres | 0.1 °C a day off on average, 0.3 °C a day in the worst layer |
+| longwave radiation leaving at the top, arriving at the ground | within 1 W/m² of 204 to 301; within 2.2 W/m² of 161 to 392 |
+| sunlight absorbed by the air | within 0.5 W/m² of 82 to 249, clear and cloudy |
+| sunlight absorbed by the ground | within 3.2 W/m² of 190 and 769 in clear air; 13 W/m² more than 449 under cloud |
+| hours until the mixed layer reaches its second, third and fourth layer, in the four examples of Phillips (1986) | within 2% in ten of twelve, 7% late in the other two |
+| water and energy in convection, rain, dry adjustment and the mixed layer | kept to rounding error |
+
 ### What is still mine and not the NGM's
 
-The documents settle the numerics. These things remain my own choices or this project's
-own parts, and the original mode should be read with them in mind:
+The documents settle the numerics and most of the physics. These things remain my own
+choices or this project's own parts, and the original mode should be read with them in
+mind:
 
-1. **The physics is this project's, not the NGM's.** Convection, rain, radiation and the
-   surface and mixing coefficients are the same package the modern mode uses, built to
-   resemble the NGM's but not copied from the 1979 report or from the 1986 package the
-   paper describes (which, for one, made grid-scale rain at 95% humidity where this one
-   uses 90%). The friction above uses this package's coefficients and solves the mixing
-   implicitly, where the NGM's was explicit, and the mixing of heat and moisture is
-   applied with the rest of the physics after the step, not inside it.
+1. **Numbers in the physics that the reports leave open.** The source marks each of them
+   with "own:".
+   * *How much moisture starts convection.* The paper says "sufficient". The 1979 report
+     has 5 × 10⁻⁶ cb/s in the lowest four layers, as much as 44 mm of rain a day. With
+     that the tropics stayed quiet until single grid points broke out in storms that left
+     420 to 560 mm in 48 hours. The model uses a tenth of it, 5 × 10⁻⁷ cb/s, which is what
+     the documentation of NMC's global model of 1992 amounts to. That model had taken over
+     the NGM's convection in August 1987. Over North America the choice hardly matters:
+     sea-level pressure errors in the two storms change by about 0.2 hPa at most.
+   * *Roughness of the land.* The NGM had a map by Cressman (1960). The report gives only
+     its two ends, 1.296 × 10⁻³ over the sea and 8.5 × 10⁻³ over the central Rockies and
+     Tibet. Here land starts at 2.0 × 10⁻³ at sea level and reaches the upper end at
+     2,500 m. The dependence on stability is that of Louis (1979).
+   * *Moisture of the ground.* The NGM had a map of climatological values from 0 to 1. Here
+     it is 0.35 over land, 0.8 over snow and 1 over open water.
+   * *Warmth of the ground.* The ground holds 2 × 10⁵ J/m² per degree and exchanges heat
+     with a deep layer that keeps the first temperature of the forecast. Snow and ice
+     warm no further than 0 °C.
+   * *Cloud.* Cover grows with the square of the humidity between 80% and 100%. Clouds in
+     different layers overlap at random for longwave radiation. For sunlight the cloudy
+     part of a grid square is as large as its cloudiest layer, with the cloud thicknesses
+     of Davies (1982).
+   * *How often.* Radiation is worked out once an hour and convection at every step. The NGM
+     did both at every step, and from December 1987 every 15 minutes on grid C. Radiation
+     every 15 minutes (`--radiation 15`) changes the scores by no more than 0.02 hPa and
+     0.2 m and takes 1.4 times as long.
+   * *Mixing.* The limit of 50 m²/s in the mixing of momentum is the 1979 one, for thicker
+     layers. The mixed layer takes in the next layer up unless that would stay 0.1 °C
+     lighter, the value that reproduces the table in Phillips (1986).
+   * *Lifting.* Air is lifted dry until it condenses, and may pass a layer that holds it
+     back on the way to where it rises by itself.
+   * *Order.* Radiation, ground, mixed layer, dry adjustment, convection, grid-scale rain,
+     all after the step. Momentum is mixed inside the step, implicitly where the report
+     has it explicit.
+   * *Two repairs to NASA's printed code for sunlight.* It counts the light absorbed by
+     ozone twice, and it forgets what the air above a cloud has already taken from the
+     light the cloud reflects. NASA's own tables of 1986 agree with the repaired version.
 2. **When the smoothing is done, and how far it reaches.** The report gives the operator
    and says it covers "the range of meaningful values", without saying when in the cycle
    it runs. Here it runs at the end of a cycle, straight after the exchange between
@@ -306,47 +390,59 @@ own parts, and the original mode should be read with them in mind:
 8. **Charts** are worked out from the model's variables by this project's own
    post-processing, the same for both modes.
 
-Things the faithful version does worse than my first version did, measured:
+Two weaknesses of the faithful numerics, measured:
 
 * **Air mass with nests.** Exchanging values by interpolation does not conserve mass. In
-  the ten-day wave test the hemisphere gains 1.0 hPa of mean surface pressure (first
-  version: 0.2; modern numerics: a loss of 2.0), and pressure near the pole on the nests
-  rises by 2 hPa in five days. Grid A run by itself conserves mass to 0.01 hPa in ten
-  days. In the 48-hour storm forecasts the hemisphere loses 0.1 to 0.2 hPa (modern
-  numerics: 0.5).
+  the ten-day wave test the hemisphere gains 1.0 hPa of mean surface pressure (modern
+  mode: a loss of 2.0), and pressure near the pole on the nests rises by 2 hPa in five
+  days. Grid A run by itself conserves mass to 0.01 hPa in ten days. In the 48-hour
+  forecasts the hemisphere loses about 0.1 hPa or less (modern mode: 0.5).
 * **Grid A is not smoothed at all**, as in the NGM. Forty-eight-hour forecasts are clean.
-  In the ten-day run with all physics a grid-scale tropical vortex of 947 hPa formed on
-  grid A near 19N on day 5; the run stayed stable, with surface winds under 30 m/s on
-  day 10. `--smooth-outer 1` smooths grid A like the nests, which is far too much for
-  long runs (see the wave test below).
-* **500 mb heights in the 1993 case.** The error is 5 m larger at 24 h and 10 m larger at
-  48 h than in the first version (27 and 32 m; the modern mode has 23 and 31 m).
+  With this project's own physics a grid-scale tropical vortex of 947 hPa formed on grid A
+  by day 5 of the ten-day run. With the NGM's physics none does: the deepest low south of
+  32N in the ten days is 994 hPa. `--smooth-outer 1` smooths grid A like the nests, which
+  is far too much for long runs (see the wave test below).
 
 ### What the comparison shows
 
-Both numerics were run on the two storms below and on the standard idealised wave. The
-storm tables are in the next section. In short:
+Both modes were run on two winter storms, on a summer case and on the standard idealised
+wave. The tables are in the next section. In short:
 
-* **The original numerics forecast the two storms about as well as the modern ones.**
-  Sea-level pressure errors are within 0.2 hPa of the modern mode's at five of the eight
-  lead times and 0.4 to 0.7 hPa larger at three, all in 1993. 500 mb height errors are
-  within 4 m of the modern mode's at all eight, larger at four and smaller at four. Two
-  cases cannot say which is better.
-* **Bringing the mode in line with the documents changed the forecasts little.** Against
-  my first version, sea-level pressure errors moved by 0.4 hPa or less either way, and
-  500 mb height errors by 2 m or less apart from the two 1993 values above.
-* **They do not cure the storms that come out too deep.** The original mode's storm
-  centres at 36 and 48 h are 6 to 12 hPa deeper than the analysis, the modern mode's 8 to
-  12 hPa. Its rain maxima are a little lighter (130 against 140 mm in 1993; 75 against
-  84 mm around the 1996 storm). So numerical damping is not what makes mature storms too
-  deep. The cause is somewhere the two modes share: the physics, the starting data or
-  the coarse analysis the storms are measured against.
+* **The original mode is a little behind the modern one in the winter storms and a little
+  ahead in July.** Its sea-level pressure errors run from 0.2 hPa smaller to 1.2 hPa larger
+  in the storms, and are 0.3 to 0.4 hPa smaller at every lead time in July. 500 mb height
+  errors are within 5 m of each other throughout. Three cases cannot say which is better.
+* **The NGM's physics does worse in the storms and better in July, with either numerics.**
+  Sea-level pressure error averaged over the four lead times, hPa:
+
+  | numerics | physics | March 1993 | January 1996 | July 1993 |
+  |------|------|------|------|------|
+  | modern | modern | 3.3 | 4.3 | 2.4 |
+  | modern | the NGM's | 3.5 | 4.7 | 2.1 |
+  | original | modern | 3.7 | 4.2 | 2.5 |
+  | original | the NGM's | 4.0 | 4.5 | 2.1 |
+
+* **It makes weaker storms and lighter rain.** With the original numerics and this
+  project's physics the 1996 storm reached 977 hPa at 48 h. With the NGM's physics it
+  reaches 987, against 990 analysed. The heaviest rain drops from 130 to 87 mm in 1993 and
+  from 75 to 60 mm around the 1996 storm.
+* **It does not cure the 1993 storm**, which still comes out 4 and 10 hPa too deep at 36 and
+  48 h. The modern mode makes both storms 8 to 12 hPa too deep. So numerical damping is not
+  what makes mature storms too deep, and physics is only part of it. The rest lies in
+  something the modes share, such as the starting data, the terrain or the coarse analysis
+  the storms are measured against.
+* **The NGM's cold bias shows up, more weakly than NMC reported it.** Without the hourly
+  correction the lowest six layers cool by 0.2 to 1.6 °C in 48 hours, averaged over the
+  hemisphere, and the layers above them by 0.9 °C at most. With it the 500 mb height error
+  at 36 h drops from 39 to 27 m in the 1996 case and from 24 to 16 m in July, and changes by
+  3 m or less in 1993. The correction also takes away 5 to 11% of the hemisphere's rain.
+  NMC expected the area of rain to shrink by 5 to 10%.
 * **The two modes damp short waves about equally on the nests.** Per three hours on grid
   C, the modern filter takes 77% off a wave four grid lengths long and 12% off one eight
   grid lengths long; the half-hourly smoothing of 1988 takes 82% and 12%. The
   three-hourly smoothing of 1979 took 25% and 2% (`tools/lw_table82.py` prints the full
-  table). With the 1979 schedule the 1993 forecast scores the same to within 0.2 hPa and
-  2 m.
+  table). With the 1979 schedule the 1993 forecast scores the same to within 0.1 hPa and
+  1 m.
 * **On the coarse hemispheric grid, the amount of smoothing decides how fast a wave
   grows.** In the dry baroclinic wave test (`--ideal wave`), lowest surface pressure on
   grid A, hPa:
@@ -367,39 +463,50 @@ storm tables are in the next section. In short:
   wave, a likely reason the NGM kept its smoothing to the nests. The weaker modern
   filter is not tested on real cases and is not the default.
 
-The original mode costs about 1.3 times as much computing as the modern one, because of
-its shorter time step. Left without its smoothing (`--smooth 0`) it stays stable in the 48-hour storm forecasts and
-in the ten-day wave test, but the nests grow rough: two-grid-length ripples in sea-level
-pressure on grid C are twice as large at 48 h in the 1993 case (0.33 against 0.15 hPa)
-and several times as large in the quiet first week of the wave test. My first version
-filled with noise within two days without its smoothing; this one does not.
+The original mode costs about 1.4 times as much computing as the modern one, because of
+its shorter time step and its radiation codes. Left without its smoothing (`--smooth 0`)
+it stays stable in the 48-hour storm forecasts and in the ten-day wave test, and the 1993
+case scores the same, but the nests grow rough: two-grid-length ripples in sea-level
+pressure on grid C are ten times as large at 48 h in the 1993 case (0.35 against
+0.03 hPa).
 
 ## How well it does
 
-Tested on two real storms and on the standard idealised test, with both sets of
-numerics. Errors are root-mean-square over grid C against ERA5 on the same grid, given as
+Tested on two real storms, on a summer case and on the standard idealised test, in both
+modes. Errors are root-mean-square over grid C against ERA5 on the same grid, given as
 modern / original. "No change" is the error of assuming the starting weather stays put.
 The original mode is scored on its own grid C, which is shifted by 136 km in each grid
-direction from the modern mode's. There the no-change errors are up to 0.2 hPa and 4 m smaller than the ones shown, and the
-analysed storm centre reads up to 0.7 hPa differently.
+direction from the modern mode's. There the no-change errors are up to 0.2 hPa and 4 m
+smaller than the ones shown, and the analysed storm centre reads up to 0.7 hPa
+differently.
 
 Storm of the Century, from 12 UTC 12 March 1993:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 2.2 / 2.1 (5.5) | 12 / 13 (39) | 990.8 hPa, 29.0N 88.4W | 991.3 hPa, 28.8N 88.9W | 994.2 hPa, 28.4N 88.7W |
-| 24 h | 2.7 / 3.4 (11.6) | 23 / 27 (88) | 978.9 hPa, 33.5N 82.4W | 982.4 hPa, 32.4N 82.5W | 976.5 hPa, 32.9N 82.8W |
-| 36 h | 3.8 / 4.2 (16.1) | 24 / 21 (125) | 958.1 hPa, 38.9N 76.4W | 959.6 hPa, 37.8N 76.6W | 965.9 hPa, 38.9N 76.4W |
-| 48 h | 4.6 / 5.2 (17.2) | 31 / 32 (150) | 955.3 hPa, 43.1N 70.8W | 955.7 hPa, 42.6N 70.6W | 967.2 hPa, 44.9N 69.0W |
+| 12 h | 2.2 / 2.1 (5.5) | 12 / 11 (39) | 990.8 hPa, 29.0N 88.4W | 993.6 hPa, 27.8N 90.7W | 994.2 hPa, 28.4N 88.7W |
+| 24 h | 2.7 / 3.9 (11.6) | 23 / 27 (88) | 978.9 hPa, 33.5N 82.4W | 983.2 hPa, 33.7N 81.9W | 976.5 hPa, 32.9N 82.8W |
+| 36 h | 3.8 / 4.6 (16.1) | 24 / 25 (125) | 958.1 hPa, 38.9N 76.4W | 962.0 hPa, 37.8N 76.6W | 965.9 hPa, 38.9N 76.4W |
+| 48 h | 4.6 / 5.3 (17.2) | 31 / 31 (150) | 955.3 hPa, 43.1N 70.8W | 958.4 hPa, 42.0N 71.2W | 967.2 hPa, 44.9N 69.0W |
 
 Blizzard of 1996, from 12 UTC 6 January 1996:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 2.6 / 2.6 (5.1) | 11 / 12 (56) | 1011.6 hPa, 31.9N 86.6W | 1011.3 hPa, 26.4N 87.5W | 1011.9 hPa, 30.0N 87.3W |
-| 24 h | 3.9 / 3.9 (9.8) | 18 / 16 (96) | 1002.9 hPa, 34.5N 81.0W | 1003.7 hPa, 34.0N 80.8W | 1004.8 hPa, 32.6N 82.0W |
-| 36 h | 5.2 / 5.0 (13.3) | 32 / 29 (119) | 984.8 hPa, 37.2N 74.5W | 986.9 hPa, 36.7N 74.3W | 993.4 hPa, 37.2N 74.5W |
-| 48 h | 5.3 / 5.5 (15.7) | 31 / 28 (124) | 979.4 hPa, 38.7N 72.3W | 977.3 hPa, 38.5N 72.9W | 989.3 hPa, 39.0N 73.1W |
+| 12 h | 2.6 / 2.4 (5.1) | 11 / 13 (56) | 1011.6 hPa, 31.9N 86.6W | 1013.1 hPa, 32.3N 86.8W | 1011.9 hPa, 30.0N 87.3W |
+| 24 h | 3.9 / 4.0 (9.8) | 18 / 16 (96) | 1002.9 hPa, 34.5N 81.0W | 1004.9 hPa, 35.2N 82.0W | 1004.8 hPa, 32.6N 82.0W |
+| 36 h | 5.2 / 5.8 (13.3) | 32 / 27 (119) | 984.8 hPa, 37.2N 74.5W | 992.4 hPa, 36.5N 75.5W | 993.4 hPa, 37.2N 74.5W |
+| 48 h | 5.3 / 5.8 (15.7) | 31 / 32 (124) | 979.4 hPa, 38.7N 72.3W | 987.2 hPa, 38.3N 74.2W | 989.3 hPa, 39.0N 73.1W |
+
+A summer case, from 12 UTC 10 July 1993, during the Midwest floods. There is no single
+storm to follow:
+
+| lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) |
+|------|------|------|
+| 12 h | 2.2 / 1.9 (2.5) | 11 / 11 (24) |
+| 24 h | 2.3 / 2.0 (3.2) | 17 / 14 (34) |
+| 36 h | 2.6 / 2.3 (4.1) | 16 / 16 (40) |
+| 48 h | 2.4 / 2.1 (3.8) | 19 / 18 (49) |
 
 Forecasts from GFS analyses are scored the same way against later GFS analyses. In a
 rehearsal of the live system, seven forecasts started between 12 UTC 30 November and
@@ -414,28 +521,30 @@ above). With the modern numerics an unperturbed jet stays steady for ten days. T
 runs with all physics stay stable in both modes, an atmosphere at rest over a 3000 m
 mountain stays at rest in both (surface winds under 0.2 m/s after 48 h), and the
 WebAssembly build agrees with the native one in both, with storm centres within 0.1 hPa
-after 48 hours.
+after 48 hours. In the original mode, builds with different compiler options differ by up
+to 0.1 hPa at single points after six hours, because its convection is either on or off.
 
 ## Known weaknesses
 
-* Mature storms come out about 6 to 12 hPa deeper than the 1.5 degree analysis at 36 to
-  48 h, and slightly slow. Both sets of numerics do this to about the same degree, so it
-  is not a matter of numerical damping. Part of the gap is the coarse analysis smoothing
-  the centre of a tight low, part is the model. I have not yet checked against station
-  pressures.
-* Precipitation forms bullseyes that are too heavy (140 mm maxima in the 1993 case, 130 mm
-  with the original numerics), a known trait of Kuo-type convection. In the ten-day
-  idealised run over water the wettest grid point collects about 970 mm with the original
-  numerics and 770 mm with the modern ones.
-* The original numerics now follow the NGM's documents, but the physics, the starting
-  data and a few remaining choices are this project's own, as listed above. They show how
-  the NGM's scheme behaves in this model, not how the operational NGM would have forecast
-  these storms.
-* Only two historical cases have been run, and the live forecasts have only just begun.
-  Summer convection, tropical systems and mountain weather are untested.
+* Mature storms come out too deep and slightly slow in the modern mode: 8 to 12 hPa deeper
+  than the 1.5 degree analysis at 36 to 48 h. The original mode does the same in 1993, by 4
+  to 10 hPa, but not in 1996. Part of the gap is the coarse analysis smoothing the centre
+  of a tight low. I have not yet checked against station pressures.
+* Rain falls in bullseyes, up to 140 mm in the 1993 case in the modern mode and 87 mm in
+  the original. This is a known trait of Kuo's scheme, and the NGM had it too. Weiss (1987)
+  looked at 46 cases from the first weeks of the NGM's new physics, in July and August
+  1986, in which it badly misjudged how unstable the air was. There were rain bullseyes in
+  14 of them, most of 2 inches or more. In the ten-day idealised run over water the wettest
+  point of grid A collects 460 mm in the original mode and 320 mm in the modern one. In the
+  outermost rows of grid C, where the grids meet, single points reach about 800 mm in both.
+* The original mode follows the NGM's documents, but the starting data and the choices
+  listed above are this project's own. It shows how a model built to the NGM's description
+  behaves, not how the operational NGM would have forecast these cases.
+* Only three historical cases have been run, one of them in summer. Rain has not been
+  compared with rain gauges. Tropical systems and mountain weather are untested.
 * Air mass is not conserved exactly. Over the two 48-hour storm forecasts the mean
   surface pressure of the hemisphere falls by about 0.5 hPa with the modern numerics and
-  by 0.1 to 0.2 hPa with the original. In the ten-day wave test it falls by 2.0 hPa with
+  by about 0.1 hPa with the original. In the ten-day wave test it falls by 2.0 hPa with
   the modern numerics and rises by 1.0 hPa with the original, where the exchange between
   the grids is the cause.
 * Near the equator the model is deliberately damped (softened terrain and, with the
@@ -444,24 +553,28 @@ after 48 hours.
 
 ## Later stages
 
-1. Add the fourth-order differencing the NGM was given in late 1990, if a description
-   can be found, and bring the physics closer to the NGM's own package as Phillips (1979)
-   and Hoke et al. (1989) describe it. Then start improving on the original with modern
-   knowledge, one change at a time, measured against it.
-2. Find out why mature storms come out too deep, now that the numerics are ruled out,
-   and try the weaker filter on real cases. Fuller radiation, a soil model and finer
-   terrain.
+1. Start improving on the original with modern knowledge, one change at a time, measured
+   against it. The physics can be mixed with either set of numerics, so its parts can be
+   tried in the modern mode one by one.
+2. Find out why the 1993 storm comes out too deep, now that the numerics are ruled out and
+   the NGM's physics has not cured it, and try the weaker filter on real cases. A soil
+   model and finer terrain.
 3. A balancing step for the starting data.
 4. The classic four-panel chart, station meteograms and model output statistics.
-5. Verification against station observations, and a longer look at the live track record
-   as it grows: by season, by lead time and against the GFS forecast itself.
+5. Verification against station and rain-gauge observations, and a longer look at the live
+   track record as it grows: by season, by lead time and against the GFS forecast itself.
+6. The fourth-order differencing the NGM was given in late 1990, if a description can be
+   found.
 
 ## Layout
 
     src/        the model: ngm_core.c (grids, modern numerics, nesting), ngm_lw.c (the
-                original numerics), ngm_phys.c (physics), ngm_init.c (starting states),
+                original numerics), ngm_phys.c (modern physics), ngm_phys86.c (original
+                physics), ngm_rad.c (its radiation codes), ngm_init.c (starting states),
                 ngm_diag.c (chart fields), main.c (command line), ngm_wasm.c (browser
                 interface), ngm.h
+    tests/      check_physics.c and radiation_tables.h: the original physics against
+                published tables (make check)
     web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
                 twice-daily forecast, its scores and the published site), live_check.py
@@ -478,12 +591,43 @@ after 48 hours.
 
 * N. A. Phillips, 1979: The Nested Grid Model. NOAA Technical Report NWS 22. The original
   numerics were written from its finite-difference equations: chapters II and V and
-  appendices A to I.
+  appendices A to I. Chapters III and IV give the drag, the mixing of momentum, the dry
+  adjustment and the first form of the convection.
 * J. E. Hoke, N. A. Phillips, G. J. DiMego, J. J. Tuccillo and J. G. Sela, 1989: The
   Regional Analysis and Forecast System of the National Meteorological Center. Weather
   and Forecasting, 4, 323-334. The layers, time steps, smoothing schedule and order of
   steps of the original numerics are the ones it gives for the operational model of
-  1 August 1988.
+  1 August 1988. Its section 4d is the plan of the original physics.
+* The reports it names for the physics. N. A. Phillips, 1981: A simpler way to initiate
+  condensation at relative humidities below 100 percent
+  ([NMC Office Note 242](https://repository.library.noaa.gov/view/noaa/6535)). N. A.
+  Phillips, 1986: Turbulent mixing near the ground for the nested grid model
+  ([NMC Office Note 318](https://repository.library.noaa.gov/view/noaa/11492)). R. Davies,
+  1982: Documentation of the solar radiation parameterization in the GLAS climate model
+  ([NASA TM 83961](https://ntrs.nasa.gov/citations/19820022903)). Harshvardhan and T. G.
+  Corsetti, 1984: Longwave radiation parameterization for the UCLA/GLAS GCM
+  ([NASA TM 86072](https://ntrs.nasa.gov/citations/19840012903)).
+* Two more on the same subjects. J. E. Hoke, 1982: New grid-scale precipitation package in
+  the NMC nested grid model
+  ([NMC Office Note 251](https://repository.library.noaa.gov/view/noaa/11553)).
+  Harshvardhan, 1986: Radiation flux tables for ICRCCM using the GLA GCM radiation codes
+  ([NASA TM 89270](https://ntrs.nasa.gov/citations/19870003665)), whose tables `make check`
+  uses.
+* What NMC changed later and how the model behaved. NWS Western Region Technical
+  Attachments [87-44](https://www.weather.gov/media/wrh/online_publications/TAs/ta8744.pdf)
+  (the cold bias and its hourly correction),
+  [88-14](https://www.weather.gov/media/wrh/online_publications/TAs/ta8814.pdf) (how often
+  radiation and convection were worked out) and
+  [88-15](https://www.weather.gov/media/wrh/online_publications/TAs/ta8815.pdf) (the global
+  model takes over the NGM's convection). PCMDI's
+  [documentation of the global model](https://pcmdi.llnl.gov/mips/amip/home/Documentation/29nmc.html)
+  (the moisture that starts convection). S. J. Weiss, 1987:
+  [An assessment of the NGM four-layer lifted index prognoses of extreme instability](https://origin-east-www-spc.woc.noaa.gov/publications/weiss/ngm4lyr.pdf).
+  National Weather Digest, 12, number 2.
+* J.-F. Louis, 1979: A parametric model of vertical eddy fluxes in the atmosphere.
+  Boundary-Layer Meteorology, 17, 187-202. H. L. Kuo, 1965: On formation and
+  intensification of tropical cyclones through latent heat release by cumulus convection.
+  Journal of the Atmospheric Sciences, 22, 40-63.
 * NWS Western Region Technical Attachment 91-31 and Central Region Technical Attachment
   86-4, on the NGM's grids and the 1991 changes. Western Region Technical Attachments
   88-14, 90-20 and 91-12, on its time step and the change from second-order to
