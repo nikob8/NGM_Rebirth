@@ -1,4 +1,5 @@
 /ngm
+/check_physics
 /runs/*
 !/runs/.gitkeep
 /cases/.cache/
