@@ -81,6 +81,10 @@ typedef double real;
 #define NGM_NUM_ORIGINAL 1   /* the NGM's two-step Lax-Wendroff scheme on the Eliassen staggered grid,
                                 with its smoothing, nesting and equator (Phillips 1979, Hoke et al. 1989) */
 
+/* column physics */
+#define NGM_PKG_MODERN   0   /* this project's own (ngm_phys.c)                                       */
+#define NGM_PKG_ORIGINAL 1   /* the operational NGM's, from the reports that describe it (ngm_phys86.c) */
+
 typedef struct {
     int nx, ny;       /* points                                               */
     int parent;       /* index of the parent grid, -1 for the outermost      */
@@ -103,7 +107,11 @@ typedef struct {
     double k4;         /* modern: fourth-order filter coefficient per step     */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
-    double rhcrit;     /* saturation criterion for grid-scale condensation    */
+    int    package;    /* NGM_PKG_MODERN or NGM_PKG_ORIGINAL; ngm_set_numerics picks the one that belongs to the numerics */
+    double rhcrit;     /* modern package: saturation criterion for grid-scale condensation */
+    double rad_every;  /* original package: seconds between radiation calculations */
+    int    hold_mean;  /* original package: 1 holds the hemispheric mean potential temperature of each
+                          layer, as NMC did from October 1987; 0 lets the model cool, as before that */
     int    physics;    /* NGM_PHYS_* bits                                      */
     int    year, month, day;
     double hour;       /* start time (UTC) for the solar geometry              */
@@ -134,6 +142,11 @@ typedef struct {
     real *prec, *precc;          /* total and convective precipitation (mm)       */
     real *cldfrac;               /* diagnosed total cloud fraction                */
     real *shf, *lhf;
+
+    /* ---- original physics only (ngm_phys86.c) ---- */
+    real *radh;                  /* heating by radiation (K/s), [nz*ny*nx], held between calls   */
+    real *swnet, *lwdn;          /* sunlight absorbed and longwave received by the ground (W/m2) */
+    double radtime;              /* model time at which the radiation is next worked out         */
 
     /* equator symmetry (outermost grid only) */
     int nghost;
@@ -176,10 +189,12 @@ typedef struct {
     int nz, ngrids;
     double sigh[NGM_NZMAX + 1], dsig[NGM_NZMAX], sigf[NGM_NZMAX];
     double ck[NGM_NZMAX], sg1[NGM_NZMAX];
+    double ckh[NGM_NZMAX + 1];  /* sigma^kappa at the interfaces                 */
     double upw[NGM_NZMAX + 1];  /* upstream weight of vertical advection per interface */
     double re;                  /* map radius of the equator (m)                 */
     double time;                /* seconds since start                           */
     long   nstep;
+    double thmean[NGM_NZMAX];   /* hemispheric mean potential temperature at the start, for cfg.hold_mean */
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
 } NgmModel;
@@ -255,7 +270,24 @@ int    ngm_init_analysis(NgmModel *M, const NgmAnalysis *A);
 int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int date[4], float **owned);
 
 /* physics */
-void   ngm_physics(NgmModel *M, NgmGrid *g);
+void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
+void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
+void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
+
+/* the parts of the original package that work on one column (layers from the top, SI units) */
+int    ngm_mixed_layer(const NgmModel *M, double *th, double *q, double h, double e, double w);
+void   ngm_dry_adjust(const NgmModel *M, double *th);
+double ngm_kuo(const NgmModel *M, double ps, double dt, const double *dhq, double *T, double *q);
+double ngm_gridscale_rain(const NgmModel *M, double ps, double *T, double *q);
+
+/* the NGM's radiation codes (ngm_rad.c); layers count from the top, pressures in hPa */
+typedef struct { double flux, decl, eqt; } NgmSun;     /* solar flux (W/m2), declination (radians), equation of time (hours) */
+void   ngm_rad_sun(double day, NgmSun *s);
+void   ngm_rad_ozone(double lat, double day, int n, const double *p, double *cm);
+void   ngm_rad_longwave(int n, const double *pi, const double *p, const double *T, const double *Ti, const double *q,
+                        const double *o3, const double *cld, double Ts, double co2, double *up, double *dn);
+double ngm_rad_solar(int n, const double *pi, const double *T, const double *q, const double *ozone, const double *tau,
+                     double cover, double w0, double s0, double mu, double adir, double adif, double *absd);
 
 /* diagnostics */
 void   ngm_diag(NgmModel *M, int grid, int field, float *out);

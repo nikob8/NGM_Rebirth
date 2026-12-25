@@ -73,6 +73,8 @@ void ngm_default_config(NgmConfig *c, int layout)
     c->smooth_hours = 0.5;
     c->smooth_outer = 0;
     c->rhcrit = 0.90;
+    c->rad_every = 3600.0;
+    c->hold_mean = 1;
     c->physics = NGM_PHYS_ALL;
     c->year = 1993; c->month = 3; c->day = 13; c->hour = 0.0;
 
@@ -96,7 +98,7 @@ void ngm_default_config(NgmConfig *c, int layout)
     c->ngrids = layout < 0 ? 1 : (layout > 2 ? 3 : layout + 1);
 }
 
-/* Choose the numerics, with the time step and the layers that go with them.  The original
+/* Choose the numerics, with the time step, the layers and the physics that go with them.  The original
  * scheme is stable up to c dt/dx = 0.71 (0.76 would do for the modern one's gravity waves
  * alone) and the NGM ran it at 300, 150 and 75 s on grids A, B and C (Hoke et al. 1989). */
 void ngm_set_numerics(NgmConfig *c, int numerics)
@@ -105,6 +107,7 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
     if (c->nz == 16) set_layers(c, c->numerics == NGM_NUM_ORIGINAL ? layers_ngm : layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 480.0) * scale;
+    c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
 }
 
 /* ------------------------------------------------------------------ */
@@ -250,7 +253,10 @@ NgmModel *ngm_create(const NgmConfig *c)
     M->ngrids = c->ngrids;
     M->re = NGM_AE * (1.0 + sin(60.0 * NGM_D2R));
     const int nz = M->nz;
-    for (int k = 0; k <= nz; k++) M->sigh[k] = c->sigh[k];
+    for (int k = 0; k <= nz; k++) {
+        M->sigh[k] = c->sigh[k];
+        M->ckh[k] = c->sigh[k] > 0 ? pow(c->sigh[k], NGM_KAPPA) : 0.0;
+    }
     for (int k = 0; k < nz; k++) {
         M->dsig[k] = M->sigh[k + 1] - M->sigh[k];
         /* layer-mean Exner function (Phillips 1974), as a factor on (ps/p0)^kappa */
@@ -295,6 +301,7 @@ NgmModel *ngm_create(const NgmConfig *c)
         real **a3[] = { &g->u, &g->v, &g->th, &g->q, &g->u0, &g->v0, &g->th0, &g->q0,
                         &g->du, &g->dv, &g->dth, &g->dq, &g->thvp, &g->phip, &g->div };
         for (size_t i = 0; i < sizeof(a3) / sizeof(a3[0]); i++) *a3[i] = ralloc(n3);
+        if (c->package == NGM_PKG_ORIGINAL) { g->radh = ralloc(n3); g->swnet = ralloc(n2); g->lwdn = ralloc(n2); }
         g->wf = ralloc(n2 * (nz + 1));
         g->covered = (unsigned char *)calloc(n2, 1);
         setup_geometry(M, g);
@@ -324,7 +331,7 @@ void ngm_destroy(NgmModel *M)
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
                       g->phps, g->skx, g->sky, g->w1, g->w2, g->prec, g->precc, g->cldfrac, g->shf, g->lhf,
                       g->u, g->v, g->th, g->q, g->u0, g->v0, g->th0, g->q0, g->du, g->dv, g->dth, g->dq,
-                      g->thvp, g->phip, g->div, g->wf, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
+                      g->thvp, g->phip, g->div, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
         free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bdist); free(g->covered);
         if (g->ud) ngm_lw_free(g);
@@ -785,10 +792,13 @@ static void advance(NgmModel *M, int gi)
 
 void ngm_step(NgmModel *M)
 {
+    const int hold = M->cfg.package == NGM_PKG_ORIGINAL && M->cfg.hold_mean && (M->cfg.physics & NGM_PHYS_RADIATION);
+    if (hold && M->nstep == 0) ngm_hold_mean(M);      /* note the mean at the start */
     if (M->cfg.numerics == NGM_NUM_ORIGINAL) ngm_lw_step(M);
     else advance(M, 0);
     M->time += M->g[0].dt;
     M->nstep++;
+    if (hold) ngm_hold_mean(M);
     /* stability watchdog */
     NgmGrid *g = &M->g[M->ngrids - 1];
     const int n2 = g->nx * g->ny;

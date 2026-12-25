@@ -38,6 +38,7 @@ static int day_of_year(int y, int m, int d)
 
 void ngm_physics(NgmModel *M, NgmGrid *g)
 {
+    if (M->cfg.package == NGM_PKG_ORIGINAL) { ngm_physics86(M, g); return; }
     const int nz = M->nz, nx = g->nx, ny = g->ny;
     const size_t n2 = (size_t)nx * ny;
     const double dt = g->dt, rdt = 1.0 / dt;

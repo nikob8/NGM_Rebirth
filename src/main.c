@@ -109,12 +109,18 @@ static void usage(void)
          "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
          "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
          "                   with its smoothing, nesting and layers (Phillips 1979, Hoke et al. 1989)\n"
+         "  --package NAME   physics: modern or original (the operational NGM's radiation, boundary layer,\n"
+         "                   convection and rain).  Default: the one that goes with the numerics\n"
          "  --dt S           time step on the outermost grid, seconds (default 480, original 300)\n"
          "  --k4 X           modern: strength of the fourth-order filter (default 0.004)\n"
+         "  --radiation MIN  original physics: minutes between radiation calculations (default 60;\n"
+         "                   the NGM used 15 on its finest grid from December 1987)\n"
+         "  --hold-mean N    original physics: 1 (default) holds the hemispheric mean temperature of each\n"
+         "                   layer, as NMC did from October 1987; 0 lets the model cool, as before that\n"
          "  --smooth H       original: hours between passes of the NGM smoothing (default 0.5 as in 1988;\n"
          "                   3 as in 1979; 0 = never)\n"
          "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
-         "  --rhcrit X       relative humidity at which grid-scale rain starts (default 0.90)\n"
+         "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.90)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
          "  --quiet          no progress lines\n");
@@ -123,8 +129,8 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
-    double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1;
-    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1;
+    double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
+    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -143,6 +149,14 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "--numerics must be modern or original\n"); return 2; }
             i++;
         }
+        else if (!strcmp(a, "--package")) {
+            if (!strcmp(v, "original") || !strcmp(v, "ngm")) package = NGM_PKG_ORIGINAL;
+            else if (!strcmp(v, "modern")) package = NGM_PKG_MODERN;
+            else { fprintf(stderr, "--package must be modern or original\n"); return 2; }
+            i++;
+        }
+        else if (!strcmp(a, "--radiation")) { rad = atof(v); i++; }
+        else if (!strcmp(a, "--hold-mean")) { hold_mean = atoi(v); i++; }
         else if (!strcmp(a, "--smooth")) { smooth = atof(v); i++; }
         else if (!strcmp(a, "--smooth-outer")) { smooth_outer = atoi(v); i++; }
         else if (!strcmp(a, "--dt")) { dt = atof(v); i++; }
@@ -157,6 +171,9 @@ int main(int argc, char **argv)
     NgmConfig c;
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
+    if (package >= 0) c.package = package;
+    if (rad > 0) c.rad_every = 60.0 * rad;
+    if (hold_mean >= 0) c.hold_mean = hold_mean;
     if (smooth >= 0) c.smooth_hours = smooth;
     if (smooth_outer >= 0) c.smooth_outer = smooth_outer;
     if (dt > 0) c.dt0 = dt;
@@ -210,7 +227,8 @@ int main(int argc, char **argv)
     if (!fp) { fprintf(stderr, "cannot write to %s (does the directory exist?)\n", out); return 1; }
     fprintf(fp, "{\n \"title\": \"%s\",\n \"start\": \"%s\",\n \"hours\": %g,\n \"every\": %g,\n", title, start, hours, every);
     fprintf(fp, " \"lonc\": %g,\n \"re\": %.3f,\n \"nz\": %d,\n \"dt\": %g,\n \"verification\": %s,\n", c.lonc, M->re, M->nz, c.dt0, casedir ? "true" : "false");
-    fprintf(fp, " \"numerics\": \"%s\",\n", c.numerics == NGM_NUM_ORIGINAL ? "original" : "modern");
+    fprintf(fp, " \"numerics\": \"%s\",\n \"package\": \"%s\",\n", c.numerics == NGM_NUM_ORIGINAL ? "original" : "modern",
+            c.package == NGM_PKG_ORIGINAL ? "original" : "modern");
     fprintf(fp, " \"fields\": [");
     for (int f = 0; f < NGM_F_COUNT; f++) fprintf(fp, "%s\"%s\"", f ? "," : "", ngm_field_name(f));
     fprintf(fp, "],\n \"grids\": [\n");
@@ -232,8 +250,8 @@ int main(int argc, char **argv)
     write_frame(M, out, "f", 0);
     if (V) write_frame(V, out, "a", 0);
     write_status(out, hours > 0 ? "running" : "done", 0, hours, 0, "");
-    if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast%s\n", title, M->ngrids, c.dt0, hours,
-                       c.numerics == NGM_NUM_ORIGINAL ? "  original numerics" : "");
+    if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast  %s numerics, %s physics\n", title, M->ngrids, c.dt0, hours,
+                       c.numerics == NGM_NUM_ORIGINAL ? "original" : "modern", c.package == NGM_PKG_ORIGINAL ? "original" : "modern");
 
     NgmModel *P = 0;      /* the initial analysis, kept as the persistence reference */
     if (casedir) { P = ngm_create(&c); ngm_init_analysis(P, &an.a); }
