@@ -338,6 +338,8 @@ class Live:
                     continue
                 inner = scored_grid(meta)
                 s = {"start": r["start"], "lead": lead}
+                if meta["grids"][-1]["dx"] < SCORE_DX:
+                    s["finest"] = round(meta["grids"][-1]["dx"] / 1000)       # km; the site marks where these begin
                 s.update(score(meta, inner, f, a, a0))
                 if inner > 0:
                     s["hemisphere"] = score(meta, 0, f, a, a0, area=None)

@@ -988,6 +988,7 @@ const CMP = {
   lead: 0,               /* 0 stands for the average over all lead times */
   shown: CMP_ALL,        /* the models in the plot; the GFS is left out until it has scores */
   points: [],            /* one per start: its time t, the error of each model, and in week their running averages */
+  finer: null,           /* the first start in the plot from which the Updated NGM ran on finer grids than before */
   svg: null, width: 0, top: 0, bottom: 0, x: null, y: null, cross: null, at: -1,
 };
 
@@ -1134,11 +1135,15 @@ function renderCompare() {
   $('cmpsummary').textContent = 'Over ' + (n === 1 ? 'one forecast' : 'all ' + n + ' forecasts') + ' so far, the average error in ' + F.name +
     (CMP.lead ? ' at +' + CMP.lead + ' h' : '') + ' is ' + parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] +
     '. Of the two NGM versions, the original had the smaller error in ' + better('original', 'updated') + ' of them and the updated one in ' + better('updated', 'original') + '.';
+  /* scores from before the grids were made finer do not say how fine theirs were */
+  const finer = pairs.filter((p) => p.updated.finest).map((p) => p.start).sort()[0], since = finer ? Date.parse(finer) : 0;
+  CMP.finer = since > pts[0].t ? since : null;
   const late = new Set(pairs.filter((p) => p.original.hindcast).map((p) => p.start));
   const live = pairs.map((p) => p.start).filter((t) => !late.has(t)).sort()[0];
   $('cmpnote').textContent = 'Lower is better. ' + (CMP.lead ? '' : 'The error of a forecast here is its average over the lead times from +' + leads[0] + ' to +' + leads[leads.length - 1] + ' h. ') +
     'Both NGM versions start from the same GFS analyses and are scored against the later ones over the same area: North America and the seas around it north of 20°N, on a 91 km grid.' +
     (CMP.shown.includes('gfs') ? ' The GFS is the National Weather Service\'s global model of today. Its own forecasts from the same times are scored in the same way. The analyses are its own too, which favours it a little.' : '') +
+    (CMP.finer ? ' The Updated NGM has run on finer grids since ' + stamp(new Date(CMP.finer)) + ', with 45 km between points over North America in place of 91 km.' : '') +
     (late.size ? ' The Original NGM\'s forecasts' + (live ? ' from before ' + stamp(new Date(live)) : '') + ' were computed afterwards, from the analyses of the time.' : '');
 
   const tb = $('cmptable').tBodies[0];
@@ -1179,6 +1184,12 @@ function drawCompare() {
   for (const [t, text] of dateTicks(t0, t1, (right - left) / 60)) {
     svgEl('line', { class: 'base', x1: x(t), x2: x(t), y1: bottom, y2: bottom + 4 }, svg);
     svgEl('text', { class: 'axis', x: x(t), y: bottom + 17, 'text-anchor': x(t) < left + 20 ? 'start' : x(t) > W - 20 ? 'end' : 'middle' }, svg, text);
+  }
+
+  if (CMP.finer && CMP.finer <= t1) {
+    const at = x(CMP.finer);
+    svgEl('line', { class: 'base', x1: at, x2: at, y1: 16, y2: bottom, 'stroke-dasharray': '2 3' }, svg);
+    svgEl('text', { class: 'axis', x: at, y: 11, 'text-anchor': at > right - 40 ? 'end' : 'middle' }, svg, 'finer grids');
   }
 
   /* the single forecasts as thin lines, their running averages on top; a line breaks where more than a day is missing */
