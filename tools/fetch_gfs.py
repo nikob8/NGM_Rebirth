@@ -26,6 +26,7 @@ import json
 import os
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -36,8 +37,8 @@ except ImportError:      # numpy is needed to decode the data, not to look for i
     np = None
 
 SOURCES = [
-    ("NOAA open data on AWS", "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f000"),
-    ("NOAA NOMADS", "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f000"),
+    ("NOAA open data on AWS", "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f{lead:03d}"),
+    ("NOAA NOMADS", "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f{lead:03d}"),
 ]
 # the same thirteen levels as the ERA5 cases, so both kinds of start are treated alike
 LEVELS = [50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000]
@@ -46,10 +47,15 @@ V2D = [("HGT", "surface"), ("LAND", "surface"), ("TMP", "surface"), ("ICEC", "su
 LAT_SOUTH = -30.0     # the model is hemispheric; keep a margin south of the equator
 SOURCE_TEXT = "GFS analysis (NOAA / NCEP), 1 degree"
 AGENT = "ngm-fetch"
+DECODING = threading.Lock()     # eccodes is not made for use by several threads at once
 
 
 class NotAvailable(Exception):
     """The analysis for that time is not on the servers (yet, or any more)."""
+
+
+def file_url(pattern, start, lead=0):
+    return pattern.format(ymd=start.strftime("%Y%m%d"), hh=start.strftime("%H"), lead=lead)
 
 
 def http_get(url, byte_range=None, timeout=60, tries=4):
@@ -107,12 +113,14 @@ def decode(message):
     return a, lat, lon
 
 
-def fetch_fields(when, quiet=False):
-    """Download and decode the fields of one analysis.  Returns (lat, lon, {key: array}, source name)."""
+def fetch_fields(when, quiet=False, lead=0):
+    """Download and decode the fields of the analysis for one time, or with `lead` those of the
+    GFS's own forecast for it from that many hours before.  Returns (lat, lon, {key: array}, source name)."""
+    what = "%s%s" % (when.strftime("%Y-%m-%d %H UTC"), ", the %d h forecast," % lead if lead else "")
     wanted = {(v, "%d mb" % p) for v in V3D for p in LEVELS} | set(V2D)
     problem = None
     for name, pattern in SOURCES:
-        url = pattern.format(ymd=when.strftime("%Y%m%d"), hh=when.strftime("%H"))
+        url = file_url(pattern, when - dt.timedelta(hours=lead), lead)
         try:
             rows = [r for r in read_index(url) if (r["var"], r["level"]) in wanted]
             found = {(r["var"], r["level"]) for r in rows}
@@ -141,9 +149,10 @@ def fetch_fields(when, quiet=False):
             with concurrent.futures.ThreadPoolExecutor(6) as pool:
                 for part in pool.map(pull, groups):
                     for key, message in part:
-                        fields[key], lat, lon = decode(message)
+                        with DECODING:
+                            fields[key], lat, lon = decode(message)
             if not quiet:
-                print("  %s from %s" % (when.strftime("%Y-%m-%d %H UTC"), name), flush=True)
+                print("  %s from %s" % (what, name), flush=True)
             return lat, lon, fields, name
         except NotAvailable as e:
             problem = e
@@ -152,14 +161,15 @@ def fetch_fields(when, quiet=False):
             if not quiet:
                 print("  %s: %s" % (name, e), flush=True)
     if isinstance(problem, NotAvailable):
-        raise NotAvailable("no GFS analysis for %s on the servers" % when.strftime("%Y-%m-%d %H UTC"))
+        raise NotAvailable("no GFS %s for %s on the servers"
+                           % ("%d h forecast" % lead if lead else "analysis", when.strftime("%Y-%m-%d %H UTC")))
     raise problem
 
 
 def available(when):
     """True if the analysis for that time can be downloaded now."""
     for _, pattern in SOURCES:
-        url = pattern.format(ymd=when.strftime("%Y%m%d"), hh=when.strftime("%H"))
+        url = file_url(pattern, when)
         try:
             rows = read_index(url)
             if any(r["var"] == "TMP" and r["level"] == "2 m above ground" for r in rows):
@@ -197,9 +207,10 @@ def write_ngma(path, when, lat, lon, plev, f3, f2):
     os.replace(tmp, path)
 
 
-def fetch_analysis(when, path, quiet=False):
-    """Fetch the analysis for one time and write it as an .ngma file.  Returns the source name."""
-    lat, lon, fld, source = fetch_fields(when, quiet)
+def fetch_analysis(when, path, quiet=False, lead=0):
+    """Fetch the analysis for one time and write it as an .ngma file.  Returns the source name.
+    With `lead` it is the GFS's own forecast for that time, made that many hours before, in the same form."""
+    lat, lon, fld, source = fetch_fields(when, quiet, lead)
     keep = lat >= LAT_SOUTH - 1e-6
     f3 = []
     for v in V3D:

@@ -912,14 +912,13 @@ function renderRecord() {
   const leads = leadsOf(rows), at = (lead) => rows.filter((r) => r.lead === lead);
   for (const [title, field, digits] of [['Pressure error, hPa', 'mslp', 1], ['500 mb height error, m', 'z500', 0]]) {
     const head = el('tr'), th = el('th', 'tablehead', title);
-    th.colSpan = 4;
+    th.colSpan = 5;
     head.appendChild(th);
     tb.appendChild(head);
     for (const lead of leads) {
-      const g = at(lead), mean = (v, k) => (g.reduce((sum, r) => sum + r[v][k], 0) / g.length).toFixed(digits), tr = el('tr');
+      const mean = (v, k) => numText(meanOf(at(lead).map((r) => (r[v] ? r[v][k] : null)).filter((e) => e !== null)), digits), tr = el('tr');
       tr.appendChild(el('td', '', '+' + lead + ' h'));
-      tr.appendChild(el('td', '', both.length ? mean('original', field) : '\u2013'));
-      tr.appendChild(el('td', '', mean('updated', field)));
+      for (const v of CMP_ALL) tr.appendChild(el('td', '', mean(v, field)));
       tr.appendChild(el('td', 'dim', mean('updated', field + '_nc')));
       tb.appendChild(tr);
     }
@@ -929,51 +928,59 @@ function renderRecord() {
     ' started from ' + stamp(new Date(starts[0])) + (starts.length > 1 ? ' to ' + stamp(new Date(starts[starts.length - 1])) : '') +
     ', each scored against the GFS analysis once its hours had passed. Forecasts scored so far: ' +
     leads.map((lead) => at(lead).length + ' at +' + lead + ' h').join(', ') + '.' +
-    (both.length ? ' The plot under the map shows how the two versions compare over time.' : '');
+    (both.length ? ' The plot under the map shows how they compare over time.' : '');
 }
 
 /* ------------------------------------------------------------------ */
-/* the original NGM against the updated one, over time                 */
+/* the error of both versions of the NGM and of the GFS, over time     */
 /* ------------------------------------------------------------------ */
 const CMP_FIELDS = [
   { id: 'mslp', tab: 'Pressure', name: 'sea-level pressure', unit: 'hPa', digits: 1 },
   { id: 'z500', tab: '500 mb height', name: '500 mb height', unit: 'm', digits: 0 },
   { id: 't850', tab: '850 mb temp', name: '850 mb temperature', unit: '°C', digits: 1 },
 ];
-const CMP_NAMES = { original: 'Original NGM', updated: 'Updated NGM' };
-const CMP_VERSIONS = Object.keys(CMP_NAMES);
+const CMP_NAMES = { original: 'Original NGM', updated: 'Updated NGM', gfs: 'GFS' };
+const CMP_ALL = Object.keys(CMP_NAMES);
 const CMP_DAYS = 7;      /* length of the running average */
 const CMP = {
   field: 'mslp',
   lead: 0,               /* 0 stands for the average over all lead times */
-  points: [],            /* one per start: its time t, the error of each version, and in week their running averages */
+  shown: CMP_ALL,        /* the models in the plot; the GFS is left out until it has scores */
+  points: [],            /* one per start: its time t, the error of each model, and in week their running averages */
   svg: null, width: 0, top: 0, bottom: 0, x: null, y: null, cross: null, at: -1,
 };
 
-/* the scores of both versions side by side, for every start and lead time at which both have been scored */
+/* an average, or null where there is nothing to average or a number is missing; and a number as text */
+function meanOf(list) { return list.length && !list.includes(null) ? list.reduce((a, b) => a + b, 0) / list.length : null; }
+function numText(v, digits) { return v === null ? '\u2013' : v.toFixed(digits); }
+
+/* the scores of both versions side by side, for every start and lead time at which both have been scored,
+ * with the GFS's own beside them (null where it has none) */
 function pairedScores() {
   const rec = S.record || {}, key = (s) => s.start + '+' + s.lead;
-  const original = new Map((rec.original || []).map((s) => [key(s), s]));
+  const [original, gfs] = [rec.original, rec.gfs].map((list) => new Map((list || []).map((s) => [key(s), s])));
   return (rec.scores || []).filter((s) => original.has(key(s)))
-    .map((s) => ({ start: s.start, lead: s.lead, updated: s, original: original.get(key(s)) }));
+    .map((s) => ({ start: s.start, lead: s.lead, updated: s, original: original.get(key(s)), gfs: gfs.get(key(s)) || null }));
 }
 function leadsOf(rows) { return [...new Set(rows.map((r) => r.lead))].sort((a, b) => a - b); }
 
 function comparePoints(pairs, leads) {
   const span = CMP_DAYS * 864e5, starts = new Map(), points = [];
-  const means = (list, value) => Object.fromEntries(CMP_VERSIONS.map((v) => [v, list.reduce((sum, p) => sum + value(p, v), 0) / list.length]));
+  const each = (value) => Object.fromEntries(CMP_ALL.map((v) => [v, value(v)]));
   for (const p of pairs) if (leads.includes(p.lead)) starts.set(p.start, (starts.get(p.start) || []).concat(p));
   for (const [start, g] of starts) {
     /* an average over the lead times needs all of them, so there a forecast comes in two days after its start */
-    if (g.length === leads.length) points.push({ t: Date.parse(start), ...means(g, (p, v) => p[v][CMP.field]) });
+    if (g.length === leads.length) points.push({ t: Date.parse(start), ...each((v) => meanOf(g.map((p) => (p[v] ? p[v][CMP.field] : null)))) });
   }
   points.sort((a, b) => a.t - b.t);
   let from = 0;
   points.forEach((p, i) => {
     while (points[from].t <= p.t - span) from++;
-    const list = points.slice(from, i + 1);
-    /* no running average before the first week is full, nor where half of the week or more is missing */
-    p.week = p.t - points[0].t > span - 864e5 && list.length > CMP_DAYS ? means(list, (q, v) => q[v]) : null;
+    p.week = each((v) => {
+      /* no running average before the first week is full, nor where half of the week or more is missing */
+      const list = points.slice(from, i + 1).map((q) => q[v]).filter((e) => e !== null);
+      return p.t - points[0].t > span - 864e5 && list.length > CMP_DAYS ? meanOf(list) : null;
+    });
   });
   return points;
 }
@@ -996,10 +1003,10 @@ function dateTicks(t0, t1, room) {
   }
 }
 
-/* two numbers as text, with one more digit where they would otherwise read the same */
-function apartText(a, b, digits) {
-  const d = a.toFixed(digits) === b.toFixed(digits) ? digits + 1 : digits;
-  return [a.toFixed(d), b.toFixed(d)];
+/* numbers as text, with one more digit where two of them would otherwise read the same */
+function apartText(list, digits) {
+  const same = new Set(list.map((v) => v.toFixed(digits))).size < list.length;
+  return list.map((v) => v.toFixed(same ? digits + 1 : digits));
 }
 
 function svgEl(tag, attrs, parent, text) {
@@ -1028,12 +1035,12 @@ function wireCompare(leads) {
   };
   seg($('cmpfields'), CMP_FIELDS.map((f) => [f.id, f.tab]), (v) => { CMP.field = v; });
   seg($('cmpleads'), [[0, 'Average']].concat(leads.map((h) => [h, '+' + h + ' h'])), (v) => { CMP.lead = v; });
-  for (const [cls, text] of [...Object.entries(CMP_NAMES), ['', 'average of the past ' + CMP_DAYS + ' days'], ['one', 'single forecasts']]) {
+  for (const v of CMP.shown) {
     const k = el('span');
-    k.appendChild(lineKey(cls));
-    k.appendChild(document.createTextNode(text));
+    k.append(lineKey(v), CMP_NAMES[v] + (v === 'gfs' ? ', for comparison' : ''));
     $('cmpkeys').appendChild(k);
   }
+  $('cmpkeys').appendChild(el('span', '', 'Thick lines: average of the past ' + CMP_DAYS + ' days. Thin lines: single forecasts.'));
   const box = $('cmpplot'), svg = CMP.svg = svgEl('svg', { role: 'img', tabindex: 0 });
   box.insertBefore(svg, $('cmptip'));
   const nearest = (e) => {
@@ -1061,6 +1068,7 @@ function renderCompare() {
   card.hidden = !S.record || !S.cases.some((c) => c.live);
   if (card.hidden) return;
   const pairs = pairedScores(), leads = leadsOf(pairs);
+  CMP.shown = CMP_ALL.filter((v) => pairs.some((p) => p[v]));
   if (pairs.length && !CMP.svg) wireCompare(leads);
   for (const b of $('cmpfields').children) b.setAttribute('aria-pressed', String(b.dataset.v === CMP.field));
   for (const b of $('cmpleads').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === CMP.lead));
@@ -1077,16 +1085,19 @@ function renderCompare() {
   /* the result in words, over every forecast in the plot */
   const F = CMP_FIELDS.find((f) => f.id === CMP.field);
   const day = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
-  const mean = (v) => pts.reduce((sum, p) => sum + p[v], 0) / n, [original, updated] = apartText(mean('original'), mean('updated'), F.digits);
+  const errors = (v) => pts.map((p) => p[v]).filter((e) => e !== null);
+  const means = CMP.shown.filter((v) => errors(v).length), text = apartText(means.map((v) => meanOf(errors(v))), F.digits);
+  const parts = means.map((v, i) => text[i] + ' ' + F.unit + ' for the ' + CMP_NAMES[v] + (errors(v).length < n ? ' (' + errors(v).length + ' of them scored)' : ''));
   const better = (v, w) => pts.filter((p) => p[v] < p[w]).length;
   $('cmpspan').textContent = 'forecasts from ' + day(pts[0].t) + (n > 1 ? ' to ' + day(pts[n - 1].t) : '');
   $('cmpsummary').textContent = 'Over ' + (n === 1 ? 'one forecast' : 'all ' + n + ' forecasts') + ' so far, the average error in ' + F.name +
-    (CMP.lead ? ' at +' + CMP.lead + ' h' : '') + ' is ' + original + ' ' + F.unit + ' for the Original NGM and ' + updated + ' ' + F.unit +
-    ' for the Updated NGM. The Original NGM had the smaller error in ' + better('original', 'updated') + ' of them, the Updated NGM in ' + better('updated', 'original') + '.';
+    (CMP.lead ? ' at +' + CMP.lead + ' h' : '') + ' is ' + parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] +
+    '. Of the two NGM versions, the original had the smaller error in ' + better('original', 'updated') + ' of them and the updated one in ' + better('updated', 'original') + '.';
   const late = new Set(pairs.filter((p) => p.original.hindcast).map((p) => p.start));
   const live = pairs.map((p) => p.start).filter((t) => !late.has(t)).sort()[0];
   $('cmpnote').textContent = 'Lower is better. ' + (CMP.lead ? '' : 'The error of a forecast here is its average over the lead times from +' + leads[0] + ' to +' + leads[leads.length - 1] + ' h. ') +
-    'Both versions start from the same GFS analyses and are scored against the later ones over the same area, the innermost grid north of 20°N.' +
+    'Both NGM versions start from the same GFS analyses and are scored against the later ones over the same area, the innermost grid north of 20°N.' +
+    (CMP.shown.includes('gfs') ? ' The GFS is the National Weather Service\'s global model of today. Its own forecasts from the same times are scored in the same way. The analyses are its own too, which favours it a little.' : '') +
     (late.size ? ' The Original NGM\'s forecasts' + (live ? ' from before ' + stamp(new Date(live)) : '') + ' were computed afterwards, from the analyses of the time.' : '');
 
   const tb = $('cmptable').tBodies[0];
@@ -1094,9 +1105,9 @@ function renderCompare() {
   for (const p of pts.slice().reverse()) {
     const tr = el('tr');
     tr.appendChild(el('td', '', day(p.t) + ' ' + String(new Date(p.t).getUTCHours()).padStart(2, '0')));
-    for (const v of CMP_VERSIONS) {
-      tr.appendChild(el('td', '', p[v].toFixed(F.digits + 1)));
-      tr.appendChild(el('td', 'dim', p.week ? p.week[v].toFixed(F.digits + 1) : '\u2013'));
+    for (const v of CMP_ALL) {
+      tr.appendChild(el('td', '', numText(p[v], F.digits + 1)));
+      tr.appendChild(el('td', 'dim', numText(p.week[v], F.digits + 1)));
     }
     tb.appendChild(tr);
   }
@@ -1106,21 +1117,20 @@ function renderCompare() {
 function drawCompare() {
   const svg = CMP.svg, pts = CMP.points, W = CMP.width = $('cmpplot').clientWidth;
   if (!svg || !pts.length || !W) return;
-  const F = CMP_FIELDS.find((f) => f.id === CMP.field), wide = W > 560, H = wide ? 290 : 240;
+  const F = CMP_FIELDS.find((f) => f.id === CMP.field), wide = W > 560, H = wide ? 330 : 270;
   const left = 28, right = W - (wide ? 130 : 8), top = CMP.top = 24, bottom = CMP.bottom = H - 24;
   readCompare(-1);
   svg.textContent = '';
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  svg.setAttribute('aria-label', 'Error in ' + F.name + ' of the Original and the Updated NGM by start time. The numbers are in the table below the plot.');
+  svg.setAttribute('aria-label', 'Error in ' + F.name + ' by start time: ' + CMP.shown.map((v) => CMP_NAMES[v]).join(', ') + '. The numbers are in the table below the plot.');
 
-  /* scales: the range of the errors, which does not begin at zero, and the time from the first start to the last */
-  const errors = pts.flatMap((p) => CMP_VERSIONS.map((v) => p[v])), low = Math.min(...errors), high = Math.max(...errors);
-  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((s) => (high - low) / s <= 5) || 100;
-  const y0 = Math.floor(low / step) * step, y1 = Math.max(Math.ceil(high / step), Math.floor(low / step) + 1) * step;
+  /* scales: the error from zero up, and the time from the first start to the last */
+  const high = Math.max(...pts.flatMap((p) => CMP.shown.map((v) => p[v])));
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((s) => high / s <= 6) || 100, steps = Math.max(1, Math.ceil(high / step));
   const t0 = pts[0].t, t1 = Math.max(pts[pts.length - 1].t, t0 + 864e5);
-  const x = CMP.x = (t) => left + (t - t0) / (t1 - t0) * (right - left), y = CMP.y = (v) => bottom - (v - y0) / (y1 - y0) * (bottom - top);
-  for (let i = 0; i <= Math.round((y1 - y0) / step); i++) {
-    const v = y0 + i * step;
+  const x = CMP.x = (t) => left + (t - t0) / (t1 - t0) * (right - left), y = CMP.y = (v) => bottom - v / (steps * step) * (bottom - top);
+  for (let i = 0; i <= steps; i++) {
+    const v = i * step;
     svgEl('line', { class: i ? 'grid' : 'base', x1: left, x2: right, y1: y(v), y2: y(v) }, svg);
     svgEl('text', { class: 'axis', x: left - 7, y: y(v) + 4, 'text-anchor': 'end' }, svg, v.toFixed(step < 1 ? 1 : 0));
   }
@@ -1141,23 +1151,27 @@ function drawCompare() {
     }
     return d;
   };
-  for (const v of CMP_VERSIONS) svgEl('path', { class: 'ln one ' + v, d: path((p) => p[v]) }, svg);
-  for (const v of CMP_VERSIONS) svgEl('path', { class: 'ln ' + v, d: path((p) => p.week && p.week[v]) }, svg);
+  for (const v of CMP.shown) svgEl('path', { class: 'ln one ' + v, d: path((p) => p[v]) }, svg);
+  for (const v of CMP.shown) svgEl('path', { class: 'ln ' + v, d: path((p) => p.week[v]) }, svg);
 
   /* the averages are named where they end; names that would touch are moved apart, with a short line to their own end */
-  const last = pts.filter((p) => p.week).pop();
-  if (last) {
-    const text = apartText(...CMP_VERSIONS.map((v) => last.week[v]), F.digits);
-    const ends = CMP_VERSIONS.map((v, i) => ({ v, y: y(last.week[v]), text: CMP_NAMES[v] + ' ' + text[i] })).sort((a, b) => a.y - b.y);
-    const push = Math.max(0, 17 - (ends[1].y - ends[0].y)) / 2, x1 = x(last.t);
-    ends.forEach((e, i) => {
-      const at = e.y + (i ? push : -push);
-      if (wide) {
-        svgEl('line', { class: 'base', x1: x1 + 6, x2: x1 + 14, y1: e.y, y2: at }, svg);
-        svgEl('text', { class: 'end', x: x1 + 18, y: at + 4 }, svg, e.text);
-      }
-      svgEl('circle', { class: 'dot ' + e.v, cx: x1, cy: e.y, r: 4.5 }, svg);
-    });
+  const ends = CMP.shown.map((v) => ({ v, last: pts.filter((p) => p.week[v] !== null).pop() })).filter((e) => e.last);
+  const text = apartText(ends.map((e) => e.last.week[e.v]), F.digits);
+  ends.forEach((e, i) => { e.x = x(e.last.t); e.y = e.at = y(e.last.week[e.v]); e.text = CMP_NAMES[e.v] + ' ' + text[i]; });
+  ends.sort((a, b) => a.y - b.y);
+  for (let k = 0; k < 20; k++) {
+    for (let i = 1; i < ends.length; i++) {
+      const push = Math.max(0, 17 - (ends[i].at - ends[i - 1].at)) / 2;
+      ends[i - 1].at -= push;
+      ends[i].at += push;
+    }
+  }
+  for (const e of ends) {
+    if (wide) {
+      svgEl('line', { class: 'base', x1: e.x + 6, x2: e.x + 14, y1: e.y, y2: e.at }, svg);
+      svgEl('text', { class: 'end', x: e.x + 18, y: e.at + 4 }, svg, e.text);
+    }
+    svgEl('circle', { class: 'dot ' + e.v, cx: e.x, cy: e.y, r: 4.5 }, svg);
   }
   CMP.cross = svgEl('g', {}, svg);
 }
@@ -1178,12 +1192,10 @@ function readCompare(i) {
     return tr;
   };
   row('th', ['error, ' + F.unit, 'single', CMP_DAYS + ' days']);
-  for (const v of CMP_VERSIONS) {
-    svgEl('circle', { class: 'dot ' + v, cx: x, cy: CMP.y(p[v]), r: 3.5 }, CMP.cross);
-    if (p.week) svgEl('circle', { class: 'dot ' + v, cx: x, cy: CMP.y(p.week[v]), r: 5 }, CMP.cross);
-    const name = row('td', ['', p[v].toFixed(F.digits + 1), p.week ? p.week[v].toFixed(F.digits + 1) : '\u2013']).firstChild;
-    name.appendChild(lineKey(v));
-    name.appendChild(document.createTextNode(' ' + CMP_NAMES[v]));
+  for (const v of CMP.shown) {
+    if (p[v] !== null) svgEl('circle', { class: 'dot ' + v, cx: x, cy: CMP.y(p[v]), r: 3.5 }, CMP.cross);
+    if (p.week[v] !== null) svgEl('circle', { class: 'dot ' + v, cx: x, cy: CMP.y(p.week[v]), r: 5 }, CMP.cross);
+    row('td', ['', numText(p[v], F.digits + 1), numText(p.week[v], F.digits + 1)]).firstChild.append(lineKey(v), ' ' + CMP_NAMES[v]);
   }
   tip.textContent = '';
   tip.appendChild(el('div', 'pos', 'Start ' + stamp(new Date(p.t))));
