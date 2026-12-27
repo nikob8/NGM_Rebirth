@@ -13,6 +13,10 @@ data.  The model adds grid B's from the same table.
 A filter then takes out waves two grid lengths long, which the model's differences cannot
 handle, and weakens the next longer ones: a wave four grid lengths long keeps 75% of its
 height, one of six 94%.  The smoothing of the original mode leaves them 25% and 56%.
+
+Last, the steepest slopes are eased, because the model rains far too much on them.  At its
+full height, Mexico's western escarpment got up to 74 mm in two days of July 1993, where
+ERA5 has at most 34 mm.  The Appalachians are nowhere steep enough to be touched.
 """
 import argparse
 import datetime as dt
@@ -32,6 +36,7 @@ DX = 363018.56 / 4                  # grid C's spacing on the map
 NX, NY, I0, J0 = 149, 128, -66, -110                # the table's size, and its first point in steps from the pole
 PER_BOX = 10                        # samples along each side of a box
 ORDER = 2                           # the filter keeps 1 - sin(k dx / 2)^(2 * ORDER) of a wave
+STEEPEST = 400                      # metres by which neighbouring points may differ
 
 
 def heights(when):
@@ -78,13 +83,32 @@ def without_shortest(h):
     return h
 
 
+def without_cliffs(h):
+    """Ease every step higher than STEEPEST between neighbours.  Both ends move by the same amount, so
+    that the land keeps its volume."""
+    h = h.copy()
+    worst = STEEPEST
+    while worst >= 1:
+        worst = 0.0
+        for a in (h, h.T):                      # steps along y, then along x
+            for first in (0, 1):                # every second step at a time: no point moves twice
+                low, high = a[first:-1:2], a[first + 1::2]
+                over = high - low
+                over -= np.clip(over, -STEEPEST, STEEPEST)
+                low += over / 2
+                high -= over / 2
+                worst = max(worst, np.abs(over).max())
+    return h
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build src/ngm_terrain.c from the GFS's surface heights")
     ap.add_argument("--date", default="latest", help="GFS analysis to take the heights from, such as 2026-12-27T12 (default latest)")
     ap.add_argument("--out", default=os.path.join(ROOT, "src", "ngm_terrain.c"))
     a = ap.parse_args()
     when = fetch_gfs.latest_cycle() if a.date == "latest" else dt.datetime.strptime(a.date, "%Y-%m-%dT%H")
-    h = np.rint(np.maximum(without_shortest(box_means(*heights(when))), 0.0)).astype(int)
+    h = np.maximum(without_shortest(box_means(*heights(when))), 0.0)
+    h = np.rint(without_cliffs(h)).astype(int)
     with open(a.out, "w") as f:
         f.write("/*\n * ngm_terrain.c - mean height of the land (m) around each point of grid C and of the 1991 inner grid.\n"
                 " *\n * Made by tools/make_terrain.py from the surface heights of the GFS (NOAA / NCEP).  Do not edit.\n */\n"
