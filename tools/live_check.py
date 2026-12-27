@@ -14,6 +14,7 @@ sorts that out), and false, with a warning, when the GFS servers cannot be reach
 """
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import sys
@@ -36,7 +37,7 @@ def stored_starts(repo, branch, token):
             return {run["id"]: run.get("lead", 0) for run in json.load(r).get("runs", [])}
     except urllib.error.HTTPError as e:
         return {} if e.code == 404 else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 

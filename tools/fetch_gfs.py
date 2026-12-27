@@ -22,6 +22,7 @@ Needs: numpy, eccodes  (pip install numpy eccodes)
 import argparse
 import concurrent.futures
 import datetime as dt
+import http.client
 import json
 import os
 import struct
@@ -71,7 +72,7 @@ def http_get(url, byte_range=None, timeout=60, tries=4):
             if e.code in (403, 404):
                 raise NotAvailable(url) from e
             last = e
-        except (urllib.error.URLError, OSError) as e:
+        except (OSError, http.client.HTTPException) as e:      # the second when an answer is cut off
             last = e
         time.sleep(2.0 * (attempt + 1))
     raise OSError("could not download %s: %s" % (url, last))

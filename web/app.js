@@ -1620,10 +1620,10 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
       setMsg('Loading the starting analysis');
       analysis = await fetchAnalysis(c.analysis);
     }
-    /* the file is replaced with every new forecast, and the page may have been open for longer */
-    if (c.live && Date.UTC(...startOf(analysis)) !== S.start.getTime()) { fail(OUTDATED); return; }
   } catch (err) { fail('Could not load the starting analysis.'); return; }
   if (!S.running) return;
+  /* the file is replaced with every new forecast, and the page may have been open for longer */
+  if (c.live && Date.UTC(...startOf(analysis)) !== Date.parse(c.start)) { fail(OUTDATED); return; }
   const w = new Worker('worker.js');
   S.worker = w;
   w.onerror = () => fail('The model could not start in this browser.');
