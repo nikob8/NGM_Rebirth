@@ -36,6 +36,12 @@ this works with no downloads and nothing beyond Python's standard library.
 Run, and streams the charts back as the forecast advances. "Another date" downloads the
 analyses for a new start time (about 5 s) and adds it to the list.
 
+The page calls the two modes of the model **Updated NGM** (the modern mode) and **Original
+NGM** (the original mode). "Model version" chooses the one for the next run, and the label
+above the map names the one that made the forecast on screen. The left and right arrow
+keys, or the arrow buttons under the map, step through the forecast one chart at a time.
+Holding a key down runs through it.
+
     python3 server.py --host 0.0.0.0 --port 8080     # reachable from other machines
 
 Anyone who can reach the server can start runs and trigger downloads. It allows two runs
@@ -144,7 +150,7 @@ The same thing runs on any machine, and the result is a folder any static host c
 two-grid set-up used from August 1991 (about 110 s for 48 h on one core). `--layout 0`
 and `1` drop the inner grids. `--numerics original` runs the NGM's own numerics and
 physics in place of the modern ones (see "The two modes" below) and takes about 1.4 times
-as long; the website has the same choice under "Model". `--package modern` or
+as long; the website has the same choice under "Model version". `--package modern` or
 `--package original` chooses the physics by itself, which shows how much of a difference
 between the modes comes from the physics.
 
@@ -201,7 +207,8 @@ the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in Python and
 
 The modes differ in their numerics, which is how the equations are stepped forward on the
 grid, and in their physics: radiation, the exchange with the ground, mixing, convection
-and rain. The starting data are the same.
+and rain. The starting data are the same. The website calls the modern mode "Updated NGM"
+and the original mode "Original NGM".
 
 **Modern** (`--numerics modern`, the default, and what the live forecasts use): all
 variables at the same points, fourth-order centred differences, four-stage Runge-Kutta

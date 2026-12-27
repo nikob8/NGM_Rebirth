@@ -22,6 +22,8 @@
   --accent: #1b64be;
   --accent-soft: #e6effb;
   --warn: #a8480c;
+  --updated: #1b64be;      /* the two versions of the model, wherever they are told apart */
+  --original: #c2560c;
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
@@ -44,8 +46,10 @@ button { font: inherit; cursor: pointer; }
 .btn:hover { background: #17559f; }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: #c3c8d1; }
 .btn.ghost:hover { background: #f3f5f8; }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice { flex: 1 0 100%; margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.choice b { color: var(--ink); font-weight: 600; }
 .progress { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
 .progress .bar { height: 6px; background: #e7eaef; border-radius: 3px; overflow: hidden; }
 .progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
@@ -65,8 +69,18 @@ button { font: inherit; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .seg button:disabled { color: #a7acb7; cursor: default; }
 .chart-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; }
-.chart-title h2 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
+.chart-title h2 { flex: 1 0 100%; font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
+.chart-title .made { margin: 0; line-height: 1.9; }
 .chart-title .valid { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); }
+.version { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; line-height: 1.45; white-space: nowrap; }
+.version::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--updated); }
+.version.original::before { background: var(--original); }
+.version.analysis::before { background: #8a91a0; }
+.version:empty { display: none; }
+.chart-title .version { margin-right: 6px; padding: 2px 11px 2px 9px; border: 1px solid var(--updated); border-radius: 999px; background: var(--accent-soft); font-size: 13.5px; }
+.chart-title .version.original { border-color: var(--original); background: #fdebdf; }
+.chart-title .version.analysis { border-color: #c3c8d1; background: var(--page); }
+@media (hover: none) { .chart-title .note { display: none; } }    /* phones and tablets have the arrow buttons */
 .canvas-wrap { position: relative; width: 100%; max-width: 860px; margin: 0 auto; aspect-ratio: 1 / 1; }
 canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); touch-action: pan-y; }
 .tip { position: absolute; pointer-events: none; background: rgba(21, 23, 28, 0.94); color: #fff; border-radius: 6px; padding: 7px 9px; font-size: 12.5px; line-height: 1.4; display: none; max-width: 240px; z-index: 2; }
@@ -82,12 +96,15 @@ canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; border: 1p
 .legend .lines { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .legend .key svg { flex: none; }
-.timebar { display: flex; align-items: center; gap: 12px; max-width: 860px; margin: 0 auto; width: 100%; }
-.timebar input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.timebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 860px; margin: 0 auto; width: 100%; }
+.timebar .btn { touch-action: manipulation; }    /* quick taps on an arrow must not zoom the page */
+.timebar #play { min-width: 5.4em; }
+.timebar input[type="range"] { flex: 1 1 180px; min-width: 0; margin-left: 8px; accent-color: var(--accent); }
 .timebar .lead { font-family: var(--font-mono); font-size: 13px; min-width: 5.5ch; text-align: right; }
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .panel { padding: 14px 16px; }
 .panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.versions h4 { display: flex; margin: 12px 0 3px; font-size: 13.5px; font-weight: 600; }
 .panel p { margin: 0 0 8px; color: var(--ink-2); font-size: 13.5px; }
 .panel p:last-child { margin-bottom: 0; }
 .tablewrap { overflow-x: auto; }
@@ -112,7 +129,7 @@ a { color: var(--accent); }
 <div class="wrap">
   <header class="top">
     <h1>NGM</h1>
-    <p>A working re-creation of the Nested Grid Model, the forecast model the U.S. National Weather Service ran from 1985 into the 2000s.</p>
+    <p>A working re-creation of the Nested Grid Model, the forecast model the U.S. National Weather Service ran from 1985 into the 2000s. It comes in two versions: the original, and an updated one.</p>
     <span class="chip" id="modechip">starting</span>
   </header>
 
@@ -135,14 +152,15 @@ a { color: var(--accent); }
       </select>
     </div>
     <div class="field">
-      <label for="numerics">Model</label>
-      <select id="numerics" title="The original runs the NGM's own numerics and physics. The twice-daily forecasts use the modern mode.">
-        <option value="modern">Modern mode</option>
+      <label for="numerics">Model version</label>
+      <select id="numerics" aria-describedby="choice">
+        <option value="modern">Updated NGM</option>
         <option value="original">Original NGM</option>
       </select>
     </div>
     <button class="btn" id="run" type="button">Run forecast</button>
     <button class="btn ghost" id="newbtn" type="button" hidden>Another date</button>
+    <p class="choice" id="choice"></p>
     <div class="progress" aria-live="polite">
       <div class="bar"><i id="bar"></i></div>
       <div class="msg" id="msg"></div>
@@ -177,24 +195,27 @@ a { color: var(--accent); }
       </div>
       <div class="chart-title">
         <h2 id="ctitle">Sea-level pressure</h2>
-        <span class="valid" id="valid"></span>
+        <p class="made"><span class="version" id="version"></span> <span class="valid" id="valid"></span></p>
+        <span class="note">Arrow keys ← → step through time</span>
       </div>
       <div class="canvas-wrap" id="cwrap">
         <canvas id="map" role="img" aria-label="Weather chart"></canvas>
         <div class="empty" id="empty">Loading the model</div>
         <div class="tip" id="tip"></div>
       </div>
-      <div class="legend" id="legend"></div>
       <div class="timebar">
-        <button class="btn ghost" id="play" type="button" aria-label="Play">Play</button>
+        <button class="btn ghost" id="prev" type="button" aria-label="Earlier chart" title="Earlier (left arrow key)">←</button>
+        <button class="btn ghost" id="play" type="button">Play</button>
+        <button class="btn ghost" id="next" type="button" aria-label="Later chart" title="Later (right arrow key)">→</button>
         <input type="range" id="time" min="0" max="0" step="1" value="0" aria-label="Forecast hour">
         <span class="lead" id="lead">+0 h</span>
       </div>
+      <div class="legend" id="legend"></div>
     </div>
 
     <aside class="side">
       <div class="card panel">
-        <h3>How the forecast scored</h3>
+        <h3 id="scorehead">How the forecast scored</h3>
         <p id="scorenote">Run a forecast to compare it with what happened.</p>
         <div class="tablewrap"><table id="scores" hidden>
           <thead>
@@ -225,15 +246,18 @@ a { color: var(--accent); }
         <p class="note" id="recordnote"></p>
       </div>
       <div class="card panel">
-        <h3>The model</h3>
+        <h3>About this forecast</h3>
         <dl class="facts" id="facts"></dl>
       </div>
-      <div class="card panel">
-        <h3>Same as the original, and not</h3>
-        <p>Like the NGM: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, convection driven by gathering moisture (Kuo's scheme), rain that starts before the air is saturated, and a bulk surface layer.</p>
-        <p>Unlike it: the twice-daily forecasts step forward with a modern scheme (Runge-Kutta with fourth-order differences) instead of the NGM's Lax-Wendroff scheme, and their radiation is simplified.</p>
-        <p>Choosing "Original NGM" under Model runs a forecast with the NGM's own numerics and its own physics, written from the reports that describe them and set up like the operational model of 1988: the same layers, time steps, smoothing and way of joining the grids, NASA's radiation codes, and the NGM's mixed layer, convection and rain. Where those reports leave a number open, this project had to choose one. The README lists each of them.</p>
-        <p>Either way the starts come from modern analyses instead of the regional analysis of the day (NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms), so the model begins from a better picture of the atmosphere than forecasters had.</p>
+      <div class="card panel versions">
+        <h3>The two versions</h3>
+        <h4 class="version original">Original NGM</h4>
+        <p>The model as the Weather Service ran it in 1988, rebuilt from the reports that describe it. Its numerics are the NGM's own (the Lax-Wendroff scheme, layers, time steps, smoothing and way of joining the grids), and so is its physics (NASA's radiation codes, and the NGM's mixed layer, convection and rain). Where the reports leave a number open, this project had to choose one. The <a href="https://github.com/nikob8/NGM_Rebirth#readme">README</a> lists each of them.</p>
+        <h4 class="version">Updated NGM</h4>
+        <p>This project's own version. Its numerics are modern: Runge-Kutta steps with fourth-order differences. Its physics is updated too: this project's own treatment of the same processes. The radiation is simpler than the original's, so updated does not mean better at everything.</p>
+        <h4>Both versions</h4>
+        <p>The NGM's equations and design: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, convection driven by gathering moisture (Kuo's scheme), rain that starts before the air is saturated, and a bulk surface layer.</p>
+        <p>They start from modern analyses instead of the regional analysis of the day: NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms. So they begin from a better picture of the atmosphere than forecasters had.</p>
       </div>
     </aside>
   </section>
