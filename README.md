@@ -18,7 +18,8 @@ and it will not reproduce the original's numbers.
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
   or today's weather, taken from NOAA's GFS analysis
 * makes a live 48-hour forecast twice a day on GitHub Actions, publishes it with GitHub
-  Pages, and keeps a track record of how each forecast turned out
+  Pages, and keeps a track record of how each forecast turned out, with the original
+  mode's error from the same start beside it
 
 ## Quick start
 
@@ -95,21 +96,35 @@ forecast after that is the model's own.
 from the 00 and 12 UTC analyses, which are out at about 03:30 and 15:30 UTC. The job
 looks for a new analysis every hour, because GitHub often starts scheduled jobs late.
 An hour with nothing new stops after a few seconds. The first pass that finds a new
-analysis takes about two minutes, and none of it costs anything for a public
+analysis takes about three minutes, and none of it costs anything for a public
 repository. That pass
 
 1. fetches the newest GFS analysis and runs the 48-hour forecast from it;
-2. scores every stored forecast whose hours have passed against the GFS analyses for
+2. runs the original mode from the same analysis, so that the two can be compared;
+3. scores every stored forecast whose hours have passed against the GFS analyses for
    those times, and adds the scores to the track record;
-3. keeps the six newest forecasts in full (three days) and drops older ones, whose
+4. keeps the six newest forecasts in full (three days) and drops older ones, whose
    scores stay in the record;
-4. publishes the page with the forecasts to GitHub Pages.
+5. publishes the page with the forecasts to GitHub Pages.
 
 The page then opens on the latest forecast, at the chart nearest to the present. Earlier
 forecasts stay in the list with their scores and error maps, and "Live track record"
 shows the average error at each lead time over every forecast scored so far. A forecast
 is stored once and never recomputed, so the record shows what the model said at the
 time, whatever is changed in the model later.
+
+The plot under the map follows the error of both modes over time. The page calls them
+Original NGM and Updated NGM; the second is the modern mode, which makes the forecasts on
+the page. A thin line joins the single forecasts, each averaged over its four lead times,
+and a thick line is their average over the past seven days. Buttons switch to one lead time,
+and from sea-level pressure to 500 mb height or 850 mb temperature. Both modes are scored
+against the same analyses and over the same area, the modern mode's part of grid C.
+
+The original mode joined the job at the end of December 2026. Its forecasts from the starts
+before that, back to 1 December, were computed afterwards from the same GFS analyses, which
+NOAA's archive still holds, and `record.json` marks them as `hindcast`. A start that the
+original mode has missed is caught up on in the same way by the next pass, which spends up to
+20 minutes on it.
 
 To switch it on, once: in the repository on GitHub open **Settings**, then **Pages** in
 the left-hand list, and under "Build and deployment" set **Source** to **GitHub
@@ -419,6 +434,21 @@ wave. The tables are in the next section. In short:
   ahead in July.** Its sea-level pressure errors run from 0.2 hPa smaller to 1.2 hPa larger
   in the storms, and are 0.3 to 0.4 hPa smaller at every lead time in July. 500 mb height
   errors are within 5 m of each other throughout. Three cases cannot say which is better.
+* **Over December 2026 the modern mode was ahead by a little.** Both were run from the same
+  52 GFS analyses, 00 UTC 1 December to 12 UTC 26 December. Average errors over the same part
+  of grid C, modern / original, with "no change" in brackets:
+
+  | lead | sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
+  |------|------|------|------|
+  | 12 h | 2.53 / 2.47 (6.0) | 18 / 20 (59) | 1.46 / 1.55 (3.3) |
+  | 24 h | 2.86 / 3.05 (9.4) | 21 / 24 (93) | 1.77 / 1.96 (4.7) |
+  | 36 h | 4.00 / 4.14 (10.9) | 31 / 33 (109) | 2.19 / 2.36 (5.6) |
+  | 48 h | 4.53 / 4.82 (11.5) | 39 / 42 (119) | 2.54 / 2.71 (6.0) |
+
+  Averaged over the four lead times, the original mode's errors are 4% larger in pressure and
+  8% larger in the other two, and the modern mode had the smaller pressure error in 34 of 49
+  forecasts. The original mode had it at 12 h, in 33 of 52, and in all five forecasts from
+  12 UTC 22 December to 12 UTC 24 December. The plot on the site carries this on.
 * **The NGM's physics does worse in the storms and better in July, with either numerics.**
   Sea-level pressure error averaged over the four lead times, hPa:
 

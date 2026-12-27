@@ -14,24 +14,32 @@ Each time it is run it
 
   1. finds the newest GFS analysis (00 or 12 UTC) and, if there is no forecast from it
      yet, downloads it, runs the 48 hour forecast and stores the charts;
-  2. scores every stored forecast whose hours have now passed against the GFS analyses
+  2. runs the original NGM from the same analysis, so that the two versions can be
+     compared, and from any earlier start in the track record that it has not been run
+     from yet;
+  3. scores every stored forecast whose hours have now passed against the GFS analyses
      for those times, and adds the scores to the track record;
-  3. drops forecasts older than the last few (their scores stay in the record);
-  4. with --site, puts the web page and the stored data together into one folder that
+  4. drops forecasts older than the last few (their scores stay in the record);
+  5. with --site, puts the web page and the stored data together into one folder that
      any static host can serve.
 
 A forecast is stored once and never recomputed, so the track record is a record of what
-the model said at the time.
+the model said at the time.  The forecasts on the page are the modern mode's, which the
+page calls the Updated NGM.  Of the original mode's only the scores are published.
 
 The data folder holds
     index.json                the stored forecasts, newest first
-    record.json               the track record: one entry per forecast and lead time
+    record.json               the track record, one entry per forecast and lead time: "scores"
+                              for the modern mode, "original" for the original NGM
     runs/<start>/             meta.json and one chart frame per three hours
+    runs/<start>/original/    the original NGM's forecast from the same start: the scored
+                              fields at the scored lead times
     analyses/<time>-<grid>.json   GFS analyses on the model's grids, to start from and score against
     start/analysis.json       the newest starting analysis, so the page can rerun it in the browser
 """
 import argparse
 import base64
+import concurrent.futures
 import datetime as dt
 import hashlib
 import json
@@ -41,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 
@@ -68,6 +77,10 @@ def iso(when):
 
 def from_rid(text):
     return dt.datetime.strptime(text, "%Y%m%d%H")
+
+
+def from_iso(text):
+    return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
 
 
 def read_json(path, default=None):
@@ -121,20 +134,24 @@ def read_frame(path, meta):
     return out
 
 
-def score(meta, gi, forecast, analysis, start):
+def score(meta, gi, forecast, analysis, start, area=None):
     """Root-mean-square error of the forecast and of "no change" on one grid, north of 20N,
-    weighted by area.  The same sum as rmse() in src/main.c and stat() in web/app.js."""
+    weighted by area.  The same sum as rmse() in src/main.c and stat() in web/app.js.
+
+    `area` is the grid whose scored part is used, this one unless told otherwise.  The two modes
+    place their nests 136 km apart, and over its own nest the original NGM would be scored on
+    slightly quieter ground."""
     g, re = meta["grids"][gi], meta["re"]
+    b = area or g
     x = g["x0"] + g["dx"] * np.arange(g["nx"])[None, :]
     y = g["y0"] + g["dx"] * np.arange(g["ny"])[:, None]
     r2 = x * x + y * y
     sinlat = (re * re - r2) / (re * re + r2)
     w = 1.0 / (re * re + r2) ** 2
     ok = sinlat >= np.sin(np.radians(20.0))
-    ok[:SCORE_EDGE, :] = False
-    ok[-SCORE_EDGE:, :] = False
-    ok[:, :SCORE_EDGE] = False
-    ok[:, -SCORE_EDGE:] = False
+    for at, low, n in ((x, b["x0"], b["nx"]), (y, b["y0"], b["ny"])):
+        rows = (at - low) / b["dx"]
+        ok &= (rows > SCORE_EDGE - 0.01) & (rows < n - 1 - SCORE_EDGE + 0.01)
     w = np.where(ok, w, 0.0)
     out = {}
     for name in SCORED:
@@ -154,9 +171,11 @@ class Live:
             os.makedirs(os.path.join(data, d), exist_ok=True)
         self.index = read_json(os.path.join(data, "index.json")) or {"runs": []}
         self.record = read_json(os.path.join(data, "record.json")) or {"scores": []}
+        self.record.setdefault("original", [])
         self.changed = False
         self.notes = []
         self.ngma = {}          # analyses downloaded during this session: time -> path
+        self.on_original = {}   # the same on the original NGM's grids: time -> (meta, fields)
 
     def say(self, text):
         self.notes.append(text)
@@ -182,10 +201,14 @@ class Live:
             self.ngma[when] = d
         return self.ngma[when]
 
-    def model(self, case, out, hours):
+    def model(self, case, out, hours, numerics="modern"):
         os.makedirs(out, exist_ok=True)
-        p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(EVERY), "--quiet"],
-                           cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
+        try:
+            p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(EVERY),
+                                "--numerics", numerics, "--quiet"],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError("the model took longer than half an hour") from e
         if p.returncode:
             raise RuntimeError("the model stopped with code %d: %s" % (p.returncode, p.stdout.strip()[-400:]))
         return read_json(os.path.join(out, "meta.json")), read_json(os.path.join(out, "status.json")) or {}
@@ -278,6 +301,108 @@ class Live:
                          % (start.strftime("%H UTC %d %b"), lead, s["mslp"], s["mslp_nc"], s["z500"], s["z500_nc"]))
         self.record["scores"].sort(key=lambda s: (s["start"], s["lead"]))
 
+    # -- the original NGM, for the comparison ------------------------------
+    def original_dir(self, start):
+        """Where the original NGM's forecast from one start is kept: beside the stored forecast from
+        that start, or for this session only when that one has been dropped already."""
+        stored = self.run(rid(start))
+        return os.path.join(self.data, "runs", rid(start), "original") if stored \
+            else os.path.join(self.work, "past_" + rid(start))
+
+    def run_original(self, start):
+        """Run the original NGM from one downloaded analysis and keep the charts that are scored."""
+        out, dst = os.path.join(self.work, "original_" + rid(start)), self.original_dir(start)
+        meta, _ = self.model(self.ngma[start], out, HOURS, "original")
+        os.makedirs(dst, exist_ok=True)
+        for h in [0] + LEADS:
+            pack_frame(os.path.join(out, "f_%03d.bin" % h), os.path.join(dst, "f_%03d.json" % h), meta, SCORED)
+        shutil.rmtree(out)
+        meta["fields"] = [f for f in meta["fields"] if f in SCORED]
+        meta["made"] = iso(dt.datetime.now(UTC))
+        write_json(os.path.join(dst, "meta.json"), meta, indent=1)      # last, so that it vouches for the rest
+
+    def originals(self, minutes):
+        """Run the original NGM from every start that still lacks it, the newest first.  That is one
+        start in an ordinary pass; earlier ones are caught up on for as long as `minutes` allows."""
+        have, want = {}, {r["start"]: set(LEADS) for r in self.index["runs"]}
+        for s in self.record["original"]:
+            have.setdefault(s["start"], set()).add(s["lead"])
+        for s in self.record["scores"]:
+            want.setdefault(s["start"], set()).add(s["lead"])
+        todo = [from_iso(t) for t in sorted(want, reverse=True) if want[t] - have.get(t, set())]
+        todo = [t for t in todo if not os.path.exists(os.path.join(self.original_dir(t), "meta.json"))]
+        side_by_side, t0, made = os.cpu_count() or 1, time.monotonic(), 0
+        for k in range(0, len(todo), side_by_side):
+            if k and time.monotonic() - t0 > 60 * minutes:
+                self.say("Original NGM: %d earlier starts are left for the next run" % (len(todo) - k))
+                break
+            batch = []
+            for start in todo[k:k + side_by_side]:
+                try:
+                    self.download(start)
+                    batch.append(start)
+                except (fetch_gfs.NotAvailable, OSError) as e:
+                    self.say("Original NGM: skipped the start of %s: %s" % (start.strftime("%H UTC %d %b"), e))
+            with concurrent.futures.ThreadPoolExecutor(side_by_side) as pool:
+                for start, job in [(t, pool.submit(self.run_original, t)) for t in batch]:
+                    try:
+                        job.result()
+                        made += 1
+                        self.changed = True
+                    except (OSError, RuntimeError) as e:
+                        self.say("Original NGM: no forecast from %s: %s" % (start.strftime("%H UTC %d %b"), e))
+        if made:
+            self.say("Original NGM: computed %d forecast%s in %.0f s" % (made, "" if made == 1 else "s", time.monotonic() - t0))
+
+    def original_analysis(self, when):
+        """The analysis for one time as the original NGM's own grids and layers hold it."""
+        if when not in self.on_original:
+            out = os.path.join(self.work, "original_an_" + rid(when))
+            meta, _ = self.model(self.download(when), out, 0, "original")
+            packed = os.path.join(out, "a.json")
+            pack_frame(os.path.join(out, "a_000.bin"), packed, meta, SCORED)
+            meta["fields"] = [f for f in meta["fields"] if f in SCORED]
+            self.on_original[when] = meta, read_frame(packed, meta)
+        return self.on_original[when]
+
+    def verify_original(self):
+        """Score the original NGM wherever the modern mode has been scored: the same starts and lead
+        times, against the same analyses and over the same area."""
+        done, new = {(s["start"], s["lead"]) for s in self.record["original"]}, 0
+        for s in self.record["scores"]:
+            start, lead = from_iso(s["start"]), s["lead"]
+            src = self.original_dir(start)
+            meta = None if (s["start"], lead) in done else read_json(os.path.join(src, "meta.json"))
+            if not meta:
+                continue
+            valid = start + dt.timedelta(hours=lead)
+            try:
+                ameta, a = self.original_analysis(valid)
+            except fetch_gfs.NotAvailable:
+                continue
+            if grid_key(ameta) != grid_key(meta):
+                continue
+            f, a0 = [read_frame(os.path.join(src, "f_%03d.json" % h), meta) for h in (lead, 0)]
+            if not (f and a0):
+                continue
+            inner = len(meta["grids"]) - 1
+            o = {"start": s["start"], "lead": lead}
+            if from_iso(meta["made"]) > valid:
+                o["hindcast"] = True        # computed after the hours it is for
+            o.update(score(meta, inner, f, a, a0, self.modern_grid()))
+            if inner > 0:
+                o["hemisphere"] = score(meta, 0, f, a, a0)
+            self.record["original"].append(o)
+            new += 1
+        if new:
+            self.changed = True
+            self.say("Original NGM: %d new score%s" % (new, "" if new == 1 else "s"))
+        self.record["original"].sort(key=lambda s: (s["start"], s["lead"]))
+
+    def modern_grid(self):
+        """The innermost grid of the modern mode, whose scored part both modes are judged on."""
+        return read_json(os.path.join(self.data, "runs", self.index["runs"][0]["id"], "meta.json"))["grids"][-1]
+
     def prune(self, keep, now):
         """Keep the newest forecasts; older ones go once scored (or once too old to be scored)."""
         runs, kept = self.index["runs"], []
@@ -331,7 +456,8 @@ def build_site(data, site):
             shutil.copy2(src, dst)
     live = os.path.join(site, "live")
     shutil.rmtree(live, ignore_errors=True)
-    shutil.copytree(data, live, ignore=shutil.ignore_patterns(".git", "*.part"))
+    # the page shows the original NGM's scores, not its charts
+    shutil.copytree(data, live, ignore=shutil.ignore_patterns(".git", "*.part", "original"))
     write_json(os.path.join(site, "config.json"), {"mode": "browser"})
     open(os.path.join(site, ".nojekyll"), "w").close()      # tells GitHub Pages to serve the files as they are
 
@@ -343,6 +469,8 @@ def main():
     ap.add_argument("--cycle", default="latest", help="start time such as 2026-12-01T12, or latest (default)")
     ap.add_argument("--backfill", type=int, default=0, help="also run this many earlier 12-hourly starts, where they are missing")
     ap.add_argument("--keep", type=int, default=6, help="how many forecasts to keep in full (default 6, three days)")
+    ap.add_argument("--catch-up", type=float, default=20, metavar="MINUTES",
+                    help="how long to go on running the original NGM from earlier starts that lack it (default 20)")
     ap.add_argument("--no-forecast", action="store_true", help="only score, prune and build the site")
     ap.add_argument("--ngm", default=os.path.join(ROOT, "ngm"), help="the model program (default ./ngm)")
     ap.add_argument("--now", help="pretend it is this UTC time, such as 2026-12-02T04:17 (for testing)")
@@ -383,8 +511,10 @@ def main():
                 sys.exit(str(e))
             except (OSError, RuntimeError) as e:
                 sys.exit("The forecast could not be made: %s" % e)
+            live.originals(a.catch_up)
         try:
             live.verify(now)
+            live.verify_original()
         except (OSError, RuntimeError) as e:
             # scoring can wait for the next run; the forecast itself still goes out
             live.say("Scoring was cut short: %s" % e)
@@ -396,8 +526,9 @@ def main():
     if not live.changed:
         live.say("Nothing new: the newest forecast is already stored.")
     runs = live.index["runs"]
-    lines = ["Stored forecasts: %d, newest from %s. Track record: %d scores."
-             % (len(runs), from_rid(runs[0]["id"]).strftime("%H UTC %d %b %Y") if runs else "none", len(live.record["scores"]))]
+    lines = ["Stored forecasts: %d, newest from %s. Track record: %d scores, and %d of the original NGM."
+             % (len(runs), from_rid(runs[0]["id"]).strftime("%H UTC %d %b %Y") if runs else "none",
+                len(live.record["scores"]), len(live.record["original"]))]
     if not a.quiet:
         print(lines[0])
     out = os.environ.get("GITHUB_OUTPUT")

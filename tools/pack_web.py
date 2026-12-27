@@ -65,13 +65,15 @@ def pack_analysis(src, dst):
         json.dump(out, f, separators=(",", ":"))
 
 
-def pack_frame(src, dst, meta):
+def pack_frame(src, dst, meta, only=None):
+    """One chart frame as JSON.  With `only`, just the fields named there, in the frame's own order."""
     vals = np.fromfile(src, dtype="<f4")
     slabs, pos = [], 0
     for g in meta["grids"]:
         n = g["nx"] * g["ny"]
-        for _ in meta["fields"]:
-            slabs.append(vals[pos:pos + n])
+        for name in meta["fields"]:
+            if only is None or name in only:
+                slabs.append(vals[pos:pos + n])
             pos += n
     if pos != vals.size:
         sys.exit(src + " does not match the grids in meta.json")
