@@ -19,8 +19,8 @@ and it will not reproduce the original's numbers.
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
   or today's weather, taken from NOAA's GFS analysis
 * makes a live 48-hour forecast twice a day on GitHub Actions, publishes it with GitHub
-  Pages, and keeps a track record of how each forecast turned out, with the original
-  mode's error from the same start beside it
+  Pages, and keeps a track record of how each forecast turned out, with the errors of
+  the original mode and of the GFS itself from the same start beside it
 
 ## Quick start
 
@@ -111,7 +111,8 @@ repository. That pass
 1. fetches the newest GFS analysis and runs the 48-hour forecast from it;
 2. runs the original mode from the same analysis, so that the two can be compared;
 3. scores every stored forecast whose hours have passed against the GFS analyses for
-   those times, and adds the scores to the track record;
+   those times, and adds the scores to the track record, with those of the GFS's own
+   forecasts from the same starts;
 4. keeps the six newest forecasts in full (three days) and drops older ones, whose
    scores stay in the record;
 5. publishes the page with the forecasts to GitHub Pages.
@@ -122,18 +123,23 @@ shows the average error at each lead time over every forecast scored so far. A f
 is stored once and never recomputed, so the record shows what the model said at the
 time, whatever is changed in the model later.
 
-The plot under the map follows the error of both modes over time. The page calls them
-Original NGM and Updated NGM; the second is the modern mode, which makes the forecasts on
-the page. A thin line joins the single forecasts, each averaged over its four lead times,
-and a thick line is their average over the past seven days. Buttons switch to one lead time,
-and from sea-level pressure to 500 mb height or 850 mb temperature. Both modes are scored
-against the same analyses and over the same area, the modern mode's part of grid C.
+The plot under the map follows the error of both modes over time, with that of the GFS for
+comparison. The page calls the modes Original NGM and Updated NGM; the second is the modern
+mode, which makes the forecasts on the page. A thin line joins the single forecasts, each
+averaged over its four lead times, and a thick line is their average over the past seven
+days. Buttons switch to one lead time, and from sea-level pressure to 500 mb height or
+850 mb temperature.
+
+All three start at the same times and are scored against the same analyses and over the
+same area, the modern mode's part of grid C. The GFS's forecasts come from NOAA's archive.
+They are taken onto the modern mode's grids and layers, as the analyses are, and scored
+there. The analyses are the GFS's own, which favours it a little.
 
 The original mode joined the job at the end of December 2026. Its forecasts from the starts
 before that, back to 1 December, were computed afterwards from the same GFS analyses, which
-NOAA's archive still holds, and `record.json` marks them as `hindcast`. A start that the
-original mode has missed is caught up on in the same way by the next pass, which spends up to
-20 minutes on it.
+NOAA's archive still holds, and `record.json` marks them as `hindcast`. Scores that the
+original mode or the GFS lacks are filled in in the same way by the next pass, which spends
+up to 20 minutes on it.
 
 To switch it on, once: in the repository on GitHub open **Settings**, then **Pages** in
 the left-hand list, and under "Build and deployment" set **Source** to **GitHub
@@ -446,21 +452,24 @@ wave. The tables are in the next section. In short:
   ahead in July.** Its sea-level pressure errors run from 0.2 hPa smaller to 1.2 hPa larger
   in the storms, and are 0.3 to 0.4 hPa smaller at every lead time in July. 500 mb height
   errors are within 5 m of each other throughout. Three cases cannot say which is better.
-* **Over December 2026 the modern mode was ahead by a little.** Both were run from the same
-  52 GFS analyses, 00 UTC 1 December to 12 UTC 26 December. Average errors over the same part
-  of grid C, modern / original, with "no change" in brackets:
+* **Over December 2026 the modern mode was ahead by a little, and the GFS far ahead of
+  both.** Both modes were run from the same 52 GFS analyses, 00 UTC 1 December to 12 UTC
+  26 December. Average errors over the same part of grid C, modern / original / the GFS's own
+  forecasts, with "no change" in brackets:
 
   | lead | sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
   |------|------|------|------|
-  | 12 h | 2.53 / 2.47 (6.0) | 18 / 20 (59) | 1.46 / 1.55 (3.3) |
-  | 24 h | 2.86 / 3.05 (9.4) | 21 / 24 (93) | 1.77 / 1.96 (4.7) |
-  | 36 h | 4.00 / 4.14 (10.9) | 31 / 33 (109) | 2.19 / 2.36 (5.6) |
-  | 48 h | 4.53 / 4.82 (11.5) | 39 / 42 (119) | 2.54 / 2.71 (6.0) |
+  | 12 h | 2.53 / 2.47 / 0.45 (6.0) | 18 / 20 / 3 (59) | 1.46 / 1.55 / 0.36 (3.3) |
+  | 24 h | 2.86 / 3.05 / 0.88 (9.4) | 21 / 24 / 6 (93) | 1.77 / 1.96 / 0.61 (4.7) |
+  | 36 h | 4.00 / 4.14 / 1.25 (10.9) | 31 / 33 / 10 (109) | 2.19 / 2.36 / 0.81 (5.6) |
+  | 48 h | 4.53 / 4.82 / 1.62 (11.5) | 39 / 42 / 14 (119) | 2.54 / 2.71 / 1.02 (6.0) |
 
   Averaged over the four lead times, the original mode's errors are 4% larger in pressure and
   8% larger in the other two, and the modern mode had the smaller pressure error in 34 of 49
   forecasts. The original mode had it at 12 h, in 33 of 52, and in all five forecasts from
-  12 UTC 22 December to 12 UTC 24 December. The plot on the site carries this on.
+  12 UTC 22 December to 12 UTC 24 December. The GFS had the smallest error of the three every
+  time. On average it is about a third of the modern mode's, and at 48 h it is still smaller
+  than either mode's at 12 h. The plot on the site carries this on.
 * **The NGM's physics does worse in the storms and better in July, with either numerics.**
   Sea-level pressure error averaged over the four lead times, hPa:
 
@@ -676,7 +685,7 @@ to 0.1 hPa at single points after six hours, because its convection is either on
 3. A balancing step for the starting data.
 4. The classic four-panel chart, station meteograms and model output statistics.
 5. Verification against station and rain-gauge observations, and a longer look at the live
-   track record as it grows: by season, by lead time and against the GFS forecast itself.
+   track record as it grows, by season and by lead time.
 6. The fourth-order differencing the NGM was given in late 1990, if a description can be
    found.
 
