@@ -340,7 +340,7 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
             W->ph[o + i] = g->phis[o + i] + NGM_RD * NGM_TREF_B * l - (NGM_RD * NGM_TREF_A / NGM_GAM1) * (1.0 - s);
         }
     }
-    float *flnp = W->php;            /* free until the next stage: the filter's work on ln(p) */
+    float *d4lnp = W->php;           /* free until the next stage: the fourth differences of ln(p) */
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
@@ -348,11 +348,10 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
         const size_t o = (size_t)j * nx;
         const real *ph = W->ph + o, *lnp = W->lnp + o, *s1 = W->s1 + o, *p = in->ps + o;
         real *ps = g->ps + o;
-        float *fl = flnp + o;
+        float *dl = d4lnp + o;
         ROW for (int i = 2; i < nx - 2; i++) {
-            const double s = sp ? k2 * sp[o + i] : 0.0;
-            const double d = k4 * D4(ph) - s * D2(ph);
-            fl[i] = (float)(k4 * D4(lnp) - s * D2(lnp));
+            const double d = k4 * D4(ph) - (sp ? k2 * sp[o + i] : 0.0) * D2(ph);
+            dl[i] = (float)D4(lnp);
             ps[i] = p[i] - d * p[i] / (NGM_RD * (NGM_TREF_B + NGM_TREF_A * s1[i]));
         }
     }
@@ -385,12 +384,13 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
             const float r = (float)(1.0 / log(M->sigf[k + (dn > 0)] / M->sigf[k - (up > 0)]));
             for (int j = 2; j < ny - 2; j++) {
                 const size_t o = (size_t)j * nx;
-                const float *a = x + o, *d = y + o, *fl = flnp + o, *c = c4 + o;
+                const float *a = x + o, *d = y + o, *dl = d4lnp + o, *c = c4 + o;
+                const real *lnp = W->lnp + o;
                 real *z = state[f] + k * n2 + o;
                 if (f == 3) {
-                    /* less what comes from the pressure alone: dq/dln(p) in the column, times the filter on ln(p) */
+                    /* less what comes from the pressure alone: dq/dln(p) in the column, times the differences of ln(p) */
                     ROW for (int i = 2; i < nx - 2; i++) {
-                        const float w = a[i] - c[i] * D4(d) + r * (a[i + dn] - a[i - up]) * fl[i];
+                        const float w = a[i] - c[i] * (D4(d) - r * (a[i + dn] - a[i - up]) * dl[i]);
                         z[i] = w > 0 ? w : 0;
                     }
                 } else {
@@ -398,7 +398,7 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
                 }
                 if (sp) for (int i = 2; i < nx - 2; i++) {
                     if (sp[o + i] <= 0) continue;
-                    z[i] += k2 * sp[o + i] * D2(d);
+                    z[i] += k2 * sp[o + i] * (D2(d) - (f == 3 ? r * (a[i + dn] - a[i - up]) * D2(lnp) : 0.0));
                     if (f == 3 && z[i] < 0) z[i] = 0;
                 }
             }

@@ -672,10 +672,12 @@ void ngm_step(NgmModel *M)
     M->nstep++;
     if (hold) ngm_hold_mean(M);
     /* stability watchdog */
-    NgmGrid *g = &M->g[M->ngrids - 1];
-    const int n2 = g->nx * g->ny;
-    for (int ij = 0; ij < n2; ij += 7)
-        if (!(g->ps[ij] > 2.0e4 && g->ps[ij] < 1.2e5)) { M->blown = 1; break; }
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        const NgmGrid *g = &M->g[gi];
+        const int n2 = g->nx * g->ny;
+        for (int ij = 0; ij < n2; ij += 7)
+            if (!(g->ps[ij] > 2.0e4 && g->ps[ij] < 1.2e5)) { M->blown = 1; break; }
+    }
 }
 
 double ngm_qsat(double T, double p)
