@@ -7,8 +7,8 @@
  * humidity, as in the NGM.
  *
  * Numerics, "modern": unstaggered grid, fourth-order centred differences in the
- * horizontal, second-order in the vertical, low-storage Runge-Kutta in time,
- * and a fourth-order filter once per step.  The NGM itself used a two-step
+ * horizontal, second-order in the vertical, three-stage Runge-Kutta steps, and
+ * a fourth-order filter once per step (ngm_rk.c).  The NGM itself used a two-step
  * Lax-Wendroff scheme on a staggered grid; that is the "original" numerics, in
  * ngm_lw.c, which also has the NGM's own nesting, equator and order of steps.
  */
@@ -68,7 +68,6 @@ void ngm_default_config(NgmConfig *c, int layout)
     memset(c, 0, sizeof(*c));
     set_layers(c, layers_modern);
     c->lonc = -105.0;
-    c->nstage = 4;
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
     c->smooth_outer = 0;
@@ -86,14 +85,14 @@ void ngm_default_config(NgmConfig *c, int layout)
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
         c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
     } else if (layout == NGM_LAYOUT_FINE) {
-        /* this project's own, with every grid twice as fine as in 1985: A (181.5 km, hemispheric),
-         * B (90.75 km), which is the grid C of 1985, and C (45.4 km), which fills it but for the edges */
+        /* this project's own, with every grid twice as fine as in 1985: A (181.5 km, hemispheric), B (90.75 km),
+         * which is the inner grid of 1991, and C (45.4 km), which fills the grid C of 1985 but for its edges */
         c->dx0 = 181509.28;
         c->ipole = 72; c->jpole = 72;
         c->ngrids = 3;
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
-        c->gs[1] = (NgmGridSpec){ 85, 83, 0, 55, 23 };
-        c->gs[2] = (NgmGridSpec){ 149, 145, 1, 5, 5 };
+        c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
+        c->gs[2] = (NgmGridSpec){ 149, 145, 1, 37, 17 };
     } else {
         /* 1985-1991 configuration: A (363 km, hemispheric), B (181.5 km), C (90.75 km) */
         c->dx0 = 363018.56;
@@ -108,13 +107,13 @@ void ngm_default_config(NgmConfig *c, int layout)
 
 /* Choose the numerics, with the time step, the layers and the physics that go with them.  The original
  * scheme is stable up to c dt/dx = 0.71, and the NGM ran it at 300, 150 and 75 s on grids A, B and C of
- * 1985 (Hoke et al. 1989).  The modern one takes steps up to about 850 s there. */
+ * 1985 (Hoke et al. 1989).  The modern one takes steps up to about 880 s there (see ngm_rk_step). */
 void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
     if (c->nz == 16) set_layers(c, c->numerics == NGM_NUM_ORIGINAL ? layers_ngm : layers_modern);
     const double scale = c->dx0 / 363018.56;
-    c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 720.0) * scale;
+    c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
     c->terrain = c->numerics == NGM_NUM_ORIGINAL ? NGM_TERRAIN_SMOOTH : NGM_TERRAIN_MEAN;
 }
@@ -305,6 +304,8 @@ NgmModel *ngm_create(const NgmConfig *c)
             g->x0 = p->x0 + (s->pi0 - off) * p->dx; g->y0 = p->y0 + (s->pj0 - off) * p->dx;
             p->child[p->nchild++] = gi;
         }
+        /* the steps of a grid within a nest are shorter than its physics needs: call it every second one */
+        g->dtp = g->dt * (c->numerics == NGM_NUM_MODERN && s->parent >= 0 && c->gs[s->parent].parent >= 0 ? 2.0 : 1.0);
         size_t n2 = (size_t)g->nx * g->ny, n3 = n2 * nz;
         real **a2[] = { &g->lat, &g->lon, &g->mapf, &g->rmap, &g->map2, &g->cor, &g->dmdx, &g->dmdy,
                         &g->phis, &g->land, &g->z0, &g->tg, &g->tdeep, &g->alb, &g->wet, &g->ice,
@@ -631,11 +632,14 @@ void ngm_vertical_motion(NgmModel *M, NgmGrid *g)
 static void step_grid(NgmModel *M, NgmGrid *g)
 {
     const size_t n2 = (size_t)g->nx * g->ny;
-    /* the convection works with the moisture that a step gathers */
-    memcpy(g->ps0, g->ps, sizeof(real) * n2);
-    memcpy(g->q0, g->q, sizeof(real) * n2 * M->nz);
+    const int both = g->dtp > 1.5 * g->dt;        /* the physics takes both halves of the parent's step at once */
+    if (!both || g->bsub == 0) {
+        /* the convection works with the moisture that gathers from one call to the next */
+        memcpy(g->ps0, g->ps, sizeof(real) * n2);
+        memcpy(g->q0, g->q, sizeof(real) * n2 * M->nz);
+    }
     ngm_rk_step(M, g);
-    if (M->cfg.physics) ngm_physics(M, g);
+    if (M->cfg.physics && (!both || g->bsub == 1)) ngm_physics(M, g);
     if (g->parent < 0) equator_bc(M, g);
     else nest_bc(M, g, 1.0, 1);
     g->time += g->dt;

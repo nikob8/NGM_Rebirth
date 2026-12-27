@@ -57,7 +57,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_gfs                                    # noqa: E402
-from pack_web import TYPES, pack_analysis, pack_frame      # noqa: E402
+from pack_web import TYPES, drawn, pack_analysis, pack_frame, unpack_fields      # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOURS = 48                  # forecast length
@@ -65,6 +65,9 @@ EVERY = 3                   # hours between stored charts
 CYCLE = 12                  # hours between forecasts: 00 and 12 UTC, as the NGM ran
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
+SCORE_DX = 80e3             # scores are taken on the finest grid that is no finer than this (m): the 91 km one
+# Whatever grids a forecast ran on, the area that is scored is the NGM's grid C of 1985, less its edge.
+AREA = {"nx": 85, "ny": 83, "dx": 90754.64, "x0": -3085657.76, "y0": -8893954.72}
 SCORED = ["mslp", "z500", "t850"]
 UTC = dt.timezone.utc
 
@@ -116,47 +119,47 @@ def grid_key(meta):
 
 
 def read_frame(path, meta):
-    """A packed frame -> list (one per grid) of {field: 2-D array}; None if it does not fit the grids.
-    An analysis stops short of the last fields, the precipitation types."""
-    j = read_json(path)
-    if not j or j.get("format") != "ngm-frame-q16":
+    """A packed frame -> list (one per grid) of {field: 2-D array}; None if it does not fit the grids."""
+    j = read_json(path) or {}
+    grids = meta["grids"]
+    if j.get("format") == "ngm-frame-d8":
+        names, sizes, arrays = j["fields"], [[nx, ny] for nx, ny, _ in j["slabs"]], unpack_fields(j)
+    elif j.get("format") == "ngm-frame-q16":
+        # as charts were stored until the grids were made finer, at the end of December 2026
+        names = meta["fields"][:len(j["slabs"]) // len(grids)]
+        q, ends = np.frombuffer(base64.b64decode(j["data"]), dtype="<i2"), np.cumsum([s[0] for s in j["slabs"]])
+        shapes = [(g["ny"], g["nx"]) for g in grids for _ in names]
+        if [s[0] for s in j["slabs"]] != [ny * nx for ny, nx in shapes]:
+            return None
+        sizes = [[nx, ny] for ny, nx in shapes]
+        arrays = [(mid + scale * part.astype(np.float64)).reshape(shape)
+                  for part, (_, mid, scale), shape in zip(np.split(q, ends[:-1]), j["slabs"], shapes)]
+    else:
         return None
-    names = meta["fields"][:len(j["slabs"]) // len(meta["grids"])]
-    sizes = [g["nx"] * g["ny"] for g in meta["grids"] for _ in names]
-    if [s[0] for s in j["slabs"]] != sizes:
+    if sizes != [[g["nx"], g["ny"]] for g in grids for _ in names]:
         return None
-    q = np.frombuffer(base64.b64decode(j["data"]), dtype="<i2")
-    out, pos, k = [], 0, 0
-    for g in meta["grids"]:
-        n, fields = g["nx"] * g["ny"], {}
-        for name in names:
-            _, mid, scale = j["slabs"][k]
-            a = mid + scale * q[pos:pos + n].astype(np.float64)
-            a[q[pos:pos + n] == -32768] = np.nan
-            fields[name] = a.reshape(g["ny"], g["nx"])
-            pos += n
-            k += 1
-        out.append(fields)
-    return out
+    return [dict(zip(names, arrays[gi * len(names):])) for gi in range(len(grids))]
 
 
-def score(meta, gi, forecast, analysis, start=None, area=None):
-    """Root-mean-square error of the forecast on one grid, north of 20N, weighted by area, and with
-    `start` that of "no change".  The same sum as rmse() in src/main.c and stat() in web/app.js.
+def scored_grid(meta):
+    """The number of the grid that scores are taken on.  Both versions of the model have the 91 km grid,
+    and where a finer one lies inside it, it holds that grid's averages."""
+    return max([gi for gi, g in enumerate(meta["grids"]) if g["dx"] > SCORE_DX], default=0)
 
-    `area` is the grid whose scored part is used, this one unless told otherwise.  The two modes
-    place their nests 136 km apart, and over its own nest the original NGM would be scored on
-    slightly quieter ground."""
+
+def score(meta, gi, forecast, analysis, start=None, area=AREA):
+    """Root-mean-square error of the forecast on one grid, weighted by area, and with `start` that of
+    "no change".  It covers the scored part of `area`, or the hemisphere with None, north of 20N.
+    The same sum as stat() in web/app.js."""
     g, re = meta["grids"][gi], meta["re"]
-    b = area or g
     x = g["x0"] + g["dx"] * np.arange(g["nx"])[None, :]
     y = g["y0"] + g["dx"] * np.arange(g["ny"])[:, None]
     r2 = x * x + y * y
     sinlat = (re * re - r2) / (re * re + r2)
     w = 1.0 / (re * re + r2) ** 2
     ok = sinlat >= np.sin(np.radians(20.0))
-    for at, low, n in ((x, b["x0"], b["nx"]), (y, b["y0"], b["ny"])):
-        rows = (at - low) / b["dx"]
+    for at, low, n in ((x, area["x0"], area["nx"]), (y, area["y0"], area["ny"])) if area else ():
+        rows = (at - low) / area["dx"]
         ok &= (rows > SCORE_EDGE - 0.01) & (rows < n - 1 - SCORE_EDGE + 0.01)
     w = np.where(ok, w, 0.0)
     out = {}
@@ -210,11 +213,12 @@ class Live:
             self.ngma[when] = d
         return self.ngma[when]
 
-    def model(self, case, out, hours, numerics="modern"):
+    def model(self, case, out, hours, numerics="modern", layout=None):
         os.makedirs(out, exist_ok=True)
+        grids = [] if layout is None else ["--layout", str(layout)]      # those of the version, unless told otherwise
         try:
             p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(EVERY),
-                                "--numerics", numerics, "--quiet"],
+                                "--numerics", numerics, "--quiet"] + grids,
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
         except subprocess.TimeoutExpired as e:
             raise RuntimeError("the model took longer than half an hour") from e
@@ -258,17 +262,21 @@ class Live:
         except fetch_gfs.NotAvailable:
             return False
         out = os.path.join(self.work, "an_" + rid(when))
-        meta, _ = self.model(case, out, 0)
-        if grid_key(meta) != key:
-            return False
-        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta)
-        return True
+        # The forecasts stored before the grids were made finer are on those of 1985, with all of the model's fields.
+        # The last of them is scored at the end of December 2026; after that layout 2 can go.
+        for layout in (None, 2):
+            meta, _ = self.model(case, out, 0, layout=layout)
+            for fields in (drawn(meta)["fields"], meta["fields"]):
+                if grid_key(dict(meta, fields=fields)) == key:
+                    self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)
+                    return True
+        return False
 
-    def store_analysis(self, when, src, meta):
-        path = self.analysis_path(when, grid_key(meta))
-        pack_frame(src, path, meta, [f for f in meta["fields"] if f not in TYPES])
+    def store_analysis(self, when, src, meta, key):
+        path = self.analysis_path(when, key)
+        pack_frame(src, path, meta, drawn(meta, TYPES)["fields"])
         j = read_json(path)
-        j["grid"] = grid_key(meta)
+        j["grid"] = key
         j["valid"] = iso(when)
         write_json(path, j, separators=(",", ":"))
         self.changed = True
@@ -285,15 +293,16 @@ class Live:
         meta["start"] = iso(when)
         dst = os.path.join(self.data, "runs", rid(when))
         os.makedirs(dst, exist_ok=True)
-        frames = list(range(0, HOURS + 1, EVERY))
+        frames, stored = list(range(0, HOURS + 1, EVERY)), drawn(meta)
         for h in frames:
             pack_frame(os.path.join(out, "f_%03d.bin" % h), os.path.join(dst, "f_%03d.json" % h), meta)
-        write_json(os.path.join(dst, "meta.json"), meta, indent=1)
-        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta)
+        write_json(os.path.join(dst, "meta.json"), stored, indent=1)
+        key = grid_key(stored)
+        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)
         entry = {
             "id": rid(when), "start": iso(when), "hours": HOURS, "every": EVERY, "frames": frames,
             "made": iso(dt.datetime.now(UTC)), "seconds": round(float(status.get("wall", 0)), 1),
-            "grid": grid_key(meta), "start_analysis": self.analysis_name(when, grid_key(meta)), "verification": {},
+            "grid": key, "start_analysis": self.analysis_name(when, key), "verification": {},
         }
         self.index["runs"] = sorted(self.index["runs"] + [entry], key=lambda r: r["id"], reverse=True)
         if self.index["runs"][0]["id"] == rid(when):
@@ -327,11 +336,11 @@ class Live:
                 a0 = read_frame(self.analysis_path(start, r["grid"]), meta)
                 if not (f and a and a0):
                     continue
-                inner = len(meta["grids"]) - 1
+                inner = scored_grid(meta)
                 s = {"start": r["start"], "lead": lead}
                 s.update(score(meta, inner, f, a, a0))
                 if inner > 0:
-                    s["hemisphere"] = score(meta, 0, f, a, a0)
+                    s["hemisphere"] = score(meta, 0, f, a, a0, area=None)
                 self.record["scores"].append(s)
                 self.say("Scored %s +%d h: pressure error %.1f hPa (no change %.1f), 500 mb %.0f m (no change %.0f)"
                          % (start.strftime("%H UTC %d %b"), lead, s["mslp"], s["mslp_nc"], s["z500"], s["z500_nc"]))
@@ -399,13 +408,13 @@ class Live:
             f, a0 = [read_frame(os.path.join(src, "f_%03d.json" % h), meta) for h in (lead, 0)]
             if not (f and a0):
                 continue
-            inner = len(meta["grids"]) - 1
+            inner = scored_grid(meta)
             o = {"start": s["start"], "lead": lead}
             if from_iso(meta["made"]) > valid:
                 o["hindcast"] = True        # computed after the hours it is for
-            o.update(score(meta, inner, f, a, a0, self.modern_grid()))
+            o.update(score(meta, inner, f, a, a0))
             if inner > 0:
-                o["hemisphere"] = score(meta, 0, f, a, a0)
+                o["hemisphere"] = score(meta, 0, f, a, a0, area=None)
             self.record["original"].append(o)
             new += 1
         if new:
@@ -413,14 +422,10 @@ class Live:
             self.say("Original NGM: %d new score%s" % (new, "" if new == 1 else "s"))
         self.record["original"].sort(key=lambda s: (s["start"], s["lead"]))
 
-    def modern_grid(self):
-        """The innermost grid of the modern mode, whose scored part both modes are judged on."""
-        return read_json(os.path.join(self.data, "runs", self.index["runs"][0]["id"], "meta.json"))["grids"][-1]
-
     # -- the GFS itself, for the comparison --------------------------------
     def gfs_scores(self, valid, leads):
         """Score the GFS's own forecasts for one time.  They are taken onto the modern mode's grids and
-        layers, as the analyses are, and scored on its innermost grid."""
+        layers, as the analyses are, and scored on the same one of them."""
         _, a = self.on_grids(self.download(valid))
         out = []
         for lead in leads:
@@ -432,7 +437,7 @@ class Live:
                     continue
                 meta, f = self.on_grids(case)
             s = {"start": iso(valid - dt.timedelta(hours=lead)), "lead": lead}
-            s.update(score(meta, len(meta["grids"]) - 1, f, a))
+            s.update(score(meta, scored_grid(meta), f, a))
             out.append(s)
         return out
 

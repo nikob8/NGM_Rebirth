@@ -127,7 +127,6 @@ typedef struct {
     double lonc;       /* longitude (deg E) that points straight down the map  */
     double dt0;        /* outermost grid time step (s); halves on each nest    */
     int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
-    int    nstage;     /* modern: Runge-Kutta stages (3 or 4)                  */
     int    terrain;    /* NGM_TERRAIN_MEAN or NGM_TERRAIN_SMOOTH; ngm_set_numerics picks the one that belongs to the numerics */
     double k4;         /* modern: fourth-order filter coefficient per step; the nests get 1.5 times that */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
@@ -146,6 +145,7 @@ typedef struct {
     int id, parent, nchild, child[NGM_MAXGRIDS];
     int nx, ny, pi0, pj0;
     double dx, dt, x0, y0;       /* x0,y0: map coordinates (m) of point (0,0), pole at origin */
+    double dtp;                  /* the time that each call of the physics stands for: a step, or two of them */
     double time;                 /* seconds since start                          */
     int bsub;                    /* which half of the parent step we are in      */
 

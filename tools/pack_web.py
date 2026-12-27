@@ -2,8 +2,10 @@
 """Pack a case for the static (browser-only) demo page.
 
 Static hosts often refuse unknown binary file types, so the demo ships its
-numbers as JSON: every field is scaled to 16-bit integers and base64 encoded.
-The page turns them back into the same arrays the server version sends.
+numbers as JSON: whole numbers, base64 encoded.  The page turns them back into
+the same arrays the server version sends.  A starting analysis is scaled to 16-bit
+integers.  The fields of a chart are rounded to the steps in DRAWN and stored as
+differences between neighbouring points, one byte each, which compresses well.
 
     python3 tools/pack_web.py cases/superstorm93 --id superstorm93 \
         --name "Storm of the Century, from 12 UTC 12 March 1993"
@@ -23,6 +25,9 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# the fields that the page draws, and the steps they are rounded to
+DRAWN = {"mslp": 0.02, "z500": 0.2, "avor500": 0.05, "thick": 0.2, "z700": 0.2, "rh": 0.2, "precip": 0.05, "omega700": 0.05,
+         "t850": 0.05, "tsfc": 0.05, "wind250": 0.1, "snow": 0.05, "sleet": 0.05, "frzrain": 0.05}
 TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these, so analyses are packed without
 
 
@@ -66,20 +71,58 @@ def pack_analysis(src, dst):
         json.dump(out, f, separators=(",", ":"))
 
 
-def pack_frame(src, dst, meta, only=None):
-    """One chart frame as JSON.  With `only`, just the fields named there, in the frame's own order."""
+def pack_fields(fields, steps):
+    """fields: list of 2-D arrays, steps: what each is rounded to -> packed dict.
+
+    The difference stored for a point is its value less those of its neighbours to the left and in the row
+    before, plus that of the point between them, so that running sums along both axes give the values back.
+    Those that do not fit into one byte are written as -128 and follow at the end, as 32-bit integers."""
+    table, small, large = [], [], []
+    for a, step in zip(fields, steps):
+        q = np.rint(np.asarray(a, dtype=np.float64) / step).astype(np.int64)
+        d = np.diff(np.diff(q, axis=0, prepend=0), axis=1, prepend=0)
+        fits = np.abs(d) < 128
+        table.append([a.shape[1], a.shape[0], step])
+        small.append(np.where(fits, d, -128).astype(np.int8).tobytes())
+        large.append(d[~fits].astype("<i4").tobytes())
+    return {"slabs": table, "data": base64.b64encode(b"".join(small + large)).decode("ascii")}
+
+
+def unpack_fields(j):
+    """The list of 2-D arrays that pack_fields() was given, rounded."""
+    raw, out, pos = base64.b64decode(j["data"]), [], 0
+    total = sum(nx * ny for nx, ny, _ in j["slabs"])
+    d = np.frombuffer(raw, dtype=np.int8, count=total).astype(np.int64)
+    d[d == -128] = np.frombuffer(raw, dtype="<i4", offset=total)
+    for nx, ny, step in j["slabs"]:
+        q = np.cumsum(np.cumsum(d[pos:pos + nx * ny].reshape(ny, nx), axis=0), axis=1)
+        out.append(q * step)
+        pos += nx * ny
+    return out
+
+
+def drawn(meta, but=()):
+    """The description of the grids for a packed frame: the same, with the fields that the page draws."""
+    return dict(meta, fields=[f for f in meta["fields"] if f in DRAWN and f not in but])
+
+
+def pack_frame(src, dst, meta, only=DRAWN):
+    """One chart frame as JSON: the fields named in `only`, in the frame's own order."""
     vals = np.fromfile(src, dtype="<f4")
-    slabs, pos = [], 0
+    fields, names, pos = [], [], 0
     for g in meta["grids"]:
         n = g["nx"] * g["ny"]
         for name in meta["fields"]:
-            if only is None or name in only:
-                slabs.append(vals[pos:pos + n])
+            if name in only:
+                fields.append(vals[pos:pos + n].reshape(g["ny"], g["nx"]))
+                names.append(name)
             pos += n
     if pos != vals.size:
         sys.exit(src + " does not match the grids in meta.json")
-    out = {"format": "ngm-frame-q16"}
-    out.update(quantize(slabs))
+    if not all(np.isfinite(a).all() for a in fields):
+        sys.exit(src + " has values that are not numbers")
+    out = {"format": "ngm-frame-d8", "fields": names[:len(names) // len(meta["grids"])]}
+    out.update(pack_fields(fields, [DRAWN[name] for name in names]))
     with open(dst, "w") as f:
         json.dump(out, f, separators=(",", ":"))
 
@@ -107,9 +150,9 @@ def main():
                         "--verify-only", "--quiet"], check=True)
         with open(os.path.join(tmp, "meta.json")) as f:
             meta = json.load(f)
-        fields = [name for name in meta["fields"] if name not in TYPES]
+        fields = drawn(meta, TYPES)["fields"]
         with open(os.path.join(out, "meta.json"), "w") as f:
-            json.dump(dict(meta, fields=fields), f, indent=1)
+            json.dump(drawn(meta, TYPES), f, indent=1)
         verification = {}
         for a in case["analyses"]:
             src = os.path.join(tmp, "a_%03d.bin" % a["hour"])

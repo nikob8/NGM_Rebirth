@@ -212,11 +212,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def start_run(self, req):
         case = req.get("case")
-        hours, every, layout = req.get("hours"), req.get("every", 3), req.get("layout", 2)
-        numerics = req.get("numerics", "modern")
+        hours, every, numerics = req.get("hours"), req.get("every", 3), req.get("numerics", "modern")
+        layout = req.get("layout", 2 if numerics == "original" else 4)      # the grids that go with the version
         if not isinstance(case, str) or not ID_RE.match(case):
             return self.send_json({"error": "unknown case"}, 400)
-        if not (isinstance(hours, int) and 3 <= hours <= 360 and every in (1, 3, 6, 12) and layout in (0, 1, 2, 3)
+        if not (isinstance(hours, int) and 3 <= hours <= 360 and every in (1, 3, 6, 12) and layout in (0, 1, 2, 3, 4)
                 and numerics in ("modern", "original")):
             return self.send_json({"error": "bad run settings"}, 400)
         if hours % every:

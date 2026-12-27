@@ -166,7 +166,7 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
 {
     const int nz = M->nz, kb = nz - 1, phys = M->cfg.physics;
     const size_t n2 = (size_t)g->nx * g->ny;
-    const float dt = (float)g->dt, rdt = 1 / dt, G = (float)NGM_G, RD = (float)NGM_RD, CP = (float)NGM_CP, LV = (float)NGM_LV;
+    const float dt = (float)g->dtp, rdt = 1 / dt, G = (float)NGM_G, RD = (float)NGM_RD, CP = (float)NGM_CP, LV = (float)NGM_LV;
     const float LCP = LV / CP;
     Row T[NZ], q[NZ], u[NZ], v[NZ], z[NZ], ex[NZ];
     Row ps, sk, tg, cl, cm, ch, sunlit, skylit, rain, conv;
@@ -352,7 +352,7 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
 
     /* ---- grid-scale condensation, with evaporation of the falling rain ---- */
     if (phys & NGM_PHYS_LSCOND) {
-        const float evf = (float)(1.0 - exp(-g->dt / 7200.0)), rhc = (float)M->cfg.rhcrit;
+        const float evf = (float)(1.0 - exp(-g->dtp / 7200.0)), rhc = (float)M->cfg.rhcrit;
         for (int k = 2; k < nz; k++) EACH {
             const float thr = rhc * qsat1(T[k][i], P(k)), over = q[k][i] - thr, mass = ds[k] * ps[i] / G;
             const float w = 1 / (1 + (float)(NGM_LV / NGM_CP * (NGM_LV / NGM_RV)) * thr / (T[k][i] * T[k][i]));

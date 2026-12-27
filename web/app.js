@@ -116,8 +116,17 @@ const PRODUCTS = [
 ];
 
 const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land', 'snow', 'sleet', 'frzrain'];      /* in the order of the model's own list (ngm.h) */
+const UNDRAWN = ['usfc', 'vsfc', 'psfc', 'zs', 'land'];      /* those that no chart needs */
 const EDGE = 3;       /* rows at a nest edge that are not drawn */
-const SCORE_EDGE = 9; /* rows at a nest edge left out of the scores */
+/* Whatever grids a forecast ran on, the map and the scores cover the NGM's grid C of 1985 */
+const AREA = { nx: 85, ny: 83, dx: 90754.64, x0: -3085657.76, y0: -8893954.72 };
+const SCORE_EDGE = 9; /* rows at its edge left out of the scores */
+const scored = (x, y) => {
+  const i = (x - AREA.x0) / AREA.dx, j = (y - AREA.y0) / AREA.dx, e = SCORE_EDGE - 0.01;
+  return i > e && j > e && i < AREA.nx - 1 - e && j < AREA.ny - 1 - e;
+};
+/* the grid that scores are taken on: the 91 km one, which both versions have, or else the finest */
+const scoredGrid = (meta) => meta.grids.reduce((at, g, gi) => (g.dx > 80e3 ? gi : at), 0);
 
 /* ------------------------------------------------------------------ */
 /* the two versions of the model, by the names the page uses for them. */
@@ -127,12 +136,14 @@ const VERSIONS = {
   modern: {
     id: 'modern', name: 'Updated NGM',
     about: 'modern numerics and updated physics, both this project\'s own',
+    layout: 4,            /* the grids it runs on unless told otherwise (ngm.h) */
     numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
     physics: 'updated: this project\'s own, for the same processes as the NGM\'s, with simpler radiation',
   },
   original: {
     id: 'original', name: 'Original NGM',
     about: 'the numerics and physics the Weather Service ran in 1988, rebuilt from the reports that describe them',
+    layout: 2,
     numerics: 'original: two-step Lax-Wendroff on the staggered grid, nests smoothed every half hour',
     physics: 'original: NASA\'s radiation codes, mixed layer, Kuo convection, rain from 95% humidity',
   },
@@ -147,7 +158,8 @@ const S = {
   mode: null, info: null, cases: [], caseId: null,
   meta: null, start: null,
   frames: { f: new Map(), a: new Map() },
-  rawA: new Map(),          /* the pre-computed analyses as stored, on the modern numerics' grids */
+  rawA: new Map(),          /* the pre-computed analyses as stored, */
+  rawMeta: null,            /* and the grids they are on: the Updated NGM's */
   ownA: false,              /* the analyses in use were prepared for the original numerics */
   stdA: false,              /* an original-numerics forecast is being compared with the modern numerics' analyses */
   product: 'sfc', view: 'na', source: 'f', hour: 0,
@@ -163,14 +175,43 @@ const $ = (id) => document.getElementById(id);
 /* ------------------------------------------------------------------ */
 /* frames                                                              */
 /* ------------------------------------------------------------------ */
-function parseFrame(meta, buffer) {
-  const all = new Float32Array(buffer), points = meta.grids.reduce((sum, g) => sum + g.nx * g.ny, 0);
+/* values: one array, grid after grid and field after field; fields: their names, where the frame brings them */
+function parseFrame(meta, { values, fields }) {
+  const points = meta.grids.reduce((sum, g) => sum + g.nx * g.ny, 0);
   /* a new field goes to the end of the list, so a frame from before it was added holds the first ones */
-  const fields = meta.fields.slice(0, Math.round(all.length / points));
+  const names = fields || meta.fields.slice(0, Math.round(values.length / points));
+  if (values.length !== points * names.length) throw new Error('the frame does not fit the grids');
   let pos = 0;
   return meta.grids.map((g) => {
     const n = g.nx * g.ny, o = {};
-    for (const f of fields) { o[f] = all.subarray(pos, pos + n); pos += n; }
+    for (const f of names) { o[f] = values.subarray(pos, pos + n); pos += n; }
+    return o;
+  });
+}
+
+/* a stored analysis on the grids of the forecast on screen, each value from the finest of its own grids there */
+function ontoForecastGrids(frame) {
+  const from = S.rawMeta.grids, same = (g, i) => from[i] && ['nx', 'ny', 'dx', 'x0', 'y0'].every((k) => Math.abs(g[k] - from[i][k]) < 1);
+  if (from.length === S.meta.grids.length && S.meta.grids.every(same)) return frame;
+  return S.meta.grids.map((g) => {
+    const o = {};
+    for (const name of Object.keys(frame[0])) o[name] = new Float32Array(g.nx * g.ny);
+    for (let j = 0, k = 0; j < g.ny; j++) {
+      for (let i = 0; i < g.nx; i++, k++) {
+        const x = g.x0 + i * g.dx, y = g.y0 + j * g.dx;
+        for (let gi = from.length - 1; gi >= 0; gi--) {
+          const s = from[gi], fi = (x - s.x0) / s.dx, fj = (y - s.y0) / s.dx;
+          if (gi && (fi < 0 || fj < 0 || fi > s.nx - 1 || fj > s.ny - 1)) continue;
+          const i0 = Math.max(0, Math.min(Math.floor(fi), s.nx - 2)), j0 = Math.max(0, Math.min(Math.floor(fj), s.ny - 2));
+          const a = fi - i0, b = fj - j0, at = j0 * s.nx + i0;
+          for (const name in o) {
+            const f = frame[gi][name];
+            o[name][k] = (1 - b) * ((1 - a) * f[at] + a * f[at + 1]) + b * ((1 - a) * f[at + s.nx] + a * f[at + s.nx + 1]);
+          }
+          break;
+        }
+      }
+    }
     return o;
   });
 }
@@ -245,7 +286,7 @@ function unproject(x, y) {
   return [lon, Math.asin((re2 - r2) / (re2 + r2)) * 180 / Math.PI];
 }
 function viewRect() {
-  const m = S.meta, g = m.grids[m.grids.length - 1];
+  const m = S.meta, g = AREA;
   if (S.view === 'hemi' || m.grids.length === 1) {
     const r = m.re * 1.02;
     return { x0: -r, x1: r, y0: -r, y1: r };
@@ -1096,7 +1137,7 @@ function renderCompare() {
   const late = new Set(pairs.filter((p) => p.original.hindcast).map((p) => p.start));
   const live = pairs.map((p) => p.start).filter((t) => !late.has(t)).sort()[0];
   $('cmpnote').textContent = 'Lower is better. ' + (CMP.lead ? '' : 'The error of a forecast here is its average over the lead times from +' + leads[0] + ' to +' + leads[leads.length - 1] + ' h. ') +
-    'Both NGM versions start from the same GFS analyses and are scored against the later ones over the same area, the innermost grid north of 20°N.' +
+    'Both NGM versions start from the same GFS analyses and are scored against the later ones over the same area: North America and the seas around it north of 20°N, on a 91 km grid.' +
     (CMP.shown.includes('gfs') ? ' The GFS is the National Weather Service\'s global model of today. Its own forecasts from the same times are scored in the same way. The analyses are its own too, which favours it a little.' : '') +
     (late.size ? ' The Original NGM\'s forecasts' + (live ? ' from before ' + stamp(new Date(live)) : '') + ' were computed afterwards, from the analyses of the time.' : '');
 
@@ -1205,7 +1246,7 @@ function readCompare(i) {
   tip.style.top = '0px';
 }
 
-/* scores on the innermost grid, against the analysis */
+/* scores against the analysis */
 function renderScores() {
   const m = S.meta, tb = $('scores').tBodies[0], lb = $('lows').tBodies[0];
   tb.textContent = ''; lb.textContent = '';
@@ -1223,13 +1264,13 @@ function renderScores() {
     }
     return;
   }
-  const gi = m.grids.length - 1, g = m.grids[gi], re2 = m.re * m.re;
+  const gi = scoredGrid(m), g = m.grids[gi], re2 = m.re * m.re;
   const stat = (A, B, field) => {
     let s = 0, w = 0;
-    for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
-      for (let i = SCORE_EDGE; i < g.nx - SCORE_EDGE; i++) {
+    for (let j = 0; j < g.ny; j++) {
+      for (let i = 0; i < g.nx; i++) {
         const x = g.x0 + i * g.dx, y = g.y0 + j * g.dx, r2 = x * x + y * y;
-        if ((re2 - r2) / (re2 + r2) < 0.342) continue;          /* south of 20N */
+        if (!scored(x, y) || (re2 - r2) / (re2 + r2) < 0.342) continue;          /* 0.342: 20N */
         const ar = 1 / ((re2 + r2) * (re2 + r2)), d = A[gi][field][j * g.nx + i] - B[gi][field][j * g.nx + i];
         s += d * d * ar; w += ar;
       }
@@ -1240,19 +1281,21 @@ function renderScores() {
   const c = currentCase(), box = c && c.watch;
   const gfs = analysisName() === 'GFS';
   $('lowhead').textContent = (box ? 'Storm centre' : 'Deepest low') + ', hPa';
-  $('lowfoot').textContent = (box ? 'The lowest pressure between ' + box.lat[0] + ' and ' + box.lat[1] + '°N, ' + (-box.lon[0]) + ' and ' + (-box.lon[1]) + '°W.' : 'The deepest low in the analysis on the innermost grid, and the lowest forecast pressure within 1,000 km of it.') +
+  $('lowfoot').textContent = (box ? 'The lowest pressure between ' + box.lat[0] + ' and ' + box.lat[1] + '°N, ' + (-box.lon[0]) + ' and ' + (-box.lon[1]) + '°W.' : 'The deepest low in the analysis over the area that is scored, and the lowest forecast pressure within 1,000 km of it.') +
     ' The analysis is on a ' + (gfs ? '1°' : '1.5°') + ' grid, which smooths the centre of a tight low by a few hPa.';
-  $('scorefoot').textContent = 'Root-mean-square error over the innermost grid north of 20°N, against the ' + analysisName() +
+  $('scorefoot').textContent = 'Root-mean-square error on the ' + (g.dx / 1000).toFixed(0) + ' km grid north of 20°N, against the ' + analysisName() +
     ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
     (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '') +
     (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
+  /* storms are looked for on the finest grid */
+  const fi = m.grids.length - 1, fine = m.grids[fi];
   const low = (F, near) => {
     let best = { p: Infinity, lat: 0, lon: 0 };
-    for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
-      for (let i = SCORE_EDGE; i < g.nx - SCORE_EDGE; i++) {
-        const v = F[gi].mslp[j * g.nx + i];
-        if (!(v < best.p)) continue;
-        const [lon, lat] = unproject(g.x0 + i * g.dx, g.y0 + j * g.dx);
+    for (let j = 0; j < fine.ny; j++) {
+      for (let i = 0; i < fine.nx; i++) {
+        const x = fine.x0 + i * fine.dx, y = fine.y0 + j * fine.dx, v = F[fi].mslp[j * fine.nx + i];
+        if (!(v < best.p) || !scored(x, y)) continue;
+        const [lon, lat] = unproject(x, y);
         if (box && (lat < box.lat[0] || lat > box.lat[1] || lon < box.lon[0] || lon > box.lon[1])) continue;
         if (near && apart(near, { lat, lon }) > 1000) continue;
         best = { p: v, lat, lon };
@@ -1324,14 +1367,37 @@ async function fetchOk(url) {
   return r;
 }
 
-/* a frame: float32 values, grid after grid, field after field */
+/* differences between neighbouring points, one byte each: see pack_fields() in tools/pack_web.py */
+function unpackD8(j) {
+  const bytes = b64bytes(j.data), total = j.slabs.reduce((sum, x) => sum + x[0] * x[1], 0);
+  const d = new Int8Array(bytes.buffer, 0, total), large = new DataView(bytes.buffer, total);
+  const out = new Float32Array(total);
+  let pos = 0, far = 0;
+  for (const [nx, ny, step] of j.slabs) {
+    const above = new Int32Array(nx);          /* the row before, as whole numbers */
+    for (let y = 0; y < ny; y++) {
+      for (let x = 0, sum = 0; x < nx; x++, pos++) {
+        let v = d[pos];
+        if (v === -128) { v = large.getInt32(far, true); far += 4; }
+        sum += v;
+        above[x] += sum;
+        out[pos] = above[x] * step;
+      }
+    }
+  }
+  return out;
+}
+
+/* a frame, as parseFrame() takes it */
 async function fetchFrame(url) {
   const r = await fetchOk(url);
-  if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
+  if (!/\.json(\?|$)/.test(url)) return { values: new Float32Array(await r.arrayBuffer()) };
   const j = await r.json();
-  const out = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0));
-  unpackQ16(j, out, 0);
-  return out.buffer;
+  if (j.format === 'ngm-frame-d8') return { values: unpackD8(j), fields: j.fields };
+  /* charts stored before the end of December 2026 */
+  const values = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0));
+  unpackQ16(j, values, 0);
+  return { values };
 }
 
 /* a starting analysis, in the layout the model reads (see tools/fetch_era5.py) */
@@ -1363,14 +1429,20 @@ function setMeta(meta) {
   renderFacts();
 }
 
-function gotFrame(kind, hour, buffer) {
-  S.frames[kind].set(hour, parseFrame(S.meta, buffer));
+function gotFrame(kind, hour, frame) {
+  S.frames[kind].set(hour, parseFrame(S.meta, frame));
   if (kind === 'f' && S.follow && S.source === 'f') S.hour = hour;
   renderScores();
   refresh();
 }
 
 function currentCase() { return S.cases.find((c) => c.id === S.caseId); }
+
+/* the grids to run on (ngm.h): each version has its own, unless others are chosen */
+function chosenLayout() {
+  const v = $('layout').value;
+  return v === '' ? VERSIONS[$('numerics').value].layout : Number(v);
+}
 
 /* which analysis the case was built from */
 function analysisName() {
@@ -1404,9 +1476,10 @@ async function showCase() {
       const meta = await (await fetchOk(c.preview.meta)).json();
       if (my !== S.loadId) return;
       setMeta(meta);
-      const buf = await fetchFrame(c.preview.frame);
+      const frame = await fetchFrame(c.preview.frame);
       if (my !== S.loadId) return;
-      S.rawA.set(0, parseFrame(S.meta, buf));
+      S.rawMeta = S.meta;
+      S.rawA.set(0, parseFrame(S.rawMeta, frame));
       S.frames.a.set(0, S.rawA.get(0));
       S.source = 'a';
       setMsg(c.stored ? 'Loading the forecast' : (S.mode === 'server' ? 'Ready. Showing the starting analysis.' : 'Ready. The model will run inside this browser tab.'));
@@ -1439,11 +1512,11 @@ async function loadStored(c, my) {
   const live = () => my === S.loadId && S.stored;
   const one = async () => {
     const h = queue.shift();
-    let buf = null;
-    try { buf = await fetchFrame(c.stored.frames[h]); } catch (err) { missing++; }
+    let frame = null;
+    try { frame = parseFrame(S.meta, await fetchFrame(c.stored.frames[h])); } catch (err) { missing++; }
     if (!live()) return;
-    if (buf) S.frames.f.set(h, parseFrame(S.meta, buf));
-    if (h === first && buf) { S.source = 'f'; S.hour = first; S.follow = false; }
+    if (frame) S.frames.f.set(h, frame);
+    if (h === first && frame) { S.source = 'f'; S.hour = first; S.follow = false; }
     n++;
     setBar(n / total);
     if (n < total) setMsg('Loading the forecast: ' + n + ' of ' + total + ' charts');
@@ -1461,7 +1534,7 @@ async function loadStored(c, my) {
   if (!S.frames.f.size) { setMsg('Could not load this forecast.', true); return; }
   setMsg(made + from + (current && first > 0 ? ' Showing the chart nearest to now.' : '') + (missing ? ' ' + missing + ' charts could not be loaded.' : ''));
   setBar(1);
-  loadVerification(c, c.hours, true);
+  loadVerification(c, c.hours);
 }
 
 function stopRun() {
@@ -1476,8 +1549,8 @@ function startRun() {
   if (S.running) { stopRun(); setMsg('Stopped.'); return; }
   const c = currentCase();
   if (!c) return;
-  const hours = Number($('hours').value), layout = Number($('layout').value);
-  const numerics = $('numerics').value === 'original' ? 1 : 0;
+  const hours = Number($('hours').value), numerics = $('numerics').value === 'original' ? 1 : 0;
+  const layout = chosenLayout();
   const every = c.every || 3;
   S.loadId++;
   S.stored = false;
@@ -1515,17 +1588,15 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
   w.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'meta') {
-      const keep = S.meta && S.meta.grids.length === m.meta.grids.length;
       setMeta(m.meta);
       S.frames.a.clear();
-      if (!keep) S.rawA.clear();
-      /* the stored cases come with analyses prepared for the original numerics' own grids and layers */
-      S.ownA = Boolean(keep && m.meta.numerics === 'original' && c.verification_original);
+      /* the stored cases come with analyses prepared for the original version's own grids and layers */
+      S.ownA = Boolean(m.meta.numerics === 'original' && layout === VERSIONS.original.layout && c.verification_original);
       S.stdA = m.meta.numerics === 'original' && !S.ownA;
-      for (const [h, raw] of S.rawA) if (!S.ownA || h === 0) S.frames.a.set(h, ontoForecastGrids(S.meta, raw));
-      loadVerification(c, hours, keep);
+      for (const [h, raw] of S.rawA) if (!S.ownA || h === 0) S.frames.a.set(h, ontoForecastGrids(raw));
+      loadVerification(c, hours);
     } else if (m.type === 'frame') {
-      gotFrame('f', m.hour, m.buffer);
+      gotFrame('f', m.hour, { values: new Float32Array(m.buffer) });
       /* a forecast's first frame is the starting analysis on its own grids */
       if (S.ownA && m.hour === 0) { S.frames.a.set(0, S.frames.f.get(0)); renderScores(); }
       setBar(m.hour / hours);
@@ -1538,51 +1609,24 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
       fail('The run failed: ' + m.message);
     }
   };
-  /* the outermost grid's time step: 480 s for the modern numerics, the NGM's own 300 s for the
+  /* the outermost grid's time step: 800 s for the modern numerics, the NGM's own 300 s for the
    * original ones, and half of that where the outermost grid is the 182 km one */
-  const dt = (numerics ? 300 : 480) / (layout === 3 ? 2 : 1);
-  const msg = { cmd: 'run', layout, numerics, hours, every, dt, fields: FIELDS, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
+  const dt = (numerics ? 300 : 800) / (layout >= 3 ? 2 : 1);
+  const msg = { cmd: 'run', layout, numerics, hours, every, dt, fields: FIELDS, leave: UNDRAWN, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
   w.postMessage(msg, analysis ? [analysis] : []);
 }
 
-/* The original numerics place each nest half of its own gridlength to the lower left of where
- * the modern numerics have it (a quarter of the parent's gridlength), as the NGM did.  The
- * pre-computed analyses are on the modern grids, so for such a nest each value is the mean of
- * the four analysis points around the forecast point. */
-function ontoForecastGrids(meta, frame) {
-  return frame.map((fields, gi) => {
-    const g = meta.grids[gi], p = meta.grids[g.parent];
-    if (!p) return fields;
-    const off = (g.x0 - p.x0) / p.dx;
-    if (Math.abs(off - Math.round(off)) < 0.01) return fields;
-    const o = {}, nx = g.nx, ny = g.ny;
-    for (const [name, a] of Object.entries(fields)) {
-      const b = new Float32Array(a.length);
-      for (let j = 0; j < ny; j++) {
-        const j0 = Math.max(j - 1, 0);
-        for (let i = 0; i < nx; i++) {
-          const i0 = Math.max(i - 1, 0);
-          b[j * nx + i] = 0.25 * (a[j0 * nx + i0] + a[j0 * nx + i] + a[j * nx + i0] + a[j * nx + i]);
-        }
-      }
-      o[name] = b;
-    }
-    return o;
-  });
-}
-
-async function loadVerification(c, hours, keep) {
-  /* pre-computed analyses on the model grids exist for the standard three-grid set-up */
+async function loadVerification(c, hours) {
   const own = S.ownA, set = own ? c.verification_original : c.verification;
-  if (!set || !keep) return;
+  if (!set || !S.rawMeta) return;
   for (const [h, url] of Object.entries(set)) {
     const hour = Number(h);
     if (hour > hours || S.frames.a.has(hour)) continue;
     try {
-      const buf = await fetchFrame(url);
+      const frame = await fetchFrame(url);
       if (currentCase() !== c || S.ownA !== own || S.frames.a.has(hour)) continue;
-      if (own) S.frames.a.set(hour, parseFrame(S.meta, buf));
-      else { S.rawA.set(hour, parseFrame(S.meta, buf)); S.frames.a.set(hour, ontoForecastGrids(S.meta, S.rawA.get(hour))); }
+      if (own) S.frames.a.set(hour, parseFrame(S.meta, frame));
+      else { S.rawA.set(hour, parseFrame(S.rawMeta, frame)); S.frames.a.set(hour, ontoForecastGrids(S.rawA.get(hour))); }
       renderScores(); refresh();
     } catch (err) { /* scores simply stay incomplete */ }
   }
@@ -1611,9 +1655,9 @@ async function runOnServer(c, hours, every, layout, numerics, done, fail) {
           for (const h of st.frames[kind]) {
             if (have[kind].has(h)) continue;
             have[kind].add(h);
-            const buf = await fetchFrame('api/runs/' + id + '/frame/' + kind + '/' + h);
+            const frame = await fetchFrame('api/runs/' + id + '/frame/' + kind + '/' + h);
             if (S.runId !== id) return;
-            gotFrame(kind, h, buf);
+            gotFrame(kind, h, frame);
           }
         }
       }
