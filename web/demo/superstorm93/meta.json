@@ -8,6 +8,9 @@
  "nz": 16,
  "dt": 469.565,
  "verification": true,
+ "numerics": "modern",
+ "package": "modern",
+ "terrain": "mean",
  "fields": [
   "mslp",
   "z500",

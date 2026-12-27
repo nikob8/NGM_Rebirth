@@ -81,6 +81,10 @@ typedef double real;
 #define NGM_NUM_ORIGINAL 1   /* the NGM's two-step Lax-Wendroff scheme on the Eliassen staggered grid,
                                 with its smoothing, nesting and equator (Phillips 1979, Hoke et al. 1989) */
 
+/* terrain under the nested grids */
+#define NGM_TERRAIN_MEAN   0  /* the mean height of the land around each point (ngm_terrain.c)          */
+#define NGM_TERRAIN_SMOOTH 1  /* the starting analysis's own, which is coarse, smoothed twice           */
+
 /* precipitation types; what is none of the first three is rain */
 #define NGM_SNOW          0
 #define NGM_SLEET         1
@@ -110,6 +114,7 @@ typedef struct {
     double dt0;        /* outermost grid time step (s); halves on each nest    */
     int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
     int    nstage;     /* modern: Runge-Kutta stages (3 or 4)                  */
+    int    terrain;    /* NGM_TERRAIN_MEAN or NGM_TERRAIN_SMOOTH; ngm_set_numerics picks the one that belongs to the numerics */
     double k4;         /* modern: fourth-order filter coefficient per step     */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
@@ -283,6 +288,14 @@ int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int da
 void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
+
+/* mean height of the land (m) around points one grid length of grid C apart (ngm_terrain.c, made by tools/make_terrain.py) */
+#define NGM_TERRAIN_DX 90754.64
+#define NGM_TERRAIN_NX 149
+#define NGM_TERRAIN_NY 128
+#define NGM_TERRAIN_I0 (-66)    /* the first point's place, in grid lengths from the pole */
+#define NGM_TERRAIN_J0 (-110)
+extern const short ngm_terrain[NGM_TERRAIN_NY][NGM_TERRAIN_NX];
 
 /* precipitation type (ngm_ptype.c), for both packages */
 int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */

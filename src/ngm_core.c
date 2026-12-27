@@ -68,6 +68,7 @@ void ngm_default_config(NgmConfig *c, int layout)
     set_layers(c, layers_modern);
     c->lonc = -105.0;
     c->numerics = NGM_NUM_MODERN;
+    c->terrain = NGM_TERRAIN_MEAN;
     c->nstage = 4;
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
@@ -108,6 +109,7 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 480.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
+    c->terrain = c->numerics == NGM_NUM_ORIGINAL ? NGM_TERRAIN_SMOOTH : NGM_TERRAIN_MEAN;
 }
 
 /* ------------------------------------------------------------------ */
@@ -682,26 +684,35 @@ void ngm_tendencies(NgmModel *M, NgmGrid *g)
     }
 }
 
-/* fourth-order filter, applied to departures from the reference atmosphere so that
- * it does not mix air along sloping sigma surfaces when the atmosphere is at rest */
+/* fourth-order filter.  It works along the sigma surfaces, which slope with the ground, and must not
+ * mix the air of valleys and mountains there.  So surface pressure and temperature are filtered as
+ * departures from the reference atmosphere, which leaves an atmosphere at rest alone, and moisture with
+ * a correction for the change of pressure along the surface.  Without that correction the filter
+ * carries moist air up the slopes and rains it out on the mountains. */
 static void filter4(NgmModel *M, NgmGrid *g)
 {
     const int nx = g->nx, ny = g->ny, nz = M->nz, n2 = nx * ny;
     const double k4 = M->cfg.k4;
     if (k4 <= 0) return;
     real *restrict t1 = g->w1, *restrict t2 = g->w2;
+    real *restrict lnp = g->skx, *restrict flnp = g->sky;      /* free until the next tendencies */
 #define D4(f) ((f)[ij - 2] + (f)[ij + 2] + (f)[ij - 2 * nx] + (f)[ij + 2 * nx] \
                - 4.0 * ((f)[ij - 1] + (f)[ij + 1] + (f)[ij - nx] + (f)[ij + nx]) + 12.0 * (f)[ij])
 #define D2(f) ((f)[ij - 1] + (f)[ij + 1] + (f)[ij - nx] + (f)[ij + nx] - 4.0 * (f)[ij])
     const real *sp = g->sponge;
     const double k2 = 0.03;
     column_terms(M, g);
+    for (int ij = 0; ij < n2; ij++) lnp[ij] = log(g->ps[ij]);
     /* surface pressure, through the surface geopotential departure */
     for (int j = 2; j < ny - 2; j++)
         for (int i = 2; i < nx - 2; i++) {
             int ij = j * nx + i;
             t2[ij] = D4(g->phps);
-            if (sp && sp[ij] > 0) t2[ij] -= (k2 / k4) * sp[ij] * D2(g->phps);
+            flnp[ij] = D4(lnp);
+            if (sp && sp[ij] > 0) {
+                t2[ij] -= (k2 / k4) * sp[ij] * D2(g->phps);
+                flnp[ij] -= (k2 / k4) * sp[ij] * D2(lnp);
+            }
         }
     for (int j = 2; j < ny - 2; j++)
         for (int i = 2; i < nx - 2; i++) {
@@ -724,6 +735,17 @@ static void filter4(NgmModel *M, NgmGrid *g)
                     t2[ij] = D4(t1);
                     if (sp && sp[ij] > 0) t2[ij] -= (k2 / k4) * sp[ij] * D2(t1);
                 }
+            if (f == 3) {
+                /* less what comes from the pressure alone: dq/dln(p) in the column, times the filter on ln(p) */
+                const int up = k > 0, dn = k < nz - 1;
+                const real *above = x - up * n2, *below = x + dn * n2;
+                const double r = 1.0 / log(M->sigf[k + dn] / M->sigf[k - up]);
+                for (int j = 2; j < ny - 2; j++)
+                    for (int i = 2; i < nx - 2; i++) {
+                        int ij = j * nx + i;
+                        t2[ij] -= r * (below[ij] - above[ij]) * flnp[ij];
+                    }
+            }
             for (int j = 2; j < ny - 2; j++)
                 for (int i = 2; i < nx - 2; i++) {
                     int ij = j * nx + i;
