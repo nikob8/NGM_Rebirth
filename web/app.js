@@ -96,6 +96,27 @@ const EDGE = 3;       /* rows at a nest edge that are not drawn */
 const SCORE_EDGE = 9; /* rows at a nest edge left out of the scores */
 
 /* ------------------------------------------------------------------ */
+/* the two versions of the model, by the names the page uses for them. */
+/* The model and its files call them "modern" and "original".          */
+/* ------------------------------------------------------------------ */
+const VERSIONS = {
+  modern: {
+    id: 'modern', name: 'Updated NGM',
+    about: 'modern numerics and updated physics, both this project\'s own',
+    numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
+    physics: 'updated: this project\'s own, for the same processes as the NGM\'s, with simpler radiation',
+  },
+  original: {
+    id: 'original', name: 'Original NGM',
+    about: 'the numerics and physics the Weather Service ran in 1988, rebuilt from the reports that describe them',
+    numerics: 'original: two-step Lax-Wendroff on the staggered grid, nests smoothed every half hour',
+    physics: 'original: NASA\'s radiation codes, mixed layer, Kuo convection, rain from 95% humidity',
+  },
+};
+/* the version that made a forecast, from the description that comes with it (meta.json) */
+const versionOf = (meta) => VERSIONS[meta && meta.numerics === 'original' ? 'original' : 'modern'];
+
+/* ------------------------------------------------------------------ */
 /* state                                                               */
 /* ------------------------------------------------------------------ */
 const S = {
@@ -608,7 +629,11 @@ function refresh() {
   t.disabled = hours.length < 2;
   $('lead').textContent = '+' + S.hour + ' h';
   $('ctitle').textContent = S.source === 'd' ? P.diff.label : P.title;
-  const what = S.source === 'a' ? 'analysis' : (S.source === 'd' ? 'forecast error' : (S.hour === 0 ? 'starting state' : S.hour + ' h forecast'));
+  /* an analysis shows what happened, and neither version of the model has made it */
+  const tag = $('version'), by = versionOf(S.meta);
+  tag.className = 'version ' + (S.source === 'a' ? 'analysis' : by.id);
+  tag.textContent = !hours.length ? '' : (S.source === 'a' ? analysisName() + ' analysis' : by.name);
+  const what = S.source === 'a' ? 'what happened' : (S.source === 'd' ? 'error of the ' + S.hour + ' h forecast' : (S.hour === 0 ? 'starting state' : S.hour + ' h forecast'));
   $('valid').textContent = hours.length ? what + ', valid ' + validText(S.hour) : '';
   for (const b of $('products').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.product));
   for (const b of $('views').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
@@ -620,30 +645,66 @@ function refresh() {
   $('views').children[0].disabled = !S.meta || S.meta.grids.length === 1;
   $('empty').style.display = hours.length ? 'none' : 'flex';
   $('play').disabled = hours.length < 2;
+  /* greyed out at either end, but not "disabled": that would take the keyboard focus off the button */
+  $('prev').setAttribute('aria-disabled', String(S.hour === hours[0] || !hours.length));
+  $('next').setAttribute('aria-disabled', String(S.hour === hours[hours.length - 1] || !hours.length));
+  renderChoice();
   renderLegend();
   draw();
 }
 
+/* one chart back (-1) or on (1) in time: the arrow buttons and the arrow keys */
+function step(by) {
+  const hours = hoursFor(S.source), hour = hours[hours.indexOf(S.hour) + by];
+  if (S.playing) play(false);
+  if (hour === undefined) return;
+  S.hour = hour;
+  S.follow = false;
+  refresh();
+}
+
+function play(on) {
+  S.playing = on;
+  $('play').textContent = on ? 'Pause' : 'Play';
+  clearInterval(S.timer);
+  if (!on) return;
+  S.follow = false;
+  S.timer = setInterval(() => {
+    const hours = hoursFor(S.source);
+    if (hours.length < 2) return;
+    S.hour = hours[(hours.indexOf(S.hour) + 1) % hours.length];
+    refresh();
+  }, 650);
+}
+
+/* under the settings: what the chosen version is, and whether the forecast on screen is from it */
+function renderChoice() {
+  const box = $('choice'), chosen = VERSIONS[$('numerics').value], shown = S.frames.f.size ? versionOf(S.meta) : chosen;
+  box.textContent = chosen.name + ': ' + chosen.about + '. ';
+  if (shown === chosen) return;
+  box.appendChild(el('b', '', 'The forecast on screen is still from the ' + shown.name + '. ' +
+    ($('run').disabled ? 'Only the newest live forecast can be run again here.' : 'Run it again to see the ' + chosen.name + '.')));
+}
+
 function renderFacts() {
-  const box = $('facts');
+  const box = $('facts'), m = S.meta;
   box.textContent = '';
-  if (!S.meta) return;
+  if (!m) return;
+  const made = S.running || S.stored || S.frames.f.size > 0;     /* until the first run there is only an analysis */
+  const by = versionOf(m), physics = m.package ? VERSIONS[m.package].physics : by.physics;
   const rows = [
-    ['Grids', S.meta.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
+    ['Version', made ? el('span', 'version ' + by.id, by.name) : 'none yet: choose one above and run the forecast'],
+    made && ['Numerics', by.numerics],
+    made && ['Physics', physics],
+    ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
     ['Layers', '16, sigma coordinate'],
-    ['Time step', S.meta.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
-    ['Numerics', S.meta.numerics === 'original'
-      ? 'original NGM: two-step Lax-Wendroff on the staggered grid, nests smoothed every half hour'
-      : 'modern: fourth-order differences, Runge-Kutta steps, weak filter'],
-    ['Physics', (S.meta.package || S.meta.numerics) === 'original'
-      ? 'original NGM: NASA\'s radiation codes, mixed layer, Kuo convection, rain from 95% humidity'
-      : 'this project\'s own, of the same kind as the NGM\'s'],
+    made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],
     ['Runs', S.stored ? 'twice a day on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
-  ];
+  ].filter(Boolean);
   const c = currentCase();
   if (S.stored && c && c.made) rows.push(['Computed', stamp(new Date(c.made), true)]);
-  for (const [k, v] of rows) { box.appendChild(el('dt', '', k)); box.appendChild(el('dd', '', v)); }
+  for (const [k, v] of rows) { const dd = el('dd'); dd.append(v); box.append(el('dt', '', k), dd); }
   $('modechip').textContent = S.stored ? 'forecast computed on GitHub' : (S.mode === 'server' ? 'model runs on this server' : 'model runs in your browser');
 }
 
@@ -681,6 +742,7 @@ function renderRecord() {
 function renderScores() {
   const m = S.meta, tb = $('scores').tBodies[0], lb = $('lows').tBodies[0];
   tb.textContent = ''; lb.textContent = '';
+  $('scorehead').textContent = 'How the ' + (S.frames.f.size ? versionOf(m).name : 'forecast') + ' scored';
   const a0 = S.frames.a.get(0);
   const hrs = hoursFor('d').filter((h) => h > 0);
   if (!m || !a0 || !hrs.length) {
@@ -709,14 +771,14 @@ function renderScores() {
   };
   /* the lowest sea-level pressure, inside the case's watch box when it has one */
   const c = currentCase(), box = c && c.watch;
-  const gfs = Boolean(c && (c.live || /GFS/.test(c.source || '')));     /* which analysis the case was built from */
+  const gfs = analysisName() === 'GFS';
   $('lowhead').textContent = (box ? 'Storm centre' : 'Deepest low') + ', hPa';
   $('lowfoot').textContent = (box ? 'The lowest pressure between ' + box.lat[0] + ' and ' + box.lat[1] + '°N, ' + (-box.lon[0]) + ' and ' + (-box.lon[1]) + '°W.' : 'The deepest low in the analysis on the innermost grid, and the lowest forecast pressure within 1,000 km of it.') +
     ' The analysis is on a ' + (gfs ? '1°' : '1.5°') + ' grid, which smooths the centre of a tight low by a few hPa.';
-  $('scorefoot').textContent = 'Root-mean-square error over the innermost grid north of 20°N, against the ' + (gfs ? 'GFS' : 'ERA5') +
+  $('scorefoot').textContent = 'Root-mean-square error over the innermost grid north of 20°N, against the ' + analysisName() +
     ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
     (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '') +
-    (S.stdA ? ' These analyses were prepared on the modern mode\'s grids and layers; against a forecast with the original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
+    (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
   const low = (F, near) => {
     let best = { p: Infinity, lat: 0, lon: 0 };
     for (let j = SCORE_EDGE; j < g.ny - SCORE_EDGE; j++) {
@@ -843,6 +905,12 @@ function gotFrame(kind, hour, buffer) {
 
 function currentCase() { return S.cases.find((c) => c.id === S.caseId); }
 
+/* which analysis the case was built from */
+function analysisName() {
+  const c = currentCase();
+  return c && (c.live || /GFS/.test(c.source || '')) ? 'GFS' : 'ERA5';
+}
+
 async function showCase() {
   /* put the starting state on screen before anything is run */
   stopRun();
@@ -919,7 +987,7 @@ async function loadStored(c, my) {
   await one();                                   /* the chart to open on comes first, so it shows quickly */
   await Promise.all([rest(), rest(), rest()]);
   if (!live()) return;
-  const made = c.made ? 'Computed ' + stamp(new Date(c.made), true) : 'Computed';
+  const made = versionOf(S.meta).name + ', computed' + (c.made ? ' ' + stamp(new Date(c.made), true) : '');
   const from = ' from the ' + String(S.start.getUTCHours()).padStart(2, '0') + ' UTC GFS analysis.';
   if (!S.frames.f.size) { setMsg('Could not load this forecast.', true); return; }
   setMsg(made + from + (current && first > 0 ? ' Showing the chart nearest to now.' : '') + (missing ? ' ' + missing + ' charts could not be loaded.' : ''));
@@ -950,11 +1018,12 @@ function startRun() {
   $('run').textContent = 'Stop';
   setBar(0);
   setMsg('Starting');
+  renderChoice();
   const done = (sec) => {
     S.running = false;
     $('run').textContent = 'Run forecast';
     setBar(1);
-    setMsg(hours + ' h forecast finished in ' + sec.toFixed(0) + ' s.');
+    setMsg(versionOf(S.meta).name + ': ' + hours + ' h forecast finished in ' + sec.toFixed(0) + ' s.');
   };
   const fail = (text) => { stopRun(); setMsg(text, true); };
   if (S.mode === 'server') runOnServer(c, hours, every, layout, numerics, done, fail);
@@ -990,8 +1059,8 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
       /* a forecast's first frame is the starting analysis on its own grids */
       if (S.ownA && m.hour === 0) { S.frames.a.set(0, S.frames.f.get(0)); renderScores(); }
       setBar(m.hour / hours);
-      if (m.hour > 0) setMsg('Computing: +' + m.hour + ' of ' + hours + ' h, ' + m.seconds.toFixed(0) + ' s so far');
-      else setMsg('Computing the first hours');
+      if (m.hour > 0) setMsg('Computing with the ' + versionOf(S.meta).name + ': +' + m.hour + ' of ' + hours + ' h, ' + m.seconds.toFixed(0) + ' s so far');
+      else setMsg('Computing the first hours with the ' + versionOf(S.meta).name);
     } else if (m.type === 'done') {
       S.worker = null;
       done(m.seconds);
@@ -1081,7 +1150,7 @@ async function runOnServer(c, hours, every, layout, numerics, done, fail) {
       setBar(st.hour / hours);
       if (st.state === 'done') { S.runId = null; done(st.wall); return; }
       if (st.state === 'failed') { fail('The run failed: ' + (st.message || 'unknown error')); return; }
-      setMsg(st.state === 'queued' ? 'Waiting for the model to start' : 'Computing: +' + Math.round(st.hour) + ' of ' + hours + ' h, ' + st.wall.toFixed(0) + ' s so far');
+      setMsg(st.state === 'queued' || !meta ? 'Waiting for the model to start' : 'Computing with the ' + versionOf(meta).name + ': +' + Math.round(st.hour) + ' of ' + hours + ' h, ' + st.wall.toFixed(0) + ' s so far');
     } catch (err) { /* a missed poll is retried */ }
     S.poll = setTimeout(tick, 400);
   };
@@ -1170,6 +1239,7 @@ function wire() {
   for (const b of $('views').children) b.addEventListener('click', () => { S.view = b.dataset.v; refresh(); });
   for (const b of $('sources').children) b.addEventListener('click', () => { S.source = b.dataset.v; S.follow = false; refresh(); });
   $('case').addEventListener('change', () => { S.caseId = $('case').value; showCase(); });
+  $('numerics').addEventListener('change', renderChoice);
   $('run').addEventListener('click', startRun);
   $('time').addEventListener('input', () => {
     const hours = hoursFor(S.source);
@@ -1177,18 +1247,20 @@ function wire() {
     S.follow = false;
     refresh();
   });
-  $('play').addEventListener('click', () => {
-    S.playing = !S.playing;
-    $('play').textContent = S.playing ? 'Pause' : 'Play';
-    clearInterval(S.timer);
-    if (!S.playing) return;
-    S.follow = false;
-    S.timer = setInterval(() => {
-      const hours = hoursFor(S.source);
-      if (hours.length < 2) return;
-      S.hour = hours[(hours.indexOf(S.hour) + 1) % hours.length];
-      refresh();
-    }, 650);
+  $('play').addEventListener('click', () => play(!S.playing));
+  $('prev').addEventListener('click', () => step(-1));
+  $('next').addEventListener('click', () => step(1));
+  /* The left and right arrow keys step through time from anywhere on the page, also while a
+   * menu or the slider has the focus.  Only the date field keeps them for itself. */
+  let drawn = 0;
+  document.addEventListener('keydown', (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.type === 'date') return;
+    e.preventDefault();
+    /* a key held down repeats faster than the map can be drawn: drop what came in meanwhile */
+    if (e.repeat && e.timeStamp < drawn + 40) return;
+    step(by);
+    drawn = performance.now();
   });
   $('newbtn').addEventListener('click', () => $('newcase').classList.toggle('on'));
   $('fetch').addEventListener('click', async () => {
