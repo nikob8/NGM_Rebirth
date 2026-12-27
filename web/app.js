@@ -29,6 +29,17 @@ function div(pos, mid) {
   return { breaks, colors: cool.concat([mid === undefined ? null : mid], warm) };
 }
 
+/* Precipitation types, each with a colour in four shades and the symbol that weather maps use
+ * for it.  The symbols are there because no four hues stay apart for every reader; they stand
+ * closer together for sleet and freezing rain, whose bands are narrow. */
+const TYPES = [
+  { id: 'rain', name: 'Rain', colors: ['#a3e8aa', '#62cc72', '#28a345', '#18702d'], ink: '#0c4419', apart: 44 },
+  { id: 'snow', name: 'Snow', colors: ['#b8d7fe', '#7ab4fe', '#3589ed', '#0e5caf'], ink: '#0a3a73', apart: 44 },
+  { id: 'sleet', name: 'Sleet', colors: ['#ffc898', '#f8962d', '#c57204', '#884d01'], ink: '#5a3200', apart: 22 },
+  { id: 'frzrain', name: 'Freezing rain', colors: ['#ffbfdc', '#fb83bf', '#df419b', '#a4126c'], ink: '#6d0746', apart: 22 },
+];
+const UNTYPED = [{ id: 'precip', name: 'Type not stored', colors: ['#d5d8de', '#b3b8c2', '#8a91a0', '#5a6070'] }];
+
 /* ------------------------------------------------------------------ */
 /* charts, after the panels of the NGM four-panel facsimile map         */
 /* ------------------------------------------------------------------ */
@@ -44,6 +55,19 @@ const PRODUCTS = [
     marks: 'mslp',
     tip: [['mslp', 'Pressure', 'hPa', 1], ['precip12', 'Precipitation', 'mm', 1], ['thick', 'Thickness', 'm', 0], ['tsfc', 'Air temperature', '°C', 1]],
     diff: { field: 'mslp', label: 'Sea-level pressure, forecast minus analysis', unit: 'hPa', ...div([2, 4, 8, 12]) },
+  },
+  {
+    id: 'ptype', tab: 'Precip type',
+    title: 'Precipitation type, freezing lines and sea-level pressure',
+    types: [0.25, 1, 4, 10],      /* mm between two charts at which the shades begin */
+    lines: [
+      { field: 'mslp', every: 4, color: INK2, width: 0.9, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
+      { field: 'tsfc', levels: [0], color: INK, width: 2, label: true, key: '0 °C in the lowest layer', unit: '°C' },
+      { field: 't850', levels: [0], dash: [7, 5], color: INK, width: 1.6, label: true, key: '0 °C at 850 mb', unit: '°C' },
+    ],
+    marks: 'mslp',
+    tip: [['tsfc', 'Air temperature', '°C', 1], ['t850', '850 mb temperature', '°C', 1]],
+    diff: { field: 'tsfc', label: 'Air temperature in the lowest layer, forecast minus analysis', unit: '°C', ...div([1, 2, 4, 8]) },
   },
   {
     id: 'z500', tab: '500 mb',
@@ -91,7 +115,7 @@ const PRODUCTS = [
   },
 ];
 
-const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land'];
+const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land', 'snow', 'sleet', 'frzrain'];      /* in the order of the model's own list (ngm.h) */
 const EDGE = 3;       /* rows at a nest edge that are not drawn */
 const SCORE_EDGE = 9; /* rows at a nest edge left out of the scores */
 
@@ -139,11 +163,13 @@ const $ = (id) => document.getElementById(id);
 /* frames                                                              */
 /* ------------------------------------------------------------------ */
 function parseFrame(meta, buffer) {
-  const all = new Float32Array(buffer);
+  const all = new Float32Array(buffer), points = meta.grids.reduce((sum, g) => sum + g.nx * g.ny, 0);
+  /* a new field goes to the end of the list, so a frame from before it was added holds the first ones */
+  const fields = meta.fields.slice(0, Math.round(all.length / points));
   let pos = 0;
   return meta.grids.map((g) => {
     const n = g.nx * g.ny, o = {};
-    for (const f of meta.fields) { o[f] = all.subarray(pos, pos + n); pos += n; }
+    for (const f of fields) { o[f] = all.subarray(pos, pos + n); pos += n; }
     return o;
   });
 }
@@ -180,6 +206,27 @@ function fieldOn(name, source, hour) {
     });
   }
   return fr.map((g) => g[name]);
+}
+
+/* What fell since the chart before, split by type: the types, and for every grid one array (mm)
+ * for each of them.  A forecast stored before the model told the types apart has the sum only. */
+function typedPrecip() {
+  const F = S.frames.f.get(S.hour), back = (currentCase() || {}).every || 3;
+  if (S.source !== 'f' || !F) return null;
+  const prev = S.frames.f.get(S.hour - back), list = F[0].snow ? TYPES : UNTYPED;
+  const grids = F.map((g, gi) => {
+    const fell = (name) => {
+      const out = Float32Array.from(g[name]), p = prev && prev[gi][name];
+      if (p) for (let i = 0; i < out.length; i++) out[i] -= p[i];
+      return out;
+    };
+    const all = fell('precip');
+    if (list === UNTYPED) return [all];
+    const rest = [fell('snow'), fell('sleet'), fell('frzrain')];
+    for (const part of rest) for (let i = 0; i < all.length; i++) all[i] -= part[i];
+    return [all, ...rest];      /* what is none of the three is rain */
+  });
+  return { list, grids, past: prev ? 'in the past ' + back + ' h' : 'since the start' };
 }
 
 /* ------------------------------------------------------------------ */
@@ -356,6 +403,91 @@ function prepareBasemap() {
   for (const k of ['land', 'lakes', 'borders', 'states']) S.proj[k] = S.basemap[k].map(conv);
 }
 
+/* one weather symbol, about ten pixels wide: a dot, a star, a triangle, or a curl with a dot */
+function symbol(ctx, id, x, y, color) {
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (id === 'rain') ctx.arc(x, y, 1.9, 0, 2 * Math.PI);
+  else if (id === 'snow') {
+    for (const a of [0, 1, 2]) {
+      const dx = 4 * Math.sin(a * Math.PI / 3), dy = 4 * Math.cos(a * Math.PI / 3);
+      ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy);
+    }
+  } else if (id === 'sleet') {
+    ctx.moveTo(x, y - 4); ctx.lineTo(x + 4.2, y + 3.2); ctx.lineTo(x - 4.2, y + 3.2);
+    ctx.closePath();
+  } else {
+    ctx.moveTo(x - 5.5, y + 1);
+    ctx.bezierCurveTo(x - 4.5, y - 5, x - 0.5, y - 4, x, y);
+    ctx.bezierCurveTo(x + 0.5, y + 4, x + 4.5, y + 5, x + 5.5, y - 1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x - 2.6, y + 1.6, 1.3, 0, 2 * Math.PI);
+  }
+  if (id === 'rain' || id === 'frzrain') ctx.fill(); else ctx.stroke();
+  ctx.restore();
+}
+
+/* where to try a symbol around its place in the lattice, nearest first */
+const NUDGES = [0, -3, 3, -6, 6].flatMap((dx) => [0, -3, 3, -6, 6].map((dy) => [dx, dy]))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
+/* Fill the map with the type that most of the precipitation fell as, shaded by how much fell.
+ * Returns the places of the symbols; they are drawn later, on top of the borders. */
+function fillTypes(ctx, W, H, breaks) {
+  const T = typedPrecip(), places = [];
+  if (!T) return places;
+  const s = sampler(W, H, 1), img = ctx.createImageData(s.nx, s.ny), d = img.data, n = T.list.length;
+  const cols = T.list.map((t) => t.colors.map(rgb)), part = new Float32Array(n);
+  const kind = new Int8Array(s.nx * s.ny).fill(-1), shade = new Uint8Array(s.nx * s.ny);
+  for (let k = 0; k < kind.length; k++) {
+    const gi = s.gid[k];
+    if (gi < 0) continue;
+    const i = s.idx[k], nx = S.meta.grids[gi].nx, a = s.wx[k], b = s.wy[k];
+    let sum = 0, most = 0;
+    for (let t = 0; t < n; t++) {
+      const f = T.grids[gi][t];
+      part[t] = (1 - b) * ((1 - a) * f[i] + a * f[i + 1]) + b * ((1 - a) * f[i + nx] + a * f[i + nx + 1]);
+      sum += part[t];
+      if (part[t] > part[most]) most = t;
+    }
+    const c = classOf(sum, breaks);
+    if (!c) continue;
+    kind[k] = most; shade[k] = c - 1;
+    const col = cols[most][c - 1];
+    d[4 * k] = col[0]; d[4 * k + 1] = col[1]; d[4 * k + 2] = col[2]; d[4 * k + 3] = 235;
+  }
+  paint(ctx, img);
+  if (T.list === UNTYPED) return places;
+
+  /* a fixed lattice, so that the symbols stay put from chart to chart; each may move a little to
+   * stand inside its own colour, or with its middle there where the band is narrower than it */
+  const is = (t, x, y) => x >= 0 && y >= 0 && x < s.nx && y < s.ny && kind[y * s.nx + x] === t;
+  const fits = (t, x, y, r) => is(t, x, y) && is(t, x - r, y) && is(t, x + r, y) && is(t, x, y - r) && is(t, x, y + r);
+  T.list.forEach((type, t) => {
+    for (let J = 0; J * type.apart < H; J++) {
+      for (let I = 0; I * type.apart < W; I++) {
+        const x0 = (I + (J % 2) / 2) * type.apart, y0 = J * type.apart;
+        const place = (r) => NUDGES.find(([dx, dy]) => fits(t, x0 + dx, y0 + dy, r)), by = place(6) || place(3);
+        if (!by) continue;
+        const x = x0 + by[0], y = y0 + by[1];
+        places.push([type.id, x, y, shade[y * s.nx + x] > 1 ? SURFACE : type.ink]);
+      }
+    }
+  });
+  return places;
+}
+
+/* put an image of the size of the map under what is drawn next */
+function paint(ctx, img) {
+  if (!S.off) S.off = document.createElement('canvas');
+  S.off.width = img.width; S.off.height = img.height;
+  S.off.getContext('2d').putImageData(img, 0, 0);
+  ctx.drawImage(S.off, 0, 0);
+}
+
 function draw() {
   const cv = $('map'), wrap = $('cwrap');
   const W = Math.round(wrap.clientWidth), H = Math.round(wrap.clientHeight);
@@ -414,11 +546,10 @@ function draw() {
       if (!c) continue;
       d[4 * k] = c[0]; d[4 * k + 1] = c[1]; d[4 * k + 2] = c[2]; d[4 * k + 3] = 235;
     }
-    if (!S.off) S.off = document.createElement('canvas');
-    S.off.width = s.nx; S.off.height = s.ny;
-    S.off.getContext('2d').putImageData(img, 0, 0);
-    ctx.drawImage(S.off, 0, 0, s.nx, s.ny, 0, 0, s.nx, s.ny);
+    paint(ctx, img);
   }
+
+  const symbols = P.types ? fillTypes(ctx, W, H, P.types) : [];
 
   /* political lines, coast and graticule: recessive hairlines */
   if (S.proj) {
@@ -445,6 +576,7 @@ function draw() {
     ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1]));
   }
   ctx.stroke();
+  for (const [id, x, y, color] of symbols) symbol(ctx, id, x, y, color);
 
   /* contour lines */
   const step = 4, sc = sampler(W, H, step), labels = [];
@@ -573,11 +705,45 @@ function el(tag, cls, text) {
   return e;
 }
 
+/* the key to the colours and symbols of the precipitation types */
+function typeLegend(box, breaks) {
+  const T = typedPrecip();
+  if (!T) return;
+  box.appendChild(el('div', '', T.list === UNTYPED ? 'Precipitation ' + T.past + ' (mm of water). This forecast was stored before the model told the types apart. ' +
+    ($('run').disabled ? 'Newer ones have them.' : 'Press Run forecast to compute it again with the types.')
+    : 'Precipitation ' + T.past + ' (mm of water), in the colour of the type that most of it fell as'));
+  const row = el('div', 'types');
+  for (const t of T.list) {
+    const item = el('div'), name = el('div', 'key'), sw = el('span', 'swatches');
+    if (t.ink) {
+      const cv = el('canvas'), dpr = Math.min(window.devicePixelRatio || 1, 2), ctx = cv.getContext('2d');
+      cv.width = cv.height = 14 * dpr;
+      ctx.scale(dpr, dpr);
+      symbol(ctx, t.id, 7, 7, t.ink);
+      name.appendChild(cv);
+    }
+    name.appendChild(document.createTextNode(t.name));
+    t.colors.forEach((c, i) => {
+      const s = el('span'), b = el('i');
+      b.style.background = c;
+      s.append(b, el('span', '', String(breaks[i])));
+      sw.appendChild(s);
+    });
+    item.append(name, sw);
+    row.appendChild(item);
+  }
+  box.appendChild(row);
+}
+
 function renderLegend() {
   const P = PRODUCTS.find((p) => p.id === S.product), box = $('legend');
   box.textContent = '';
   const spec = S.source === 'd' ? P.diff : P.fill;
-  if (spec && !(S.source === 'a' && spec.field === 'precip12')) {
+  if (S.source === 'a' && (P.types || (spec && spec.field === 'precip12'))) {
+    box.appendChild(el('div', 'scale', 'The analysis carries no precipitation; switch to Forecast to see it.'));
+  } else if (P.types && S.source === 'f') {
+    typeLegend(box, P.types);
+  } else if (spec) {
     const row = el('div', 'scale');
     let label = spec.label + ' (' + spec.unit + ')';
     if (spec.field === 'precip12') label = (S.hour >= 12 && S.frames.f.has(S.hour - 12) ? 'Precipitation in the past 12 h' : 'Precipitation since the start') + ' (mm)';
@@ -596,8 +762,6 @@ function renderLegend() {
     });
     row.appendChild(sw);
     box.appendChild(row);
-  } else if (S.source === 'a' && spec && spec.field === 'precip12') {
-    box.appendChild(el('div', 'scale', 'The analysis carries no precipitation; switch to Forecast to see it.'));
   }
   const lines = el('div', 'lines');
   const specs = S.source === 'd' ? P.lines.filter((l) => l.label) : P.lines;
@@ -1233,7 +1397,8 @@ async function loadStored(c, my) {
   const lead = Math.max(0, Math.min(last, (Date.now() - S.start.getTime()) / 3600e3));
   const first = hours.reduce((best, h) => (Math.abs(h - lead) < Math.abs(best - lead) ? h : best), hours[0]);
   const current = Date.now() - S.start.getTime() < (last + 1.5) * 3600e3;
-  const queue = [first].concat(hours.filter((h) => h !== first));
+  /* its neighbours come next: what fell between two charts takes both of them */
+  const queue = hours.slice().sort((a, b) => Math.abs(a - first) - Math.abs(b - first));
   const total = queue.length;
   let n = 0, missing = 0;
   const live = () => my === S.loadId && S.stored;
@@ -1561,7 +1726,12 @@ function wire() {
     const px = e.clientX - r.left, py = e.clientY - r.top;
     const x = v.x0 + px / r.width * (v.x1 - v.x0), y = v.y1 - py / r.height * (v.y1 - v.y0);
     const P = PRODUCTS.find((p) => p.id === S.product);
-    const rows = [];
+    const rows = [], T = P.types && typedPrecip();
+    if (T) {
+      const fell = T.list.map((t, i) => [t.name, valueAt(T.grids.map((g) => g[i]), x, y)]).filter((r) => r[1] >= 0.05).sort((a, b) => b[1] - a[1]);
+      for (const [name, mm] of fell) rows.push([name, mm.toFixed(1) + ' mm']);
+      if (!fell.length) rows.push(['Precipitation', 'none']);
+    }
     const list = S.source === 'd' ? [[P.diff.field, 'Forecast minus analysis', P.diff.unit, 1]] : P.tip;
     for (const [field, name, unit, digits] of list) {
       const data = fieldOn(field, S.source, S.hour);
