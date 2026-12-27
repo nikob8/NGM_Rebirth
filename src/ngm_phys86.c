@@ -351,7 +351,7 @@ void ngm_physics86(NgmModel *M, NgmGrid *g)
 {
     const int nz = M->nz, kb = nz - 1, nx = g->nx, ny = g->ny, phys = M->cfg.physics;
     const size_t n2 = (size_t)nx * ny;
-    const double dt = g->dt;
+    const double dt = g->dtp;
 
     /* Radiation is worked out for the sun of the middle of an interval and the heating is held
      * through it.  The NGM did so on every step at first and from December 1987 every 15

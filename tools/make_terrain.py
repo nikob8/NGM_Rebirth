@@ -5,10 +5,10 @@ make_terrain.py - build src/ngm_terrain.c, the mountains under the modern mode's
     pip install numpy eccodes
     python3 tools/make_terrain.py
 
-For every point of grid C, and of the wider inner grid of the 1991 set-up, this works out
-the mean height of the land in the grid box around the point.  The heights are the GFS's
-own, which it gives every quarter of a degree: one field of about 1 MB from NOAA's open
-data.  The model adds grid B's from the same table.
+For every point of the 91 km grids and of the 45 km grid, this works out the mean height of
+the land in the grid box around the point.  The heights are the GFS's own, which it gives
+every quarter of a degree: one field of about 1 MB from NOAA's open data.  The model works
+out those of its 182 km nest from the 91 km table.
 
 A filter then takes out waves two grid lengths long, which the model's differences cannot
 handle, and weakens the next longer ones: a wave four grid lengths long keeps 75% of its
@@ -17,7 +17,8 @@ height, one of six 94%.  The smoothing of the original mode leaves them 25% and 
 Last, the steepest slopes south of 32N are eased, because the model rains far too much on
 them.  At its full height, Mexico's western escarpment got up to 74 mm in two days of July
 1993, where ERA5 has at most 34 mm.  Farther north steep slopes did no such harm, in four
-summer cases and fifteen winter storms.
+summer cases and fifteen winter storms.  (Measured at 91 km; the 45 km grid has the same limit
+to its slopes.)
 """
 import argparse
 import datetime as dt
@@ -33,11 +34,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELD = "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.0p25.f000"
 RE = 6.3712e6 * (1.0 + np.sin(np.radians(60.0)))    # the model's map: polar stereographic, true at 60N
 LONC = -105.0
-DX = 363018.56 / 4                  # grid C's spacing on the map
-NX, NY, I0, J0 = 149, 128, -66, -110                # the table's size, and its first point in steps from the pole
+DX = 363018.56 / 4                  # the coarser table's spacing on the map
+# each table: spacing in units of DX, points along x and y, and the first point in steps from the pole
+TABLES = [(1.0, 149, 128, -66, -110),       # grid C of 1985, and the larger inner grid of 1991
+          (0.5, 157, 153, -62, -190)]       # the grid that is twice as fine
 PER_BOX = 10                        # samples along each side of a box
 ORDER = 2                           # the filter keeps 1 - sin(k dx / 2)^(2 * ORDER) of a wave
-STEEPEST = 400                      # metres by which neighbouring points may differ,
+STEEPEST = 400 / DX                 # the steepest slope between neighbouring points,
 SOUTH = 32.0                        # if both lie south of this latitude
 
 
@@ -67,12 +70,12 @@ def sample(z, step, x, y):
     return (1 - b) * ((1 - a) * z[j, i] + a * z[j, i1]) + b * ((1 - a) * z[j + 1, i] + a * z[j + 1, i1])
 
 
-def box_means(z, step):
+def box_means(z, step, dx, nx, ny, i0, j0):
     at = (np.arange(PER_BOX) + 0.5) / PER_BOX - 0.5
-    x = (I0 + np.arange(NX)[:, None] + at).ravel() * DX
-    y = (J0 + np.arange(NY)[:, None] + at).ravel() * DX
+    x = (i0 + np.arange(nx)[:, None] + at).ravel() * dx
+    y = (j0 + np.arange(ny)[:, None] + at).ravel() * dx
     s = sample(z, step, *np.meshgrid(x, y))
-    return s.reshape(NY, PER_BOX, NX, PER_BOX).mean(axis=(1, 3))
+    return s.reshape(ny, PER_BOX, nx, PER_BOX).mean(axis=(1, 3))
 
 
 def without_shortest(h):
@@ -89,19 +92,20 @@ def without_shortest(h):
     return h
 
 
-def without_cliffs(h):
-    """Ease every step higher than STEEPEST between neighbours in the south.  Both ends move by the
+def without_cliffs(h, dx, nx, ny, i0, j0):
+    """Ease every slope steeper than STEEPEST between neighbours in the south.  Both ends move by the
     same amount, so that the land keeps its volume."""
     h = h.copy()
-    south = latitude(*np.meshgrid((I0 + np.arange(NX)) * DX, (J0 + np.arange(NY)) * DX)) < SOUTH
-    worst = STEEPEST
+    south = latitude(*np.meshgrid((i0 + np.arange(nx)) * dx, (j0 + np.arange(ny)) * dx)) < SOUTH
+    most = STEEPEST * dx
+    worst = most
     while worst >= 1:
         worst = 0.0
         for a, s in ((h, south), (h.T, south.T)):       # steps along y, then along x
             for first in (0, 1):                # every second step at a time: no point moves twice
                 low, high = a[first:-1:2], a[first + 1::2]
                 over = high - low
-                over -= np.clip(over, -STEEPEST, STEEPEST)
+                over -= np.clip(over, -most, most)
                 over *= s[first:-1:2] & s[first + 1::2]
                 low += over / 2
                 high -= over / 2
@@ -115,22 +119,30 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "src", "ngm_terrain.c"))
     a = ap.parse_args()
     when = fetch_gfs.latest_cycle() if a.date == "latest" else dt.datetime.strptime(a.date, "%Y-%m-%dT%H")
-    h = np.maximum(without_shortest(box_means(*heights(when))), 0.0)
-    h = np.rint(without_cliffs(h)).astype(int)
+    field = heights(when)
     with open(a.out, "w") as f:
-        f.write("/*\n * ngm_terrain.c - mean height of the land (m) around each point of grid C and of the 1991 inner grid.\n"
+        f.write("/*\n * ngm_terrain.c - mean height of the land (m) around each point of the modern mode's nested grids.\n"
                 " *\n * Made by tools/make_terrain.py from the surface heights of the GFS (NOAA / NCEP).  Do not edit.\n */\n"
-                '#include "ngm.h"\n\nconst short ngm_terrain[NGM_TERRAIN_NY][NGM_TERRAIN_NX] = {\n')
-        for row in h:
-            text, lines = "", []
-            for v in row:
-                if len(text) > 110:
-                    lines.append(text)
-                    text = ""
-                text += "%d," % v
-            f.write("{" + "\n ".join(lines + [text.rstrip(",")]) + "},\n")
-        f.write("};\n")
-    print("wrote %s: %d by %d points, highest %d m" % (a.out, NX, NY, h.max()))
+                '#include "ngm.h"\n')
+        entries = []
+        for name, (part, *table) in zip(("coarse", "fine"), TABLES):
+            table = [part * DX] + table
+            h = np.maximum(without_shortest(box_means(*field, *table)), 0.0)
+            h = np.rint(without_cliffs(h, *table)).astype(int)
+            f.write("\nstatic const short %s[%d][%d] = {\n" % (name, h.shape[0], h.shape[1]))
+            for row in h:
+                text, lines = "", []
+                for v in row:
+                    if len(text) > 110:
+                        lines.append(text)
+                        text = ""
+                    text += "%d," % v
+                f.write("{" + "\n ".join(lines + [text.rstrip(",")]) + "},\n")
+            f.write("};\n")
+            entries.append("    { %.2f, %d, %d, %d, %d, &%s[0][0] },\n" % (*table, name))
+            print("%s table: %d by %d points at %.0f km, highest %d m" % (name, table[1], table[2], table[0] / 1000, h.max()))
+        f.write("\nconst NgmTerrain ngm_terrain[NGM_NTERRAIN] = {\n" + "".join(entries) + "};\n")
+    print("wrote " + a.out)
 
 
 if __name__ == "__main__":

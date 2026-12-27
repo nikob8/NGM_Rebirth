@@ -95,6 +95,20 @@ typedef double real;
 #define NGM_PKG_MODERN   0   /* this project's own (ngm_phys.c)                                       */
 #define NGM_PKG_ORIGINAL 1   /* the operational NGM's, from the reports that describe it (ngm_phys86.c) */
 
+/* ln(x) for x between 0.25 and 1.3, and exp(y) for y between -1 and 0.3, both to about 1e-10: written out,
+ * because the compiler can then work on several columns at a time */
+static inline double near_log(double x)
+{
+    const double t = (x - 0.8) / (x + 0.8), s = t * t;
+    return -0.22314355131420975577 + 2.0 * t * (1.0 + s * (1.0 / 3 + s * (1.0 / 5 + s * (1.0 / 7 + s * (1.0 / 9 + s * (1.0 / 11
+           + s * (1.0 / 13 + s * (1.0 / 15 + s * (1.0 / 17 + s * (1.0 / 19 + s * (1.0 / 21 + s / 23)))))))))));
+}
+static inline double near_exp(double y)
+{
+    return 1.0 + y * (1.0 + y / 2 * (1.0 + y / 3 * (1.0 + y / 4 * (1.0 + y / 5 * (1.0 + y / 6 * (1.0 + y / 7 * (1.0 + y / 8
+           * (1.0 + y / 9 * (1.0 + y / 10 * (1.0 + y / 11 * (1.0 + y / 12)))))))))));
+}
+
 typedef struct {
     int nx, ny;       /* points                                               */
     int parent;       /* index of the parent grid, -1 for the outermost      */
@@ -113,9 +127,8 @@ typedef struct {
     double lonc;       /* longitude (deg E) that points straight down the map  */
     double dt0;        /* outermost grid time step (s); halves on each nest    */
     int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
-    int    nstage;     /* modern: Runge-Kutta stages (3 or 4)                  */
     int    terrain;    /* NGM_TERRAIN_MEAN or NGM_TERRAIN_SMOOTH; ngm_set_numerics picks the one that belongs to the numerics */
-    double k4;         /* modern: fourth-order filter coefficient per step     */
+    double k4;         /* modern: fourth-order filter coefficient per step; the nests get 1.5 times that */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
     int    package;    /* NGM_PKG_MODERN or NGM_PKG_ORIGINAL; ngm_set_numerics picks the one that belongs to the numerics */
@@ -132,22 +145,25 @@ typedef struct {
     int id, parent, nchild, child[NGM_MAXGRIDS];
     int nx, ny, pi0, pj0;
     double dx, dt, x0, y0;       /* x0,y0: map coordinates (m) of point (0,0), pole at origin */
+    double dtp;                  /* the time that each call of the physics stands for: a step, or two of them */
     double time;                 /* seconds since start                          */
     int bsub;                    /* which half of the parent step we are in      */
 
     /* geometry and surface description, [ny*nx] */
     real *lat, *lon, *mapf, *rmap, *map2, *cor, *dmdx, *dmdy;
     real *phis, *land, *z0, *tg, *tdeep, *alb, *wet, *ice;
+    float *fm, *fm2, *fcor, *fmx, *fmy;   /* modern: mapf, map2, cor, dmdx and dmdy in single precision */
+    float *fsun, *fsunc, *fsuns;          /* modern package: sine of the latitude; its cosine times that and the sine of the longitude */
+    int *col, ncol;                       /* the points whose physics this grid does itself */
 
     /* prognostic variables */
     real *ps;                    /* surface pressure (Pa), [ny*nx]               */
     real *u, *v, *th, *q;        /* [nz*ny*nx]; k = 0 is the top layer            */
 
     /* work space */
-    real *ps0, *u0, *v0, *th0, *q0;
-    real *dps, *du, *dv, *dth, *dq;
-    real *sk, *s1, *phps, *skx, *sky, *w1, *w2;
-    real *thvp, *phip, *div, *wf;
+    real *ps0, *q0;              /* surface pressure and moisture before the step  */
+    real *dps, *sk, *s1, *phps, *w1, *w2;
+    real *thvp, *phip, *wf;
 
     /* accumulated diagnostics, [ny*nx] */
     real *prec, *precc;          /* total and convective precipitation (mm)       */
@@ -168,7 +184,7 @@ typedef struct {
     real *sponge;                /* weight of the extra smoothing near the equator */
 
     /* nest boundary band */
-    int nband;
+    int nband, nspec;            /* points of the band; the first nspec are the prescribed rows */
     int *bidx, *bdist;
     real *bold, *bnew;
     /* parent points covered by a nest (their own physics is skipped) */
@@ -188,6 +204,7 @@ typedef struct {
     real *cmix;                            /* exchange coefficients for momentum, from the physics */
     real *mapu, *mapv, *mapc;              /* map factor averaged to the u, v and centre points */
     real *hu, *hv, *hc;                    /* surface pressure averaged likewise            */
+    real *u0, *v0, *du, *dth, *div;        /* work space */
     unsigned char *fch, *fcu, *fcv;        /* 1 where an H, u or v point is forecast, 0 where it is
                                               filled from the parent, from a nest or across the equator */
     /* equator symmetry: the points filled from their image in the northern hemisphere */
@@ -209,6 +226,7 @@ typedef struct {
     double thmean[NGM_NZMAX];   /* hemispheric mean potential temperature at the start, for cfg.hold_mean */
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
+    struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
 } NgmModel;
 
 /* lat-lon pressure-level analysis handed to ngm_init_analysis */
@@ -245,7 +263,10 @@ enum {
 };
 
 /* core */
-void   ngm_default_config(NgmConfig *c, int layout);   /* 0: A only, 1: A+B, 2: A+B+C, 3: 1991 two-grid */
+#define NGM_LAYOUT_1985 2     /* grids A, B and C at 363, 182 and 91 km; 0: A alone, 1: A and B */
+#define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
+#define NGM_LAYOUT_FINE 4     /* A, B and C at 182, 91 and 45 km, for the modern numerics */
+void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics and their usual time step */
 NgmModel *ngm_create(const NgmConfig *c);
 void   ngm_destroy(NgmModel *M);
@@ -253,14 +274,18 @@ void   ngm_step(NgmModel *M);                           /* one outermost-grid ti
 void   ngm_sync_grids(NgmModel *M);                     /* make nests and parents agree  */
 void   ngm_xy_to_latlon(const NgmModel *M, double x, double y, double *lat, double *lon);
 void   ngm_latlon_to_xy(const NgmModel *M, double lat, double lon, double *x, double *y);
-void   ngm_apply_bc(NgmModel *M, NgmGrid *g, double frac);
 void   ngm_merge_terrain(NgmModel *M);
 void   ngm_equator_fill(NgmGrid *g, real *f);
 double ngm_qsat(double T, double p);
 void   ngm_hydrostatic(NgmModel *M, NgmGrid *g);   /* fills thvp, phip, sk, s1 */
 void   ngm_hydrostatic_at(const NgmModel *M, int n2, const real *ps, const real *th, const real *q, const real *phis,
                           real *sk, real *s1, real *phps, real *thvp, real *phip);
-void   ngm_tendencies(NgmModel *M, NgmGrid *g);    /* fills dps, wf, du, dv, dth, dq */
+void   ngm_vertical_motion(NgmModel *M, NgmGrid *g);   /* fills dps and wf */
+
+/* modern numerics (ngm_rk.c) */
+void   ngm_rk_setup(NgmModel *M);                  /* once every grid exists */
+void   ngm_rk_free(NgmModel *M);
+void   ngm_rk_step(NgmModel *M, NgmGrid *g);       /* one step of the dynamics of one grid, with the filter */
 
 /* original numerics (ngm_lw.c) */
 void   ngm_lw_setup(NgmModel *M, NgmGrid *g);      /* allocate the staggered-grid arrays of one grid */
@@ -286,16 +311,18 @@ int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int da
 
 /* physics */
 void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
+void   ngm_phys_setup(NgmModel *M);              /* the modern package, once every grid exists */
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
 
-/* mean height of the land (m) around points one grid length of grid C apart (ngm_terrain.c, made by tools/make_terrain.py) */
-#define NGM_TERRAIN_DX 90754.64
-#define NGM_TERRAIN_NX 149
-#define NGM_TERRAIN_NY 128
-#define NGM_TERRAIN_I0 (-66)    /* the first point's place, in grid lengths from the pole */
-#define NGM_TERRAIN_J0 (-110)
-extern const short ngm_terrain[NGM_TERRAIN_NY][NGM_TERRAIN_NX];
+/* tables of the mean height of the land around points one grid length apart (ngm_terrain.c, made by tools/make_terrain.py) */
+typedef struct {
+    double dx;              /* the grid length (m)                                         */
+    int nx, ny, i0, j0;     /* points, and the first one's place in grid lengths from the pole */
+    const short *h;         /* heights (m), [ny*nx]                                        */
+} NgmTerrain;
+#define NGM_NTERRAIN 2
+extern const NgmTerrain ngm_terrain[NGM_NTERRAIN];      /* the coarser one first */
 
 /* precipitation type (ngm_ptype.c), for both packages */
 int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */

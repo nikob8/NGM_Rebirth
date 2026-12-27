@@ -20,61 +20,64 @@ static inline double phi_ref(double p)
     return -NGM_RD * NGM_TREF_B * log(x) + (NGM_RD * NGM_TREF_A / NGM_GAM1) * (1.0 - pow(x, NGM_GAM1));
 }
 
-/* one column: pressure, temperature and geopotential at the layer mid-points */
+/* One column.  What a field needs of its layers is worked out when it is asked for. */
 typedef struct {
-    double ps, p[NGM_NZMAX], T[NGM_NZMAX], phi[NGM_NZMAX], zs;
+    const NgmModel *M;
+    const NgmGrid *g;
+    size_t ij, n2;
+    double ps, zs;
 } Col;
 
-static void column(NgmModel *M, NgmGrid *g, int ij, Col *c)
+/* pressure, temperature and geopotential at the middle of layer k */
+static inline double p_of(const Col *c, int k) { return c->M->sigf[k] * c->ps; }
+static inline double t_of(const Col *c, int k) { return c->g->th[k * c->n2 + c->ij] * c->M->ck[k] * c->g->sk[c->ij]; }
+static inline double phi_of(const Col *c, int k) { return phi_ref(p_of(c, k)) + c->g->phip[k * c->n2 + c->ij]; }
+
+/* the layer above pressure P, and the place of P between it and the next one down (linear in ln p) */
+static inline int layer_above(const Col *c, double P, double *f)
 {
-    const int nz = M->nz;
-    const size_t n2 = (size_t)g->nx * g->ny;
-    c->ps = g->ps[ij];
-    c->zs = g->phis[ij] / NGM_G;
-    for (int k = 0; k < nz; k++) {
-        c->p[k] = M->sigf[k] * c->ps;
-        c->T[k] = g->th[k * n2 + ij] * M->ck[k] * g->sk[ij];
-        c->phi[k] = phi_ref(c->p[k]) + g->phip[k * n2 + ij];
-    }
+    int k = 0;
+    while (k < c->M->nz - 2 && p_of(c, k + 1) < P) k++;
+    *f = log(P / p_of(c, k)) / log(p_of(c, k + 1) / p_of(c, k));
+    return k;
 }
 
-static double height_at(const NgmModel *M, const Col *c, double P)
+static double height_at(const Col *c, double P)
 {
-    const int nz = M->nz;
-    if (P >= c->p[nz - 1]) {
-        double Tl = c->T[nz - 1];
-        if (P <= c->ps) return (c->phi[nz - 1] - NGM_RD * Tl * log(P / c->p[nz - 1])) / NGM_G;
-        double Ts = Tl * pow(c->ps / c->p[nz - 1], RGAM);
+    const int kb = c->M->nz - 1;
+    if (P >= p_of(c, kb)) {
+        double Tl = t_of(c, kb);
+        if (P <= c->ps) return (phi_of(c, kb) - NGM_RD * Tl * log(P / p_of(c, kb))) / NGM_G;
+        double Ts = Tl * pow(c->ps / p_of(c, kb), RGAM);
         return c->zs + (Ts / LAPSE) * (1.0 - pow(P / c->ps, RGAM));
     }
-    int k = 0;
-    while (k < nz - 2 && c->p[k + 1] < P) k++;
-    double f = log(P / c->p[k]) / log(c->p[k + 1] / c->p[k]);
+    double f;
+    int k = layer_above(c, P, &f);
     if (f < 0) f = 0;
-    return (c->phi[k] + f * (c->phi[k + 1] - c->phi[k])) / NGM_G;
+    double phi = phi_of(c, k);
+    return (phi + f * (phi_of(c, k + 1) - phi)) / NGM_G;
 }
 
 /* interpolate a layer quantity to pressure P (linear in ln p, held constant outside) */
-static double layer_at(const NgmModel *M, const Col *c, const real *x, size_t n2, int ij, double P)
+static double layer_at(const Col *c, const real *x, double P)
 {
-    const int nz = M->nz;
-    if (P >= c->p[nz - 1]) return x[(size_t)(nz - 1) * n2 + ij];
-    if (P <= c->p[0]) return x[ij];
-    int k = 0;
-    while (k < nz - 2 && c->p[k + 1] < P) k++;
-    double f = log(P / c->p[k]) / log(c->p[k + 1] / c->p[k]);
-    return x[k * n2 + ij] + f * (x[(k + 1) * n2 + ij] - x[k * n2 + ij]);
+    const int kb = c->M->nz - 1;
+    if (P >= p_of(c, kb)) return x[(size_t)kb * c->n2 + c->ij];
+    if (P <= p_of(c, 0)) return x[c->ij];
+    double f;
+    int k = layer_above(c, P, &f);
+    const double *y = x + k * c->n2 + c->ij;
+    return y[0] + f * (y[c->n2] - y[0]);
 }
 
-static double temp_at(const NgmModel *M, const Col *c, double P)
+static double temp_at(const Col *c, double P)
 {
-    const int nz = M->nz;
-    if (P >= c->p[nz - 1]) return c->T[nz - 1] * pow(P / c->p[nz - 1], RGAM);
-    int k = 0;
-    while (k < nz - 2 && c->p[k + 1] < P) k++;
-    double f = log(P / c->p[k]) / log(c->p[k + 1] / c->p[k]);
+    const int kb = c->M->nz - 1;
+    if (P >= p_of(c, kb)) return t_of(c, kb) * pow(P / p_of(c, kb), RGAM);
+    double f;
+    int k = layer_above(c, P, &f);
     if (f < 0) f = 0;
-    return c->T[k] + f * (c->T[k + 1] - c->T[k]);
+    return t_of(c, k) + f * (t_of(c, k + 1) - t_of(c, k));
 }
 
 void ngm_diag(NgmModel *M, int gi, int field, float *out)
@@ -82,19 +85,23 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
     NgmGrid *g = &M->g[gi];
     const int nx = g->nx, ny = g->ny, nz = M->nz;
     const size_t n2 = (size_t)nx * ny;
-    Col c;
+    Col c = { M, g, 0, n2, 0, 0 };
 
-    if (field == NGM_F_OMEGA700) {
+    switch (field) {
+    case NGM_F_OMEGA700:
         if (g->ud) ngm_lw_vertical_motion(M, g);
-        else ngm_tendencies(M, g);
-    } else ngm_hydrostatic(M, g);
+        else ngm_vertical_motion(M, g);
+        break;
+    case NGM_F_MSLP: case NGM_F_Z500: case NGM_F_THICK: case NGM_F_Z700: case NGM_F_RH700: case NGM_F_T850: case NGM_F_TSFC:
+        ngm_hydrostatic(M, g);      /* temperature and heights */
+    }
 
     if (field == NGM_F_AVOR500) {
         real *u5 = g->w1, *v5 = g->w2;
         for (size_t ij = 0; ij < n2; ij++) {
-            column(M, g, (int)ij, &c);
-            u5[ij] = layer_at(M, &c, g->u, n2, (int)ij, 5.0e4) * g->rmap[ij];
-            v5[ij] = layer_at(M, &c, g->v, n2, (int)ij, 5.0e4) * g->rmap[ij];
+            c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
+            u5[ij] = layer_at(&c, g->u, 5.0e4) * g->rmap[ij];
+            v5[ij] = layer_at(&c, g->v, 5.0e4) * g->rmap[ij];
         }
         for (int j = 0; j < ny; j++)
             for (int i = 0; i < nx; i++) {
@@ -108,18 +115,18 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
 
     for (size_t ij = 0; ij < n2; ij++) {
         double v = 0.0;
-        column(M, g, (int)ij, &c);
+        c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
         switch (field) {
         case NGM_F_MSLP: {
-            double Ts = c.T[nz - 1] * pow(c.ps / c.p[nz - 1], RGAM);
+            double Ts = t_of(&c, nz - 1) * pow(c.ps / p_of(&c, nz - 1), RGAM);
             v = 0.01 * c.ps * pow(1.0 + LAPSE * c.zs / Ts, 1.0 / RGAM);
             break;
         }
-        case NGM_F_Z500: v = height_at(M, &c, 5.0e4); break;
-        case NGM_F_Z700: v = height_at(M, &c, 7.0e4); break;
-        case NGM_F_THICK: v = height_at(M, &c, 5.0e4) - height_at(M, &c, 1.0e5); break;
-        case NGM_F_T850: v = temp_at(M, &c, 8.5e4) - 273.15; break;
-        case NGM_F_TSFC: v = c.T[nz - 1] - 273.15; break;
+        case NGM_F_Z500: v = height_at(&c, 5.0e4); break;
+        case NGM_F_Z700: v = height_at(&c, 7.0e4); break;
+        case NGM_F_THICK: v = height_at(&c, 5.0e4) - height_at(&c, 1.0e5); break;
+        case NGM_F_T850: v = temp_at(&c, 8.5e4) - 273.15; break;
+        case NGM_F_TSFC: v = t_of(&c, nz - 1) - 273.15; break;
         case NGM_F_PSFC: v = 0.01 * c.ps; break;
         case NGM_F_ZS: v = c.zs; break;
         case NGM_F_LAND: v = g->land[ij]; break;
@@ -130,8 +137,8 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
         case NGM_F_RH700: {
             double s = 0, w = 0;
             for (int k = 0; k < nz; k++) {
-                if (c.p[k] < 4.7e4) continue;
-                double rh = g->q[k * n2 + ij] / ngm_qsat(c.T[k], c.p[k]);
+                if (p_of(&c, k) < 4.7e4) continue;
+                double rh = g->q[k * n2 + ij] / ngm_qsat(t_of(&c, k), p_of(&c, k));
                 if (rh > 1) rh = 1;
                 s += rh * M->dsig[k]; w += M->dsig[k];
             }
@@ -143,7 +150,7 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
             int i = (int)(ij % nx), j = (int)(ij / nx);
             if (i < 2 || j < 2 || i > nx - 3 || j > ny - 3) { v = 0; break; }
             int k = 0;
-            while (k < nz - 1 && c.p[k] < 7.0e4) k++;
+            while (k < nz - 1 && p_of(&c, k) < 7.0e4) k++;
             double dpx = (g->ps[ij + 1] - g->ps[ij - 1]) / (2.0 * g->dx);
             double dpy = (g->ps[ij + nx] - g->ps[ij - nx]) / (2.0 * g->dx);
             double adv = g->mapf[ij] * (g->u[k * n2 + ij] * dpx + g->v[k * n2 + ij] * dpy);
@@ -158,7 +165,7 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
             break;
         }
         case NGM_F_WIND250: {
-            double uu = layer_at(M, &c, g->u, n2, (int)ij, 2.5e4), vv = layer_at(M, &c, g->v, n2, (int)ij, 2.5e4);
+            double uu = layer_at(&c, g->u, 2.5e4), vv = layer_at(&c, g->v, 2.5e4);
             v = sqrt(uu * uu + vv * vv);
             break;
         }

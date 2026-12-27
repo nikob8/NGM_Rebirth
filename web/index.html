@@ -213,10 +213,12 @@ a { color: var(--accent); }
     <div class="field">
       <label for="layout">Grids</label>
       <select id="layout">
-        <option value="2">A + B + C (1985 set-up)</option>
-        <option value="1">A + B</option>
-        <option value="0">A only (hemisphere)</option>
-        <option value="3">1991 two-grid set-up</option>
+        <option value="">Standard for the version</option>
+        <option value="4">182, 91 and 45 km</option>
+        <option value="2">363, 182 and 91 km (1985)</option>
+        <option value="3">182 and 91 km (1991)</option>
+        <option value="1">363 and 182 km</option>
+        <option value="0">363 km only</option>
       </select>
     </div>
     <div class="field">
@@ -353,7 +355,7 @@ a { color: var(--accent); }
         <h4 class="version original">Original NGM</h4>
         <p>The model as the Weather Service ran it in 1988, rebuilt from the reports that describe it. Its numerics are the NGM's own (the Lax-Wendroff scheme, layers, time steps, smoothing and way of joining the grids), and so is its physics (NASA's radiation codes, and the NGM's mixed layer, convection and rain). Where the reports leave a number open, this project had to choose one. The <a href="https://github.com/nikob8/NGM_Rebirth#readme">README</a> lists each of them.</p>
         <h4 class="version">Updated NGM</h4>
-        <p>This project's own version. Its numerics are modern: Runge-Kutta steps with fourth-order differences. Its physics is updated too: this project's own treatment of the same processes. Its mountains stand at the mean height of the land around each grid point, where the original's are smoothed much flatter, as they were in the NGM. The radiation is simpler than the original's, so updated does not mean better at everything.</p>
+        <p>This project's own version. Its numerics are modern: Runge-Kutta steps with fourth-order differences. Its physics is updated too: this project's own treatment of the same processes. Its grids are twice as fine: over North America the points are 45 km apart, against 91 km in the original. Its mountains stand at the mean height of the land around each grid point, where the original's are smoothed much flatter, as they were in the NGM. The radiation is simpler than the original's, so updated does not mean better at everything.</p>
         <h4>Both versions</h4>
         <p>The NGM's equations and design: hydrostatic primitive equations, 16 sigma layers, nested polar-stereographic grids that feed back to each other, a symmetry wall at the equator, convection driven by gathering moisture (Kuo's scheme), rain that starts before the air is saturated, and a bulk surface layer.</p>
         <p>They start from modern analyses instead of the regional analysis of the day: NOAA's GFS analysis for the live forecasts, the ERA5 reanalysis for the past storms. So they begin from a better picture of the atmosphere than forecasters had.</p>

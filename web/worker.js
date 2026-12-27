@@ -11,20 +11,24 @@ async function load() {
   };
   const resp = await fetch('ngm.wasm');
   if (!resp.ok) throw new Error('could not load ngm.wasm (' + resp.status + ')');
-  const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), { env });
+  const code = await resp.arrayBuffer();
+  /* the model uses SIMD instructions, which older browsers do not have */
+  if (!WebAssembly.validate(code)) throw new Error('this browser is too old for the model. It needs Chrome or Edge 91, Firefox 89 or Safari 16.4, or later ones.');
+  const { instance } = await WebAssembly.instantiate(code, { env });
   wasm = instance.exports;
   return wasm;
 }
 
-function frame(w, which, meta) {
+/* all: the model's own list of fields, of which meta.fields are wanted */
+function frame(w, which, meta, all) {
   let total = 0;
   for (const g of meta.grids) total += g.nx * g.ny * meta.fields.length;
   const out = new Float32Array(total);
   let pos = 0;
   meta.grids.forEach((g, gi) => {
     const n = g.nx * g.ny;
-    for (let f = 0; f < meta.fields.length; f++) {
-      const ptr = w.ngm_w_diag(which, gi, f);
+    for (const name of meta.fields) {
+      const ptr = w.ngm_w_diag(which, gi, all.indexOf(name));
       out.set(new Float32Array(w.memory.buffer, ptr, n), pos);
       pos += n;
     }
@@ -53,7 +57,8 @@ self.onmessage = async (e) => {
       const rc = w.ngm_w_init_ideal(m.ideal);
       if (rc) throw new Error('could not set up the idealised case');
     }
-    const meta = { fields: m.fields.slice(0, w.ngm_w_nfields()), re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), dt, numerics: numerics ? 'original' : 'modern', grids: [] };
+    const all = m.fields.slice(0, w.ngm_w_nfields());
+    const meta = { fields: all.filter((name) => !m.leave.includes(name)), re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), dt, numerics: numerics ? 'original' : 'modern', grids: [] };
     for (let gi = 0; gi < w.ngm_w_ngrids(); gi++) {
       meta.grids.push({
         nx: w.ngm_w_grid(gi, 0), ny: w.ngm_w_grid(gi, 1), dx: w.ngm_w_grid(gi, 2),
@@ -62,12 +67,12 @@ self.onmessage = async (e) => {
     }
     self.postMessage({ type: 'meta', meta });
     const t0 = performance.now();
-    let buf = frame(w, 0, meta);
+    let buf = frame(w, 0, meta, all);
     self.postMessage({ type: 'frame', kind: 'f', hour: 0, buffer: buf }, [buf]);
     const steps = Math.round(every / dt), nout = Math.round(m.hours / m.every);
     for (let o = 1; o <= nout; o++) {
       if (w.ngm_w_step(steps)) throw new Error('the integration became unstable near hour ' + o * m.every);
-      buf = frame(w, 0, meta);
+      buf = frame(w, 0, meta, all);
       self.postMessage({ type: 'frame', kind: 'f', hour: o * m.every, buffer: buf, seconds: (performance.now() - t0) / 1000 }, [buf]);
     }
     self.postMessage({ type: 'done', seconds: (performance.now() - t0) / 1000 });

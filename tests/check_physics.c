@@ -234,7 +234,7 @@ static void check_types(void)
  * mountains must stay what the air has at that pressure, and not be mixed up from the valleys. */
 static void check_terrain(void)
 {
-    puts("\nTerrain of grid C, m: mean height of the land (roughly what a map shows)");
+    puts("\nTerrain of the 45 km grid, m: mean height of the land (roughly what a map shows)");
     static const struct { const char *place; double lat, lon, low, high; } c[] = {
         { "Leadville, Colorado",         39.2, -106.3, 2700, 3300 },
         { "Snowshoe, West Virginia",     38.4,  -80.0,  600,  900 },
@@ -257,7 +257,7 @@ static void check_terrain(void)
     NgmModel *M[2];
     for (int n = 0; n < 2; n++) {
         NgmConfig cfg;
-        ngm_default_config(&cfg, 2);
+        ngm_default_config(&cfg, n ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE);
         ngm_set_numerics(&cfg, n ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN);
         cfg.physics = 0;
         M[n] = ngm_create(&cfg);
