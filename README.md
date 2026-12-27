@@ -174,13 +174,14 @@ To start a run by hand, open the **Actions** tab, choose **Live forecast** and p
 **Run workflow**.
 
 **The clock.** GitHub leaves out most runs of a schedule. Of the hourly ones of this job it
-started four or five a day in December 2026, on average nearly six hours apart, which is not
+started about three a day in December 2026, on average eight hours apart, which is not
 enough for a forecast every three hours. `.github/workflows/clock.yml` keeps time instead. Each
 of its runs waits for half an hour, looks whether a forecast is due, starts the job above if one
 is, and starts the next run of itself. GitHub does the waiting, and no machine is kept busy. It
 takes one more setting, which only the owner of the repository can make:
 
-1. Open **Settings**, then **Environments**, and press **New environment**. Name it `clock` and
+1. Open **Settings**, then **Environments**, and click **clock**. GitHub adds it to the list when
+   the clock first runs. If it is not there yet, press **New environment**, name it `clock` and
    press **Configure environment**.
 2. Tick **Wait timer**, enter 30 minutes and press **Save protection rules**.
 3. Open the **Actions** tab, choose **Forecast clock** and press **Run workflow**.
@@ -196,7 +197,8 @@ Things to know:
   record. What the page shows for a day at most, the hourly charts and the forecasts from the
   other starts, is kept in the cache of GitHub Actions instead, because GitHub may never clear
   away what has been replaced on a branch. If the cache is lost, the forecasts of the past 12
-  hours are made again.
+  hours from the other starts are made again, and those from 00 and 12 UTC keep a chart for
+  every third hour.
 * A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
   or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
@@ -209,6 +211,33 @@ The same thing runs on any machine, and the result is a folder any static host c
 
     python3 tools/live_forecast.py --data live-data --site site
     python3 -m http.server -d site 8080
+
+### What a start between two analyses is worth
+
+I ran the modern mode for 20 GFS cycles from 1 to 24 December 2026, five for each time of day,
+and compared the starts that follow each other. All errors in a row are for the same moment, so
+many hours after the cycle, against the GFS analyses and over the same area as in the track
+record. They are sea-level pressure in hPa / 500 mb height in m:
+
+| hours after the cycle | from its analysis | 3 h later, from the GFS's 3 h forecast | 6 h later, from its 6 h forecast | 6 h later, from the next analysis |
+|------|------|------|------|------|
+| 12 | 1.92 / 14.2 | 1.74 / 11.7 | 1.63 / 11.5 | 1.62 / 11.3 |
+| 24 | 2.37 / 16.5 | 2.34 / 17.2 | 2.27 / 16.5 | 2.26 / 16.3 |
+| 36 | 3.05 / 22.2 | 3.05 / 21.7 | 2.86 / 20.5 | 2.86 / 20.4 |
+| 48 | 3.70 / 28.5 | 3.60 / 26.6 | 3.43 / 25.6 | 3.42 / 25.4 |
+
+* Each step of three hours helps a little. Averaged over the four times, the start 3 hours later
+  has 3% less error in pressure and 5% less in 500 mb height, and is better in 14 and 16 of the
+  20 cases. The start 6 hours later has another 5% and 4% less, and is better than the one
+  before it in 15 and 16.
+* A start from the GFS's 6 hour forecast is nearly as good as one from the analysis for the same
+  time, which is out three and a half hours later: 0.2% more error in pressure and 1% more in
+  500 mb height. That is why a forecast does not wait for the analysis.
+* The Rapid Refresh (RAP), another model of the National Weather Service, has a new analysis with
+  new observations every hour. In eight of the cases I laid its analysis over the GFS's 3 hour
+  forecast, where it covers North America. The errors grew in all eight, by 8% in pressure and
+  10% in 500 mb height. The two do not fit together without a step that balances them, which
+  this model does not have, so the starts in between use the GFS alone.
 
 ## Command line
 

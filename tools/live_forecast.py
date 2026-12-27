@@ -48,7 +48,7 @@ The data folder holds
 The site has all charts of a forecast together, in live/runs/<start>/.  `brief` is apart because the
 scheduled job keeps the rest on a branch of the repository, where GitHub may never clear away what
 has been replaced, and `brief` in a cache.  If the cache is lost, the forecasts of the past 12 hours
-are made again.
+from the other starts are made again, and those from 00 and 12 UTC keep a chart for every third hour.
 """
 import argparse
 import base64

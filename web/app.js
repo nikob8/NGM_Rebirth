@@ -899,16 +899,18 @@ function play(on) {
   clearTimeout(S.timer);
   if (!on) return;
   S.follow = false;
-  /* hourly charts follow each other three times as fast as three-hourly ones, so 48 hours take about 11 s either way */
-  const pace = Math.max(215, Math.min(650, 215 * S.every)), next = () => {
-    const hours = hoursFor(S.source), t0 = performance.now();
-    if (hours.length > 1) {
-      S.hour = hours[(hours.indexOf(S.hour) + 1) % hours.length];
+  /* a chart stays for as long as the step to the next one is wide: 48 hours of hourly or three-hourly charts take about 11 s */
+  const after = () => { const hours = hoursFor(S.source); return hours[(hours.indexOf(S.hour) + 1) % hours.length]; };
+  const pace = () => { const step = after() - S.hour; return step > 0 ? Math.max(215, Math.min(650, 215 * step)) : 650; };
+  const next = () => {
+    const t0 = performance.now();
+    if (hoursFor(S.source).length > 1) {
+      S.hour = after();
       refresh();
     }
-    S.timer = setTimeout(next, Math.max(30, pace - (performance.now() - t0)));
+    S.timer = setTimeout(next, Math.max(30, pace() - (performance.now() - t0)));
   };
-  S.timer = setTimeout(next, pace);
+  S.timer = setTimeout(next, pace());
 }
 
 /* under the settings: what the chosen version is, and whether the forecast on screen is from it */
@@ -1277,7 +1279,8 @@ function renderScores() {
     const c0 = currentCase();
     if (c0 && c0.live && !Object.keys(c0.verification || {}).length) {
       const lead = c0.leads[0];
-      $('scorenote').textContent = 'This forecast is for hours that have not happened yet. Its first score appears about ' + (lead + 4) + ' hours after the start, once the analysis for +' + lead + ' h is out, and the rest follow every 12 hours.';
+      $('scorenote').textContent = 'This forecast is for hours that have not happened yet. Its first score appears about ' + (lead + 4) + ' hours after the start, once the analysis for +' + lead + ' h is out' +
+        (c0.recorded ? ', and the rest follow every 12 hours.' : '. It stays here for one day, so its later hours are not scored.');
     } else {
       $('scorenote').textContent = S.frames.a.size ? 'Scores appear as the forecast reaches each verifying time.' : (S.frames.f.size ? 'This case has no verifying analyses, so there is nothing to score against.' : 'Run a forecast to compare it with what happened.');
     }
@@ -1420,6 +1423,14 @@ async function fetchFrame(url) {
 }
 
 /* a starting analysis, in the layout the model reads (see tools/fetch_era5.py) */
+const OUTDATED = 'Could not load this forecast. Newer ones may be out since you opened the page: reload it to see them.';
+
+/* the time that a starting analysis is for, as Date.UTC takes it */
+function startOf(analysis) {
+  const dv = new DataView(analysis), [y, m, d, h] = [0, 1, 2, 3].map((i) => dv.getInt32(50 + 4 * i, true));
+  return [y, m - 1, d, h];
+}
+
 async function fetchAnalysis(url) {
   const r = await fetchOk(url);
   if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
@@ -1514,7 +1525,7 @@ async function showCase() {
     }
   } catch (err) {
     if (my !== S.loadId) return;
-    setMsg('Could not load the starting state.', true);
+    setMsg(c && c.live ? OUTDATED : 'Could not load the starting state.', true);
     renderScores();
     refresh();
     return;
@@ -1560,7 +1571,7 @@ async function loadStored(c, my) {
   const made = versionOf(S.meta).name + ', computed' + (c.made ? ' ' + stamp(new Date(c.made), true) : '');
   const cycle = String(new Date(S.start.getTime() - c.lead * 3600e3).getUTCHours()).padStart(2, '0');
   const from = c.lead ? ' from the ' + cycle + ' UTC GFS\'s forecast for +' + c.lead + ' h.' : ' from the ' + cycle + ' UTC GFS analysis.';
-  if (!S.frames.f.size) { setMsg('Could not load this forecast.', true); return; }
+  if (!S.frames.f.size) { setMsg(c.live ? OUTDATED : 'Could not load this forecast.', true); return; }
   setMsg(made + from + (current && first > 0 ? ' Showing the chart nearest to now.' : '') + (missing ? ' ' + missing + ' charts could not be loaded.' : ''));
   setBar(1);
   loadVerification(c, c.hours);
@@ -1609,6 +1620,8 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
       setMsg('Loading the starting analysis');
       analysis = await fetchAnalysis(c.analysis);
     }
+    /* the file is replaced with every new forecast, and the page may have been open for longer */
+    if (c.live && Date.UTC(...startOf(analysis)) !== S.start.getTime()) { fail(OUTDATED); return; }
   } catch (err) { fail('Could not load the starting analysis.'); return; }
   if (!S.running) return;
   const w = new Worker('worker.js');
@@ -1736,6 +1749,7 @@ async function loadLive() {
     .then((j) => { S.record = j; renderRecord(); }).catch(() => {});
   return (idx.runs || []).map((r, i) => {
     const leads = r.leads || idx.leads || [12, 24, 36, 48], base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
+    const recorded = new Date(r.start).getUTCHours() % 12 === 0;      /* it goes into the track record */
     const v = '?v=' + Date.parse(r.made);      /* a forecast from 00 or 12 UTC may be made twice, under the same name */
     for (const h of r.frames) frames[h] = base + 'f_' + String(h).padStart(3, '0') + '.json' + v;
     for (const [h, path] of Object.entries(r.verification || {})) verification[h] = 'live/' + path;
@@ -1745,8 +1759,9 @@ async function loadLive() {
       start: r.start, hours: r.hours, lengths: [r.hours], every: r.every, made: r.made,
       stored: { meta: base + 'meta.json' + v, frames },
       preview: { meta: base + 'meta.json' + v, frame: 'live/' + r.start_analysis },
-      lead: r.lead || 0,      /* hours from the GFS analysis to the start: 0, or 3 for a start between two of them */
-      verification, leads, pending: leads.filter((h) => !(h in verification)).length,
+      lead: r.lead || 0,      /* hours from the GFS analysis to the start: 0, or 3 or 6 for a start from the GFS's own forecast */
+      /* the others go after a day, before most of their scores are due */
+      verification, leads, recorded, pending: leads.filter((h) => !(h in verification) && (recorded || h <= 18)).length,
       analysis: r.analysis ? 'live/' + r.analysis + v : null,
     };
   });

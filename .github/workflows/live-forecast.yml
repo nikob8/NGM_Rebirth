@@ -11,7 +11,8 @@ name: Live forecast
 # The track record and the forecasts that go into it are kept on the branch named below, as one
 # commit that is replaced on every run. GitHub may keep what was replaced, so everything that is
 # there for a day at most goes into the cache of GitHub Actions instead: the folder "brief", with
-# the hourly charts and the forecasts from the other starts. If the cache is lost, they are made again.
+# the hourly charts and the forecasts from the other starts. If the cache is lost, those of the past
+# 12 hours are made again, and the forecasts from 00 and 12 UTC keep a chart for every third hour.
 # One-time set-up: Settings > Pages > Source: "GitHub Actions".
 
 on:
@@ -22,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       cycle:
-        description: 'Start time such as 2026-12-01T15 (every 3 hours from 00 UTC), or latest'
+        description: 'Start time such as 2026-12-01T12, or latest. Of older starts only the scores of those from 00 and 12 UTC are kept'
         default: latest
       backfill:
         description: 'Also make the forecasts that are missing from this many hours before'
@@ -186,7 +187,10 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/live-forecast.yml/enable"
+        run: |
+          # not if it was disabled by hand while this run was going
+          path="repos/$GITHUB_REPOSITORY/actions/workflows/live-forecast.yml"
+          if [ "$(gh api "$path" --jq .state)" != "disabled_manually" ]; then gh api -X PUT "$path/enable"; fi
 
   publish:
     name: Publish the site

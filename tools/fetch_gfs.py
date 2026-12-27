@@ -77,10 +77,10 @@ def http_get(url, byte_range=None, timeout=60, tries=4):
     raise OSError("could not download %s: %s" % (url, last))
 
 
-def read_index(url):
+def read_index(url, **kw):
     """The .idx file lists every field in the GRIB file with its byte offset."""
     rows = []
-    for line in http_get(url + ".idx").decode("ascii", "replace").splitlines():
+    for line in http_get(url + ".idx", **kw).decode("ascii", "replace").splitlines():
         p = line.split(":")
         if len(p) >= 6 and p[1].isdigit():
             rows.append({"start": int(p[1]), "var": p[3], "level": p[4]})
@@ -172,7 +172,7 @@ def available(when, lead=0):
     for _, pattern in SOURCES:
         url = file_url(pattern, when - dt.timedelta(hours=lead), lead)
         try:
-            rows = read_index(url)
+            rows = read_index(url, timeout=15, tries=2)       # a server that hangs must not hold up the look
             if any(r["var"] == "TMP" and r["level"] == "2 m above ground" for r in rows):
                 return True
         except (NotAvailable, OSError):
