@@ -14,9 +14,10 @@ A filter then takes out waves two grid lengths long, which the model's differenc
 handle, and weakens the next longer ones: a wave four grid lengths long keeps 75% of its
 height, one of six 94%.  The smoothing of the original mode leaves them 25% and 56%.
 
-Last, the steepest slopes are eased, because the model rains far too much on them.  At its
-full height, Mexico's western escarpment got up to 74 mm in two days of July 1993, where
-ERA5 has at most 34 mm.  The Appalachians are nowhere steep enough to be touched.
+Last, the steepest slopes south of 32N are eased, because the model rains far too much on
+them.  At its full height, Mexico's western escarpment got up to 74 mm in two days of July
+1993, where ERA5 has at most 34 mm.  Farther north steep slopes did no such harm, in four
+summer cases and fifteen winter storms.
 """
 import argparse
 import datetime as dt
@@ -36,7 +37,8 @@ DX = 363018.56 / 4                  # grid C's spacing on the map
 NX, NY, I0, J0 = 149, 128, -66, -110                # the table's size, and its first point in steps from the pole
 PER_BOX = 10                        # samples along each side of a box
 ORDER = 2                           # the filter keeps 1 - sin(k dx / 2)^(2 * ORDER) of a wave
-STEEPEST = 400                      # metres by which neighbouring points may differ
+STEEPEST = 400                      # metres by which neighbouring points may differ,
+SOUTH = 32.0                        # if both lie south of this latitude
 
 
 def heights(when):
@@ -49,10 +51,14 @@ def heights(when):
     return z, 0.25
 
 
+def latitude(x, y):
+    r2 = x * x + y * y
+    return np.degrees(np.arcsin((RE * RE - r2) / (RE * RE + r2)))
+
+
 def sample(z, step, x, y):
     """Heights at map positions, between the four values around each."""
-    r2 = x * x + y * y
-    lat = np.degrees(np.arcsin((RE * RE - r2) / (RE * RE + r2)))
+    lat = latitude(x, y)
     lon = np.degrees(np.arctan2(y, x)) + 90.0 + LONC
     fj, fi = (lat + 90.0) / step, (lon % 360.0) / step
     j, i = np.minimum(fj.astype(int), z.shape[0] - 2), fi.astype(int)
@@ -84,17 +90,19 @@ def without_shortest(h):
 
 
 def without_cliffs(h):
-    """Ease every step higher than STEEPEST between neighbours.  Both ends move by the same amount, so
-    that the land keeps its volume."""
+    """Ease every step higher than STEEPEST between neighbours in the south.  Both ends move by the
+    same amount, so that the land keeps its volume."""
     h = h.copy()
+    south = latitude(*np.meshgrid((I0 + np.arange(NX)) * DX, (J0 + np.arange(NY)) * DX)) < SOUTH
     worst = STEEPEST
     while worst >= 1:
         worst = 0.0
-        for a in (h, h.T):                      # steps along y, then along x
+        for a, s in ((h, south), (h.T, south.T)):       # steps along y, then along x
             for first in (0, 1):                # every second step at a time: no point moves twice
                 low, high = a[first:-1:2], a[first + 1::2]
                 over = high - low
                 over -= np.clip(over, -STEEPEST, STEEPEST)
+                over *= s[first:-1:2] & s[first + 1::2]
                 low += over / 2
                 high -= over / 2
                 worst = max(worst, np.abs(over).max())
