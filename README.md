@@ -20,8 +20,9 @@ and it will not reproduce the original's numbers.
 * tells rain, snow, sleet and freezing rain apart
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
   or today's weather, taken from NOAA's GFS analysis
-* makes a live 48-hour forecast twice a day on GitHub Actions, publishes it with GitHub
-  Pages, and keeps a track record of how each forecast turned out, with the errors of
+* makes a live 48-hour forecast every three hours on GitHub Actions, with a chart for every
+  hour, and publishes it with GitHub Pages
+* keeps a track record of how the forecasts from 00 and 12 UTC turned out, with the errors of
   the original mode and of the GFS itself from the same start beside it
 
 ## Quick start
@@ -43,7 +44,8 @@ analyses for a new start time (about 5 s) and adds it to the list.
 The chart called **Precip type** shows what the precipitation falls as: rain, snow, sleet
 or freezing rain. Each type has its own colour and the symbol that weather maps use for it.
 The colour is the type that most of the precipitation since the chart before fell as, and
-the shade is the amount. Pointing at a place lists the amount of each type there.
+the shade is the amount. Where the charts are an hour apart, that is the past hour, and the
+shades begin at smaller amounts. Pointing at a place lists the amount of each type there.
 
 The page calls the two modes of the model **Updated NGM** (the modern mode) and **Original
 NGM** (the original mode). "Model version" chooses the one for the next run, and the label
@@ -53,7 +55,9 @@ unless "Grids" says otherwise. A coarser set makes a quicker forecast.
 The dark bar under the map is the player. Play runs through the forecast, and Earlier and
 Later, or the left and right arrow keys, go one chart back or on; holding a key down runs
 through it too. The bar stays at the bottom of the window while the map is on screen, and
-its time axis covers the whole forecast: a white mark is a chart you can look at now.
+its time axis covers the whole forecast: a white mark is a chart you can look at now. There
+is a chart for every hour. Each is what the model had computed at that hour, and nothing is
+interpolated between charts further apart.
 
     python3 server.py --host 0.0.0.0 --port 8080     # reachable from other machines
 
@@ -106,29 +110,43 @@ forecast after that is the model's own.
 
 ## Live forecasts
 
-`.github/workflows/live-forecast.yml` runs the model on GitHub's machines twice a day,
-from the 00 and 12 UTC analyses, which are out at about 03:30 and 15:30 UTC. The job
-looks for a new analysis every hour, because GitHub often starts scheduled jobs late.
-An hour with nothing new stops after a few seconds. The first pass that finds a new
-analysis takes three to four minutes, and none of it costs anything for a public
-repository. That pass
+`.github/workflows/live-forecast.yml` runs the model on GitHub's machines every three hours
+and stores a chart for every hour of the 48. None of it costs anything for a public
+repository.
 
-1. fetches the newest GFS analysis and runs the 48-hour forecast from it;
-2. runs the original mode from the same analysis, so that the two can be compared;
-3. scores every stored forecast whose hours have passed against the GFS analyses for
-   those times, and adds the scores to the track record, with those of the GFS's own
-   forecasts from the same starts;
-4. keeps the six newest forecasts in full (three days) and drops older ones, whose
-   scores stay in the record;
+NOAA makes a GFS analysis only every six hours, for 00, 06, 12 and 18 UTC, and it is out three
+and a half hours later, together with the first hours of the GFS's own forecast. Each start
+takes the newest of these that there is:
+
+| start | begins from | made at about |
+|------|------|------|
+| 03, 09, 15 and 21 UTC | the GFS's forecast for 3 hours after its last analysis | half an hour to an hour after the start |
+| 06 and 18 UTC | the GFS's forecast for 6 hours after its last analysis | up to half an hour after the start |
+| 00 and 12 UTC | the same, and once more from the analysis when that is out | up to half an hour after the start, and again three and a half to four hours after it |
+
+So there is a newer forecast every three hours, but new observations come in only every six.
+"What a start between two analyses is worth", below, has the numbers.
+
+A pass of the job
+
+1. fetches the GFS data and runs the 48-hour forecasts that are due;
+2. runs the original mode from the 00 and 12 UTC analyses, so that the two can be compared;
+3. scores the stored forecasts from the 00 and 12 UTC analyses whose hours have passed against
+   the GFS analyses for those times, and adds the scores to the track record, with those of the
+   GFS's own forecasts from the same starts;
+4. keeps the eight newest forecasts (one day) and the six newest from the 00 and 12 UTC analyses
+   (three days), and drops older ones, whose scores stay in the record. The newest four keep
+   their hourly charts, the others one for every third hour;
 5. publishes the page with the forecasts to GitHub Pages.
 
 The page then opens on the latest forecast, at the chart nearest to the present. Earlier
-forecasts stay in the list with their scores and error maps, and "Live track record"
-shows the average error at each lead time over every forecast scored so far. A forecast
-is stored once and never recomputed, so the record shows what the model said at the
-time, whatever is changed in the model later. The modern mode got higher mountains and
-then finer grids at the end of December 2026 (see "Upgrades to the modern mode"), so its
-errors from before and after that do not come from the same model.
+forecasts stay in the list with their scores and error maps. "Live track record" shows the
+average error at each lead time over every forecast scored so far. Only those from the 00 and 12
+UTC analyses count there and in the plot, so that the record goes on as it began, and all three
+models in it start from the same data. Such a forecast is stored once and never recomputed: the
+record shows what the model said at the time, whatever is changed in the model later. The modern
+mode got higher mountains and then finer grids at the end of December 2026 (see "Upgrades to the
+modern mode"), so its errors from before and after that do not come from the same model.
 
 The plot under the map follows the error of both modes over time, with that of the GFS for
 comparison. The page calls the modes Original NGM and Updated NGM; the second is the modern
@@ -155,18 +173,31 @@ Actions**. The next run publishes the site at `https://<user>.github.io/<reposit
 To start a run by hand, open the **Actions** tab, choose **Live forecast** and press
 **Run workflow**.
 
+**The clock.** GitHub leaves out most runs of a schedule. Of the hourly ones of this job it
+started four or five a day in December 2026, on average nearly six hours apart, which is not
+enough for a forecast every three hours. `.github/workflows/clock.yml` keeps time instead. Each
+of its runs waits for half an hour, looks whether a forecast is due, starts the job above if one
+is, and starts the next run of itself. GitHub does the waiting, and no machine is kept busy. It
+takes one more setting, which only the owner of the repository can make:
+
+1. Open **Settings**, then **Environments**, and press **New environment**. Name it `clock` and
+   press **Configure environment**.
+2. Tick **Wait timer**, enter 30 minutes and press **Save protection rules**.
+3. Open the **Actions** tab, choose **Forecast clock** and press **Run workflow**.
+
+Without the wait timer the clock does not go on by itself, and the forecasts come when GitHub
+happens to start the schedule. To stop the clock, choose **Forecast clock** on the Actions tab
+and disable the workflow in the menu with the three dots.
+
 Things to know:
 
 * The forecasts and the track record live on a branch called `forecast-data`, as a single
-  commit that is replaced on every run, so the repository does not grow. Deleting that
+  commit that is replaced with every forecast, so the repository does not grow. Deleting that
   branch erases the track record.
-* GitHub starts scheduled jobs late when it is busy, sometimes by hours, and now and
-  then skips one. That is why the job looks every hour: a forecast appears with the
-  first pass that GitHub starts after the analysis is out, and a start that was missed
-  altogether is filled in by the next run. For a forecast right away, use **Run
-  workflow**.
-* GitHub pauses the schedule of a repository that sees no activity for 60 days. The job
-  renews itself on every run to prevent that. If it is ever paused all the same, GitHub
+* A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
+  or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
+* GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
+  renew themselves to prevent that. If one is ever paused all the same, GitHub
   sends an email, and the **Enable workflow** button on the Actions tab restarts it.
 * Scores are against the GFS analysis, on a 1 degree grid, over the area of the 1985 grid C
   north of 20N. That is a fair test of the large-scale pattern, not of local weather.
@@ -899,14 +930,15 @@ analyses). Both are taken on a 91 km grid over the 1985 grid C:
                 published tables, the precipitation types and the mountains (make check)
     web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
-                twice-daily forecast, its scores and the published site), live_check.py
-                (the hourly look for a new analysis), pack_web.py,
+                three-hourly forecasts, their scores and the published site), live_check.py
+                (the look for a forecast that is due), pack_web.py,
                 track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
                 ngm_terrain.c), wasm_test.mjs, lw_table82.py (checks the original numerics
                 against Phillips's table of wave speeds)
     cases/      starting data, one folder per case
     server.py   the website's server
-    .github/workflows/live-forecast.yml    the schedule for the live forecasts
+    .github/workflows/live-forecast.yml    makes and publishes the live forecasts
+    .github/workflows/clock.yml            starts them on time
 
 `make wasm` rebuilds `web/ngm.wasm` and needs clang with the wasm32 target and lld.
 

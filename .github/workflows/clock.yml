@@ -1,0 +1,76 @@
+name: Forecast clock
+
+# Starts the live forecasts on time.
+#
+# GitHub leaves out most runs of a schedule: of the hourly ones in live-forecast.yml it started
+# four or five a day in December 2026, which is not enough for a forecast every three hours.
+# This workflow keeps its own time. Each run waits for half an hour, looks whether a forecast is
+# due, starts "Live forecast" if one is, and then starts the next run of itself.
+#
+# The waiting is done by GitHub, and no machine is kept busy meanwhile. It takes an environment
+# with a wait timer, which only the owner of the repository can make, once:
+#   Settings > Environments > New environment, name: clock > Wait timer: 30 minutes > Save
+# Without it a run looks once and does not start another, so nothing goes round in circles.
+#
+# To stop the clock: Actions > Forecast clock > "..." > Disable workflow.
+
+on:
+  schedule:
+    # sets the clock going again if it has ever stopped; while it runs, these change nothing
+    - cron: '13 */2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/clock.yml']
+
+permissions:
+  contents: read
+  actions: write      # to start the two workflows
+
+concurrency:
+  # one clock at a time
+  group: clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    name: Wait, look and go on
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: clock
+      deployment: false      # it is only there for its wait timer
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Keep the schedules alive
+        # GitHub pauses them after 60 days without a change to the repository, and a paused workflow
+        # cannot be started from here either; one that was disabled by hand stays disabled
+        continue-on-error: true
+        run: |
+          for name in clock.yml live-forecast.yml; do
+            path="repos/$GITHUB_REPOSITORY/actions/workflows/$name"
+            if [ "$(gh api "$path" --jq .state)" = "disabled_inactivity" ]; then gh api -X PUT "$path/enable"; fi
+          done
+
+      - name: Look for a forecast that is due
+        id: look
+        run: python3 tools/live_check.py --repo "$GITHUB_REPOSITORY" --branch forecast-data
+
+      - name: Start the forecast
+        if: steps.look.outputs.go == 'true'
+        run: gh workflow run live-forecast.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: Start the next wait
+        # also after a failed look, such as when the GFS servers cannot be reached
+        if: ${{ !cancelled() }}
+        run: |
+          began=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          waited=$(( ($(date +%s) - $(date -d "$began" +%s)) / 60 ))
+          if [ "$waited" -lt 10 ]; then
+            echo "::warning title=The clock is not set up::Settings > Environments > New environment, name: clock > Wait timer: 30 minutes > Save. Then run this workflow once from the Actions tab."
+          else
+            gh workflow run clock.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi

@@ -166,10 +166,11 @@ def fetch_fields(when, quiet=False, lead=0):
     raise problem
 
 
-def available(when):
-    """True if the analysis for that time can be downloaded now."""
+def available(when, lead=0):
+    """True if the analysis for that time can be downloaded now, or with `lead` the GFS's own forecast
+    for it from that many hours before."""
     for _, pattern in SOURCES:
-        url = file_url(pattern, when)
+        url = file_url(pattern, when - dt.timedelta(hours=lead), lead)
         try:
             rows = read_index(url)
             if any(r["var"] == "TMP" and r["level"] == "2 m above ground" for r in rows):
@@ -189,6 +190,34 @@ def latest_cycle(every=6, now=None):
             return t
         t -= dt.timedelta(hours=every)
     raise NotAvailable("no recent GFS analysis could be found; the servers may be down")
+
+
+def start_lead(when):
+    """The newest GFS data that a forecast can start from at that time, as the number of hours since the
+    analysis behind them: 0 for the analysis itself, 3 or 6 for the GFS's own forecast from the one
+    before.  None if there are none yet."""
+    for lead in (0, 6) if when.hour % 6 == 0 else (when.hour % 6,):
+        if available(when, lead):
+            return lead
+    return None
+
+
+def due(now, hours, stored):
+    """The live forecasts to make now, the newest first, as pairs (start, lead) with the lead of start_lead().
+    There is one start every three hours, and those of the past `hours` that are missing are made up for,
+    beyond the past 12 only those from 00 and 12 UTC, which go into the track record.
+    `stored` holds the forecasts there are: {start as 2026120112: lead}.  One from 00 or 12 UTC that began
+    from a GFS forecast is made again once the analysis is out."""
+    newest, out = now.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=now.hour % 3), []
+    for back in range(0, hours + 1, 3):
+        when = newest - dt.timedelta(hours=back)
+        have, scored = stored.get(when.strftime("%Y%m%d%H")), when.hour % 12 == 0
+        if (have is not None and not (scored and have)) or (back > 12 and not scored):
+            continue
+        lead = start_lead(when)
+        if lead is not None and (have is None or lead < have):
+            out.append((when, lead))
+    return out
 
 
 def write_ngma(path, when, lat, lon, plev, f3, f2):
@@ -232,13 +261,13 @@ def fetch_analysis(when, path, quiet=False, lead=0):
     return source
 
 
-def parse_time(text):
+def parse_time(text, every=6):
     try:
         when = dt.datetime.strptime(text, "%Y-%m-%dT%H")
     except ValueError:
         sys.exit("the time must look like 2026-12-01T12, or be the word latest")
-    if when.hour % 6:
-        sys.exit("GFS analyses exist at 00, 06, 12 and 18 UTC only")
+    if when.hour % every:
+        sys.exit("GFS analyses exist at 00, 06, 12 and 18 UTC only" if every == 6 else "the start must be at a multiple of %d hours UTC" % every)
     return when
 
 
