@@ -95,6 +95,20 @@ typedef double real;
 #define NGM_PKG_MODERN   0   /* this project's own (ngm_phys.c)                                       */
 #define NGM_PKG_ORIGINAL 1   /* the operational NGM's, from the reports that describe it (ngm_phys86.c) */
 
+/* ln(x) for x between 0.25 and 1.3, and exp(y) for y between -1 and 0.3, both to about 1e-10: written out,
+ * because the compiler can then work on several columns at a time */
+static inline double near_log(double x)
+{
+    const double t = (x - 0.8) / (x + 0.8), s = t * t;
+    return -0.22314355131420975577 + 2.0 * t * (1.0 + s * (1.0 / 3 + s * (1.0 / 5 + s * (1.0 / 7 + s * (1.0 / 9 + s * (1.0 / 11
+           + s * (1.0 / 13 + s * (1.0 / 15 + s * (1.0 / 17 + s * (1.0 / 19 + s * (1.0 / 21 + s / 23)))))))))));
+}
+static inline double near_exp(double y)
+{
+    return 1.0 + y * (1.0 + y / 2 * (1.0 + y / 3 * (1.0 + y / 4 * (1.0 + y / 5 * (1.0 + y / 6 * (1.0 + y / 7 * (1.0 + y / 8
+           * (1.0 + y / 9 * (1.0 + y / 10 * (1.0 + y / 11 * (1.0 + y / 12)))))))))));
+}
+
 typedef struct {
     int nx, ny;       /* points                                               */
     int parent;       /* index of the parent grid, -1 for the outermost      */
@@ -138,16 +152,18 @@ typedef struct {
     /* geometry and surface description, [ny*nx] */
     real *lat, *lon, *mapf, *rmap, *map2, *cor, *dmdx, *dmdy;
     real *phis, *land, *z0, *tg, *tdeep, *alb, *wet, *ice;
+    float *fm, *fm2, *fcor, *fmx, *fmy;   /* modern: mapf, map2, cor, dmdx and dmdy in single precision */
+    float *fsun, *fsunc, *fsuns;          /* modern package: sine of the latitude; its cosine times that and the sine of the longitude */
+    int *col, ncol;                       /* the points whose physics this grid does itself */
 
     /* prognostic variables */
     real *ps;                    /* surface pressure (Pa), [ny*nx]               */
     real *u, *v, *th, *q;        /* [nz*ny*nx]; k = 0 is the top layer            */
 
     /* work space */
-    real *ps0, *u0, *v0, *th0, *q0;
-    real *dps, *du, *dv, *dth, *dq;
-    real *sk, *s1, *phps, *skx, *sky, *w1, *w2;
-    real *thvp, *phip, *div, *wf;
+    real *ps0, *q0;              /* surface pressure and moisture before the step  */
+    real *dps, *sk, *s1, *phps, *w1, *w2;
+    real *thvp, *phip, *wf;
 
     /* accumulated diagnostics, [ny*nx] */
     real *prec, *precc;          /* total and convective precipitation (mm)       */
@@ -168,7 +184,7 @@ typedef struct {
     real *sponge;                /* weight of the extra smoothing near the equator */
 
     /* nest boundary band */
-    int nband;
+    int nband, nspec;            /* points of the band; the first nspec are the prescribed rows */
     int *bidx, *bdist;
     real *bold, *bnew;
     /* parent points covered by a nest (their own physics is skipped) */
@@ -188,6 +204,7 @@ typedef struct {
     real *cmix;                            /* exchange coefficients for momentum, from the physics */
     real *mapu, *mapv, *mapc;              /* map factor averaged to the u, v and centre points */
     real *hu, *hv, *hc;                    /* surface pressure averaged likewise            */
+    real *u0, *v0, *du, *dth, *div;        /* work space */
     unsigned char *fch, *fcu, *fcv;        /* 1 where an H, u or v point is forecast, 0 where it is
                                               filled from the parent, from a nest or across the equator */
     /* equator symmetry: the points filled from their image in the northern hemisphere */
@@ -209,6 +226,7 @@ typedef struct {
     double thmean[NGM_NZMAX];   /* hemispheric mean potential temperature at the start, for cfg.hold_mean */
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
+    struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
 } NgmModel;
 
 /* lat-lon pressure-level analysis handed to ngm_init_analysis */
@@ -253,14 +271,18 @@ void   ngm_step(NgmModel *M);                           /* one outermost-grid ti
 void   ngm_sync_grids(NgmModel *M);                     /* make nests and parents agree  */
 void   ngm_xy_to_latlon(const NgmModel *M, double x, double y, double *lat, double *lon);
 void   ngm_latlon_to_xy(const NgmModel *M, double lat, double lon, double *x, double *y);
-void   ngm_apply_bc(NgmModel *M, NgmGrid *g, double frac);
 void   ngm_merge_terrain(NgmModel *M);
 void   ngm_equator_fill(NgmGrid *g, real *f);
 double ngm_qsat(double T, double p);
 void   ngm_hydrostatic(NgmModel *M, NgmGrid *g);   /* fills thvp, phip, sk, s1 */
 void   ngm_hydrostatic_at(const NgmModel *M, int n2, const real *ps, const real *th, const real *q, const real *phis,
                           real *sk, real *s1, real *phps, real *thvp, real *phip);
-void   ngm_tendencies(NgmModel *M, NgmGrid *g);    /* fills dps, wf, du, dv, dth, dq */
+void   ngm_vertical_motion(NgmModel *M, NgmGrid *g);   /* fills dps and wf */
+
+/* modern numerics (ngm_rk.c) */
+void   ngm_rk_setup(NgmModel *M);                  /* once every grid exists */
+void   ngm_rk_free(NgmModel *M);
+void   ngm_rk_step(NgmModel *M, NgmGrid *g);       /* one step of the dynamics of one grid, with the filter */
 
 /* original numerics (ngm_lw.c) */
 void   ngm_lw_setup(NgmModel *M, NgmGrid *g);      /* allocate the staggered-grid arrays of one grid */
@@ -286,6 +308,7 @@ int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int da
 
 /* physics */
 void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
+void   ngm_phys_setup(NgmModel *M);              /* the modern package, once every grid exists */
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
 

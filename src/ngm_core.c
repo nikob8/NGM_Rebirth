@@ -33,8 +33,9 @@ void *malloc(size_t n)
 }
 void *calloc(size_t n, size_t m) { void *p = malloc(n * m); if (p) memset(p, 0, n * m); return p; }
 void free(void *p) { (void)p; }
-void *memset(void *d, int c, size_t n) { unsigned char *x = d; while (n--) *x++ = (unsigned char)c; return d; }
-void *memcpy(void *d, const void *s, size_t n) { unsigned char *x = d; const unsigned char *y = s; while (n--) *x++ = *y++; return d; }
+/* with -mbulk-memory these become single instructions */
+void *memset(void *d, int c, size_t n) { return __builtin_memset(d, c, n); }
+void *memcpy(void *d, const void *s, size_t n) { return __builtin_memcpy(d, s, n); }
 int memcmp(const void *a, const void *b, size_t n) { const unsigned char *x = a, *y = b; for (; n--; x++, y++) if (*x != *y) return *x - *y; return 0; }
 void ngm_heap_reset(void) { heap_top = 0; }
 #endif
@@ -220,22 +221,26 @@ static void setup_equator(NgmModel *M, NgmGrid *g)
     }
 }
 
+/* the rows of a nest that its parent has a say in, those that it prescribes first */
 static void setup_band(NgmModel *M, NgmGrid *g)
 {
     const int nx = g->nx, ny = g->ny, nz = M->nz;
     int n = 0;
     for (int pass = 0; pass < 2; pass++) {
         n = 0;
-        for (int j = 0; j < ny; j++)
-            for (int i = 0; i < nx; i++) {
-                int d = i;
-                if (j < d) d = j;
-                if (nx - 1 - i < d) d = nx - 1 - i;
-                if (ny - 1 - j < d) d = ny - 1 - j;
-                if (d >= NGM_NBAND) continue;
-                if (pass) { g->bidx[n] = j * nx + i; g->bdist[n] = d; }
-                n++;
-            }
+        for (int part = 0; part < 2; part++) {
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++) {
+                    int d = i;
+                    if (j < d) d = j;
+                    if (nx - 1 - i < d) d = nx - 1 - i;
+                    if (ny - 1 - j < d) d = ny - 1 - j;
+                    if (d >= NGM_NBAND || (d >= NGM_NSPEC) != part) continue;
+                    if (pass) { g->bidx[n] = j * nx + i; g->bdist[n] = d; }
+                    n++;
+                }
+            if (!part) g->nspec = n;
+        }
         if (!pass) {
             g->bidx = (int *)malloc(sizeof(int) * n);
             g->bdist = (int *)malloc(sizeof(int) * n);
@@ -297,12 +302,11 @@ NgmModel *ngm_create(const NgmConfig *c)
         size_t n2 = (size_t)g->nx * g->ny, n3 = n2 * nz;
         real **a2[] = { &g->lat, &g->lon, &g->mapf, &g->rmap, &g->map2, &g->cor, &g->dmdx, &g->dmdy,
                         &g->phis, &g->land, &g->z0, &g->tg, &g->tdeep, &g->alb, &g->wet, &g->ice,
-                        &g->ps, &g->ps0, &g->dps, &g->sk, &g->s1, &g->phps, &g->skx, &g->sky,
-                        &g->w1, &g->w2, &g->prec, &g->precc, &g->frozen[0], &g->frozen[1], &g->frozen[2],
+                        &g->ps, &g->ps0, &g->dps, &g->sk, &g->s1, &g->phps, &g->w1, &g->w2,
+                        &g->prec, &g->precc, &g->frozen[0], &g->frozen[1], &g->frozen[2],
                         &g->cldfrac, &g->shf, &g->lhf };
         for (size_t i = 0; i < sizeof(a2) / sizeof(a2[0]); i++) *a2[i] = ralloc(n2);
-        real **a3[] = { &g->u, &g->v, &g->th, &g->q, &g->u0, &g->v0, &g->th0, &g->q0,
-                        &g->du, &g->dv, &g->dth, &g->dq, &g->thvp, &g->phip, &g->div };
+        real **a3[] = { &g->u, &g->v, &g->th, &g->q, &g->q0, &g->thvp, &g->phip };
         for (size_t i = 0; i < sizeof(a3) / sizeof(a3[0]); i++) *a3[i] = ralloc(n3);
         if (c->package == NGM_PKG_ORIGINAL) { g->radh = ralloc(n3); g->swnet = ralloc(n2); g->lwdn = ralloc(n2); }
         g->wf = ralloc(n2 * (nz + 1));
@@ -321,6 +325,8 @@ NgmModel *ngm_create(const NgmConfig *c)
                 p->covered[(g->pj0 + j / 2) * p->nx + g->pi0 + i / 2] = 1;
     }
     if (c->numerics == NGM_NUM_ORIGINAL) ngm_lw_finish_setup(M);
+    else ngm_rk_setup(M);
+    if (c->package == NGM_PKG_MODERN) ngm_phys_setup(M);
     return M;
 }
 
@@ -332,14 +338,17 @@ void ngm_destroy(NgmModel *M)
         NgmGrid *g = &M->g[gi];
         real *a[] = { g->lat, g->lon, g->mapf, g->rmap, g->map2, g->cor, g->dmdx, g->dmdy, g->phis, g->land,
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
-                      g->phps, g->skx, g->sky, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
+                      g->phps, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
                       g->cldfrac, g->shf, g->lhf,
-                      g->u, g->v, g->th, g->q, g->u0, g->v0, g->th0, g->q0, g->du, g->dv, g->dth, g->dq,
-                      g->thvp, g->phip, g->div, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
+                      g->u, g->v, g->th, g->q, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
         free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bdist); free(g->covered);
+        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns };
+        for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
+        free(g->col);
         if (g->ud) ngm_lw_free(g);
     }
+    ngm_rk_free(M);
     free(M);
 #else
     (void)M;
@@ -457,12 +466,6 @@ static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
     }
 }
 
-void ngm_apply_bc(NgmModel *M, NgmGrid *g, double frac)
-{
-    if (g->parent < 0) equator_bc(M, g);
-    else nest_bc(M, g, frac, 0);
-}
-
 /* nest -> parent: full-weighting average of the nine fine points around each coincident point */
 static inline double restrict9(const real *f, int nx)
 {
@@ -559,12 +562,6 @@ static void column_terms_at(int n2, const real *restrict ps, const real *restric
     }
 }
 
-static void column_terms(NgmModel *M, NgmGrid *g)
-{
-    (void)M;
-    column_terms_at(g->nx * g->ny, g->ps, g->phis, g->sk, g->s1, g->phps);
-}
-
 /* the hydrostatic relation for any set of n2 columns: fills sk, s1, phps, thvp and phip */
 void ngm_hydrostatic_at(const NgmModel *M, int n2, const real *ps, const real *th3, const real *q3, const real *phis,
                         real *restrict sk, real *restrict s1, real *restrict phps, real *thvp, real *phip)
@@ -596,201 +593,42 @@ void ngm_hydrostatic(NgmModel *M, NgmGrid *g)
     ngm_hydrostatic_at(M, g->nx * g->ny, g->ps, g->th, g->q, g->phis, g->sk, g->s1, g->phps, g->thvp, g->phip);
 }
 
-void ngm_tendencies(NgmModel *M, NgmGrid *g)
+/* the change of surface pressure, into dps, and sigma-dot times surface pressure at the interfaces, into wf */
+void ngm_vertical_motion(NgmModel *M, NgmGrid *g)
 {
-    const int nx = g->nx, ny = g->ny, nz = M->nz, n2 = nx * ny;
+    const int nx = g->nx, ny = g->ny, nz = M->nz;
+    const size_t n2 = (size_t)nx * ny;
     const double c1 = (2.0 / 3.0) / g->dx, c2 = (1.0 / 12.0) / g->dx;
-    real *restrict ps = g->ps, *restrict sk = g->sk;
-
-    ngm_hydrostatic(M, g);
-
-    /* gradient of (ps/p0)^kappa */
-    for (int j = 2; j < ny - 2; j++)
-        for (int i = 2; i < nx - 2; i++) {
-            int ij = j * nx + i;
-            g->skx[ij] = DX4(sk);
-            g->sky[ij] = DY4(sk);
-        }
-
-    /* mass divergence in each layer */
-#ifdef _OPENMP
-#pragma omp parallel for
-#endif
+    real *us = g->w1, *vs = g->w2, *wf = g->wf;
+    memset(wf, 0, sizeof(real) * n2 * (nz + 1));
     for (int k = 0; k < nz; k++) {
-        const real *u = g->u + (size_t)k * n2, *v = g->v + (size_t)k * n2;
-        real *restrict dv = g->div + (size_t)k * n2;
-        /* use the tendency arrays of this layer as scratch for the mass fluxes */
-        real *restrict us = g->du + (size_t)k * n2, *restrict vs = g->dv + (size_t)k * n2;
-        const real *rm = g->rmap, *m2 = g->map2;
-        for (int ij = 0; ij < n2; ij++) {
-            double f = ps[ij] * rm[ij];
+        const real *u = g->u + k * n2, *v = g->v + k * n2;
+        for (size_t ij = 0; ij < n2; ij++) {
+            const double f = g->ps[ij] * g->rmap[ij];
             us[ij] = f * u[ij];
             vs[ij] = f * v[ij];
         }
         for (int j = 2; j < ny - 2; j++)
             for (int i = 2; i < nx - 2; i++) {
-                int ij = j * nx + i;
-                dv[ij] = m2[ij] * (DX4(us) + DY4(vs));
+                const size_t ij = (size_t)j * nx + i;
+                const real *w = wf + k * n2 + ij;
+                wf[(k + 1) * n2 + ij] = w[0] + g->map2[ij] * (DX4(us) + DY4(vs)) * M->dsig[k];      /* mass divergence so far */
             }
     }
-
-    /* surface pressure tendency and sigma-dot at the interfaces */
-    for (int j = 2; j < ny - 2; j++)
-        for (int i = 2; i < nx - 2; i++) {
-            int ij = j * nx + i;
-            double s = 0;
-            for (int k = 0; k < nz; k++) s += g->div[(size_t)k * n2 + ij] * M->dsig[k];
-            g->dps[ij] = -s;
-            double acc = 0;
-            g->wf[ij] = 0;
-            for (int k = 0; k < nz - 1; k++) {
-                acc += g->div[(size_t)k * n2 + ij] * M->dsig[k];
-                g->wf[(size_t)(k + 1) * n2 + ij] = M->sigh[k + 1] * s - acc;
-            }
-            g->wf[(size_t)nz * n2 + ij] = 0;
-        }
-
-#ifdef _OPENMP
-#pragma omp parallel for
-#endif
-    for (int k = 0; k < nz; k++) {
-        const size_t o = (size_t)k * n2;
-        const real *restrict u = g->u + o, *restrict v = g->v + o, *restrict th = g->th + o, *restrict q = g->q + o;
-        const int km = k > 0 ? -n2 : 0, kp = k < nz - 1 ? n2 : 0;
-        const real *restrict tv = g->thvp + o, *restrict ph = g->phip + o;
-        const real *restrict wt = g->wf + o, *restrict wb = g->wf + o + n2;
-        real *restrict du = g->du + o, *restrict dv = g->dv + o, *restrict dth = g->dth + o, *restrict dq = g->dq + o;
-        const real *restrict mp = g->mapf, *restrict cor = g->cor, *restrict dmdx = g->dmdx, *restrict dmdy = g->dmdy;
-        const real *restrict skx = g->skx, *restrict sky = g->sky;
-        const double pgc = NGM_CP * M->ck[k], rds = 0.5 / M->dsig[k];
-        const double bt = M->upw[k], bb = M->upw[k + 1];
-        for (int j = 2; j < ny - 2; j++) {
-            for (int i = 2; i < nx - 2; i++) {
-                const int ij = j * nx + i;
-                const double uu = u[ij], vv = v[ij], m = mp[ij];
-                const double r = rds / ps[ij];
-                /* vertical advection, weighted towards the upstream side of each interface */
-                const double a = (wb[ij] - bb * fabs(wb[ij])) * r, b = (wt[ij] + bt * fabs(wt[ij])) * r;
-                const double fs = cor[ij] + uu * dmdy[ij] - vv * dmdx[ij];
-                const double pg = pgc * tv[ij];
-                du[ij] = -m * (uu * DX4(u) + vv * DY4(u)) - (a * (u[ij + kp] - uu) + b * (uu - u[ij + km]))
-                         + fs * vv - m * (DX4(ph) + pg * skx[ij]);
-                dv[ij] = -m * (uu * DX4(v) + vv * DY4(v)) - (a * (v[ij + kp] - vv) + b * (vv - v[ij + km]))
-                         - fs * uu - m * (DY4(ph) + pg * sky[ij]);
-                dth[ij] = -m * (uu * DX4(th) + vv * DY4(th)) - (a * (th[ij + kp] - th[ij]) + b * (th[ij] - th[ij + km]));
-                dq[ij] = -m * (uu * DX4(q) + vv * DY4(q)) - (a * (q[ij + kp] - q[ij]) + b * (q[ij] - q[ij + km]));
-            }
-        }
+    for (size_t ij = 0; ij < n2; ij++) {
+        const double s = wf[nz * n2 + ij];
+        g->dps[ij] = -s;
+        for (int k = 1; k <= nz; k++) wf[k * n2 + ij] = k < nz ? M->sigh[k] * s - wf[k * n2 + ij] : 0.0;
     }
-}
-
-/* fourth-order filter.  It works along the sigma surfaces, which slope with the ground, and must not
- * mix the air of valleys and mountains there.  So surface pressure and temperature are filtered as
- * departures from the reference atmosphere, which leaves an atmosphere at rest alone, and moisture with
- * a correction for the change of pressure along the surface.  Without that correction the filter
- * carries moist air up the slopes and rains it out on the mountains. */
-static void filter4(NgmModel *M, NgmGrid *g)
-{
-    const int nx = g->nx, ny = g->ny, nz = M->nz, n2 = nx * ny;
-    const double k4 = M->cfg.k4;
-    if (k4 <= 0) return;
-    real *restrict t1 = g->w1, *restrict t2 = g->w2;
-    real *restrict lnp = g->skx, *restrict flnp = g->sky;      /* free until the next tendencies */
-#define D4(f) ((f)[ij - 2] + (f)[ij + 2] + (f)[ij - 2 * nx] + (f)[ij + 2 * nx] \
-               - 4.0 * ((f)[ij - 1] + (f)[ij + 1] + (f)[ij - nx] + (f)[ij + nx]) + 12.0 * (f)[ij])
-#define D2(f) ((f)[ij - 1] + (f)[ij + 1] + (f)[ij - nx] + (f)[ij + nx] - 4.0 * (f)[ij])
-    const real *sp = g->sponge;
-    const double k2 = 0.03;
-    column_terms(M, g);
-    for (int ij = 0; ij < n2; ij++) lnp[ij] = log(g->ps[ij]);
-    /* surface pressure, through the surface geopotential departure */
-    for (int j = 2; j < ny - 2; j++)
-        for (int i = 2; i < nx - 2; i++) {
-            int ij = j * nx + i;
-            t2[ij] = D4(g->phps);
-            flnp[ij] = D4(lnp);
-            if (sp && sp[ij] > 0) {
-                t2[ij] -= (k2 / k4) * sp[ij] * D2(g->phps);
-                flnp[ij] -= (k2 / k4) * sp[ij] * D2(lnp);
-            }
-        }
-    for (int j = 2; j < ny - 2; j++)
-        for (int i = 2; i < nx - 2; i++) {
-            int ij = j * nx + i;
-            g->ps[ij] -= k4 * t2[ij] * g->ps[ij] / (NGM_RD * (NGM_TREF_B + NGM_TREF_A * g->s1[ij]));
-        }
-    for (int k = 0; k < nz; k++) {
-        real *fld[4] = { g->u + (size_t)k * n2, g->v + (size_t)k * n2, g->th + (size_t)k * n2, g->q + (size_t)k * n2 };
-        const double a = NGM_TREF_A * M->sg1[k], rck = 1.0 / M->ck[k];
-        for (int f = 0; f < 4; f++) {
-            real *restrict x = fld[f];
-            if (f == 2) {
-                for (int ij = 0; ij < n2; ij++) t1[ij] = x[ij] - (NGM_TREF_B + a * g->s1[ij]) * rck / g->sk[ij];
-            } else {
-                for (int ij = 0; ij < n2; ij++) t1[ij] = x[ij];
-            }
-            for (int j = 2; j < ny - 2; j++)
-                for (int i = 2; i < nx - 2; i++) {
-                    int ij = j * nx + i;
-                    t2[ij] = D4(t1);
-                    if (sp && sp[ij] > 0) t2[ij] -= (k2 / k4) * sp[ij] * D2(t1);
-                }
-            if (f == 3) {
-                /* less what comes from the pressure alone: dq/dln(p) in the column, times the filter on ln(p) */
-                const int up = k > 0, dn = k < nz - 1;
-                const real *above = x - up * n2, *below = x + dn * n2;
-                const double r = 1.0 / log(M->sigf[k + dn] / M->sigf[k - up]);
-                for (int j = 2; j < ny - 2; j++)
-                    for (int i = 2; i < nx - 2; i++) {
-                        int ij = j * nx + i;
-                        t2[ij] -= r * (below[ij] - above[ij]) * flnp[ij];
-                    }
-            }
-            for (int j = 2; j < ny - 2; j++)
-                for (int i = 2; i < nx - 2; i++) {
-                    int ij = j * nx + i;
-                    x[ij] -= k4 * t2[ij];
-                }
-            if (f == 3)
-                for (int ij = 0; ij < n2; ij++) if (x[ij] < 0) x[ij] = 0;
-        }
-    }
-#undef D4
-#undef D2
 }
 
 static void step_grid(NgmModel *M, NgmGrid *g)
 {
-    const int nx = g->nx, ny = g->ny, nz = M->nz, n2 = nx * ny;
-    const size_t n3 = (size_t)n2 * nz;
-    const int ns = M->cfg.nstage;
+    const size_t n2 = (size_t)g->nx * g->ny;
+    /* the convection works with the moisture that a step gathers */
     memcpy(g->ps0, g->ps, sizeof(real) * n2);
-    memcpy(g->u0, g->u, sizeof(real) * n3);
-    memcpy(g->v0, g->v, sizeof(real) * n3);
-    memcpy(g->th0, g->th, sizeof(real) * n3);
-    memcpy(g->q0, g->q, sizeof(real) * n3);
-    for (int s = 0; s < ns; s++) {
-        const double frac = 1.0 / (ns - s), a = g->dt * frac;
-        ngm_tendencies(M, g);
-        for (int j = 2; j < ny - 2; j++)
-            for (int i = 2; i < nx - 2; i++) {
-                int ij = j * nx + i;
-                g->ps[ij] = g->ps0[ij] + a * g->dps[ij];
-            }
-        for (int k = 0; k < nz; k++) {
-            const size_t o = (size_t)k * n2;
-            for (int j = 2; j < ny - 2; j++)
-                for (int i = 2; i < nx - 2; i++) {
-                    size_t ij = o + j * nx + i;
-                    g->u[ij] = g->u0[ij] + a * g->du[ij];
-                    g->v[ij] = g->v0[ij] + a * g->dv[ij];
-                    g->th[ij] = g->th0[ij] + a * g->dth[ij];
-                    g->q[ij] = g->q0[ij] + a * g->dq[ij];
-                }
-        }
-        ngm_apply_bc(M, g, frac);
-    }
-    filter4(M, g);
+    memcpy(g->q0, g->q, sizeof(real) * n2 * M->nz);
+    ngm_rk_step(M, g);
     if (M->cfg.physics) ngm_physics(M, g);
     if (g->parent < 0) equator_bc(M, g);
     else nest_bc(M, g, 1.0, 1);

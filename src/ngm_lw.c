@@ -352,7 +352,8 @@ void ngm_lw_setup(NgmModel *M, NgmGrid *g)
     const size_t n2 = (size_t)nx * ny, n3 = n2 * nz;
     real **a2[] = { &g->psh, &g->phisc, &g->skc, &g->mapu, &g->mapv, &g->mapc, &g->hu, &g->hv, &g->hc };
     for (size_t i = 0; i < sizeof(a2) / sizeof(a2[0]); i++) *a2[i] = ralloc(n2);
-    real **a3[] = { &g->ud, &g->vd, &g->thh, &g->qh, &g->uh, &g->vh, &g->rtc, &g->phipc, &g->fx, &g->fy, &g->cmix };
+    real **a3[] = { &g->ud, &g->vd, &g->thh, &g->qh, &g->uh, &g->vh, &g->rtc, &g->phipc, &g->fx, &g->fy, &g->cmix,
+                    &g->u0, &g->v0, &g->du, &g->dth, &g->div };
     for (size_t i = 0; i < sizeof(a3) / sizeof(a3[0]); i++) *a3[i] = ralloc(n3);
     g->fch = (unsigned char *)calloc(n2, 1);
     g->fcu = (unsigned char *)calloc(n2, 1);
@@ -417,7 +418,8 @@ void ngm_lw_free(NgmGrid *g)
 {
 #ifndef NGM_WASM
     real *a[] = { g->ud, g->vd, g->psh, g->thh, g->qh, g->uh, g->vh, g->phisc, g->skc, g->rtc, g->phipc,
-                  g->fx, g->fy, g->cmix, g->mapu, g->mapv, g->mapc, g->hu, g->hv, g->hc, g->ghw, g->guw, g->gvw };
+                  g->fx, g->fy, g->cmix, g->mapu, g->mapv, g->mapc, g->hu, g->hv, g->hc, g->ghw, g->guw, g->gvw,
+                  g->u0, g->v0, g->du, g->dth, g->div };
     for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
     int *b[] = { g->ghdst, g->ghsrc, g->gudst, g->gusu, g->gusv, g->gvdst, g->gvsu, g->gvsv };
     for (size_t i = 0; i < sizeof(b) / sizeof(b[0]); i++) free(b[i]);
