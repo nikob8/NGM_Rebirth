@@ -1,7 +1,8 @@
 name: Live forecast
 
-# Twice a day: fetch the newest GFS analysis, run the 48 hour forecast, score the
-# forecasts whose hours have passed, and publish the site to GitHub Pages.
+# Twice a day: fetch the newest GFS analysis, run the 48 hour forecast and the original
+# NGM's from the same start, score the forecasts whose hours have passed, and publish the
+# site to GitHub Pages.
 #
 # The schedule looks every hour, because GitHub often starts scheduled runs late,
 # sometimes by hours. An hour with nothing new stops after a few seconds; the first
