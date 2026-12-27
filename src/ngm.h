@@ -129,7 +129,7 @@ typedef struct {
     int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
     int    nstage;     /* modern: Runge-Kutta stages (3 or 4)                  */
     int    terrain;    /* NGM_TERRAIN_MEAN or NGM_TERRAIN_SMOOTH; ngm_set_numerics picks the one that belongs to the numerics */
-    double k4;         /* modern: fourth-order filter coefficient per step     */
+    double k4;         /* modern: fourth-order filter coefficient per step; the nests get 1.5 times that */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
     int    package;    /* NGM_PKG_MODERN or NGM_PKG_ORIGINAL; ngm_set_numerics picks the one that belongs to the numerics */
@@ -263,7 +263,10 @@ enum {
 };
 
 /* core */
-void   ngm_default_config(NgmConfig *c, int layout);   /* 0: A only, 1: A+B, 2: A+B+C, 3: 1991 two-grid */
+#define NGM_LAYOUT_1985 2     /* grids A, B and C at 363, 182 and 91 km; 0: A alone, 1: A and B */
+#define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
+#define NGM_LAYOUT_FINE 4     /* A, B and C at 182, 91 and 45 km, for the modern numerics */
+void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics and their usual time step */
 NgmModel *ngm_create(const NgmConfig *c);
 void   ngm_destroy(NgmModel *M);
@@ -312,13 +315,14 @@ void   ngm_phys_setup(NgmModel *M);              /* the modern package, once eve
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
 
-/* mean height of the land (m) around points one grid length of grid C apart (ngm_terrain.c, made by tools/make_terrain.py) */
-#define NGM_TERRAIN_DX 90754.64
-#define NGM_TERRAIN_NX 149
-#define NGM_TERRAIN_NY 128
-#define NGM_TERRAIN_I0 (-66)    /* the first point's place, in grid lengths from the pole */
-#define NGM_TERRAIN_J0 (-110)
-extern const short ngm_terrain[NGM_TERRAIN_NY][NGM_TERRAIN_NX];
+/* tables of the mean height of the land around points one grid length apart (ngm_terrain.c, made by tools/make_terrain.py) */
+typedef struct {
+    double dx;              /* the grid length (m)                                         */
+    int nx, ny, i0, j0;     /* points, and the first one's place in grid lengths from the pole */
+    const short *h;         /* heights (m), [ny*nx]                                        */
+} NgmTerrain;
+#define NGM_NTERRAIN 2
+extern const NgmTerrain ngm_terrain[NGM_NTERRAIN];      /* the coarser one first */
 
 /* precipitation type (ngm_ptype.c), for both packages */
 int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */

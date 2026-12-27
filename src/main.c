@@ -105,17 +105,21 @@ static void usage(void)
          "  --out DIR        where to write frames (default runs/latest)\n"
          "  --hours H        forecast length (default 48)\n"
          "  --every H        hours between output frames (default 3)\n"
-         "  --layout N       0: grid A only, 1: A+B, 2: A+B+C (default), 3: the 1991 two-grid set-up\n"
+         "  --layout N       the grids: 4 for 182, 91 and 45 km (default with the modern numerics),\n"
+         "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
+         "                   the outermost or the outer two of these, 3 for the 1991 set-up, 182 and 91 km\n"
          "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
          "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
          "                   with its smoothing, nesting and layers (Phillips 1979, Hoke et al. 1989)\n"
          "  --package NAME   physics: modern or original (the operational NGM's radiation, boundary layer,\n"
          "                   convection and rain).  Default: the one that goes with the numerics\n"
-         "  --dt S           time step on the outermost grid, seconds (default 480, original 300)\n"
-         "  --terrain NAME   mountains under grids B and C: mean (the mean height of the land around each\n"
+         "  --dt S           time step on the outermost grid, seconds (default 720 for a 363 km grid and\n"
+         "                   360 for a 182 km one; original 300 and 150)\n"
+         "  --terrain NAME   mountains under the nested grids: mean (the mean height of the land around each\n"
          "                   point) or smooth (the starting analysis's, which is coarse, smoothed twice).\n"
          "                   Default: mean with the modern numerics, smooth with the original\n"
-         "  --k4 X           modern: strength of the fourth-order filter (default 0.004)\n"
+         "  --k4 X           modern: strength of the fourth-order filter (default 0.004; the nested grids\n"
+         "                   get 1.5 times that)\n"
          "  --radiation MIN  original physics: minutes between radiation calculations (default 60;\n"
          "                   the NGM used 15 on its finest grid from December 1987)\n"
          "  --hold-mean N    original physics: 1 (default) holds the hemispheric mean temperature of each\n"
@@ -133,7 +137,7 @@ int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
     double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
-    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
+    int layout = -1, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -178,6 +182,7 @@ int main(int argc, char **argv)
     if (hours < 0 || hours > 24 * 30 || every <= 0) { fprintf(stderr, "bad --hours or --every\n"); return 2; }
 
     NgmConfig c;
+    if (layout < 0) layout = numerics == NGM_NUM_ORIGINAL ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE;
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
     if (package >= 0) c.package = package;

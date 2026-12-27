@@ -287,22 +287,42 @@ static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, const int *or
 }
 
 /* Mean height of the land around a point of a nested grid with spacing dx, from the table in
- * ngm_terrain.c.  Points of the table within dx of it count, the nearer the more: on grid C that is
- * the point itself, on grid B nine of them.  Negative where the table does not reach. */
+ * ngm_terrain.c that suits the grid.  Points of the table within dx of it count, the nearer the more: on a
+ * grid with the table's own spacing that is the point itself, on one twice as coarse nine of them.
+ * Negative where the table does not reach. */
 static double mean_height(double x, double y, double dx)
 {
-    const double r = dx > NGM_TERRAIN_DX ? dx / NGM_TERRAIN_DX : 1.0;
-    const double fi = x / NGM_TERRAIN_DX - NGM_TERRAIN_I0, fj = y / NGM_TERRAIN_DX - NGM_TERRAIN_J0;
+    const NgmTerrain *t = ngm_terrain;
+    while (t < ngm_terrain + NGM_NTERRAIN - 1 && t[1].dx > 0.75 * dx) t++;
+    const double r = dx > t->dx ? dx / t->dx : 1.0;
+    const double fi = x / t->dx - t->i0, fj = y / t->dx - t->j0;
     double sum = 0, wsum = 0;
     for (int j = (int)floor(fj - r); j <= fj + r; j++)
         for (int i = (int)floor(fi - r); i <= fi + r; i++) {
             const double wi = 1.0 - fabs(i - fi) / r, wj = 1.0 - fabs(j - fj) / r;
             if (wi < 1e-3 || wj < 1e-3) continue;
-            if (i < 0 || j < 0 || i >= NGM_TERRAIN_NX || j >= NGM_TERRAIN_NY) return -1.0;
-            sum += wi * wj * ngm_terrain[j][i];
+            if (i < 0 || j < 0 || i >= t->nx || j >= t->ny) return -1.0;
+            sum += wi * wj * t->h[j * t->nx + i];
             wsum += wi * wj;
         }
     return sum / wsum;
+}
+
+/* The air above the highest analysed level, at pressure exp(lntop), in one column (layers n2 numbers apart).
+ * The wind is held constant with height up there, and the temperature has to be one that goes with such a wind:
+ * the same everywhere, tmean.  The analysed temperature of the highest level, carried on upwards, will not do.
+ * It is some 30 degrees lower over the pole than elsewhere, so that wind and heights do not balance in the top
+ * layer, and as they adjust, pressure waves of up to 5 hPa run around the hemisphere. */
+static void settle_top(const NgmModel *M, double ps, double lntop, double tmean, real *th, size_t n2)
+{
+    const double sk = pow(ps / NGM_P0, NGM_KAPPA);
+    for (int k = M->nz - 2; k >= 0; k--) {
+        const double lp = log(M->sigf[k] * ps), lq = log(M->sigf[k + 1] * ps), lt = lq > lntop ? lntop : lq;
+        if (lp >= lntop) continue;
+        /* the geopotential between this layer and the one below, and the model's hydrostatic relation turned around */
+        const double below = th[(k + 1) * n2], dphi = NGM_RD * (below * M->ck[k + 1] * sk * (lq - lt) + tmean * (lt - lp));
+        th[k * n2] = 2.0 * dphi / (NGM_CP * (M->ck[k + 1] - M->ck[k]) * sk) - below;
+    }
 }
 
 int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
@@ -318,6 +338,12 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
     double lnp[64], zc[64], tc[64], uc[64], vc[64], qc[64];
     for (int l = 0; l < nl; l++) lnp[l] = log(A->plev[ord[l]] * 100.0);
     const size_t an2 = (size_t)A->nlat * A->nlon;
+    double tmean = 0, wsum = 0;      /* mean temperature of the northern hemisphere at the highest level */
+    for (int j = 0; j < A->nlat; j++) {
+        const double lat = A->lat0 + j * A->dlat, w = lat < 0 ? 0.0 : cos(lat * NGM_D2R);
+        for (int i = 0; i < A->nlon; i++) { tmean += w * A->t[(size_t)ord[0] * an2 + (size_t)j * A->nlon + i]; wsum += w; }
+    }
+    tmean /= wsum;
 
     /* surface description first, so that terrain can be reconciled between grids */
     for (int gi = 0; gi < M->ngrids; gi++) {
@@ -430,6 +456,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 g->u[o] = ug; g->v[o] = vg; g->q[o] = qv;
                 g->th[o] = T / (M->ck[k] * sk);
             }
+            if (M->cfg.numerics == NGM_NUM_MODERN) settle_top(M, ps, lnp[0], tmean, g->th + ij, n2);
             /* surface properties */
             double tair = g->th[(size_t)(nz - 1) * n2 + ij] * M->ck[nz - 1] * sk;
             double ts = A->tsfc ? ll_get(A->tsfc, A->nlon, &w) : tair;

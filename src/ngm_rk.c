@@ -303,7 +303,9 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
     struct NgmWork *W = M->work;
     const int nx = g->nx, ny = g->ny, nz = M->nz;
     const size_t n2 = (size_t)nx * ny;
-    const double k4 = M->cfg.k4 > 0 ? M->cfg.k4 : 0.0, k2 = k4 > 0 ? 0.03 : 0.0;
+    /* the nests need more of it: convection works at the scale of their grid, and at 0.004 per step it can
+     * grow from one step to the next until the forecast breaks down */
+    const double k4 = M->cfg.k4 > 0 ? M->cfg.k4 * (g->parent < 0 ? 1.0 : 1.5) : 0.0, k2 = k4 > 0 ? 0.03 : 0.0;
     const real *sp = g->sponge;                     /* a belt of second-order smoothing next to the equatorial wall */
     columns(M, g, in->ps);
 #ifdef _OPENMP
