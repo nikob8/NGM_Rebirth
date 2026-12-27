@@ -8,8 +8,10 @@ name: Live forecast
 # passes scheduled here, so clock.yml starts this workflow when a forecast is due. The
 # schedule is the reserve: a pass also makes the forecasts that were missed.
 #
-# The forecasts and the track record are kept on the branch named below, as one
-# commit that is replaced on every run, so the repository does not grow.
+# The track record and the forecasts that go into it are kept on the branch named below, as one
+# commit that is replaced on every run. GitHub may keep what was replaced, so everything that is
+# there for a day at most goes into the cache of GitHub Actions instead: the folder "brief", with
+# the hourly charts and the forecasts from the other starts. If the cache is lost, they are made again.
 # One-time set-up: Settings > Pages > Source: "GitHub Actions".
 
 on:
@@ -68,7 +70,7 @@ jobs:
     permissions:
       contents: write     # to save the forecasts on the data branch
       pages: read         # to see whether GitHub Pages is switched on
-      actions: write      # to stop GitHub pausing the schedule after 60 quiet days
+      actions: write      # to drop old caches, and to stop GitHub pausing the schedule after 60 quiet days
     outputs:
       deploy: ${{ steps.plan.outputs.deploy }}
     steps:
@@ -104,6 +106,13 @@ jobs:
             exit 1
           fi
 
+      - name: Get the hourly charts
+        uses: actions/cache/restore@v5
+        with:
+          path: live-data/brief
+          key: charts-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: charts-
+
       - name: Forecast, score and build the site
         id: run
         env:
@@ -112,6 +121,13 @@ jobs:
           # to score. A pull request makes a short test of the same thing.
           BACKFILL: ${{ inputs.backfill || (github.event_name == 'pull_request' && '6') || (steps.data.outputs.first == 'true' && '72') || '24' }}
         run: python3 tools/live_forecast.py --data live-data --site site --cycle "$CYCLE" --backfill "$BACKFILL"
+
+      - name: Save the hourly charts
+        if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: live-data/brief
+          key: charts-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save the forecasts
         if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
@@ -123,12 +139,23 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          # one commit with no parent, holding exactly the contents of live-data
+          # one commit with no parent, holding the contents of live-data without the folder "brief"
           export GIT_INDEX_FILE="$RUNNER_TEMP/live-data-index"
-          git --work-tree=live-data add --all
+          git --work-tree=live-data add --all -- ':(top)' ':(top,exclude)brief'
           tree=$(git write-tree)
           commit=$(git commit-tree "$tree" -m "Forecasts up to $NEWEST")
           git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$DATA_BRANCH"
+
+      - name: Drop the older copies of the hourly charts
+        if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          for id in $(gh api "$caches?key=charts-&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[2:][].id'); do
+            gh api -X DELETE "$caches/$id"
+          done
 
       - name: Decide whether to publish
         id: plan

@@ -191,9 +191,12 @@ and disable the workflow in the menu with the three dots.
 
 Things to know:
 
-* The forecasts and the track record live on a branch called `forecast-data`, as a single
-  commit that is replaced with every forecast, so the repository does not grow. Deleting that
-  branch erases the track record.
+* The track record and the forecasts that go into it live on a branch called `forecast-data`,
+  as a single commit that is replaced with every forecast. Deleting that branch erases the track
+  record. What the page shows for a day at most, the hourly charts and the forecasts from the
+  other starts, is kept in the cache of GitHub Actions instead, because GitHub may never clear
+  away what has been replaced on a branch. If the cache is lost, the forecasts of the past 12
+  hours are made again.
 * A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
   or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
