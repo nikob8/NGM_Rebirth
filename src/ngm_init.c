@@ -286,6 +286,25 @@ static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, const int *or
     }
 }
 
+/* Mean height of the land around a point of a nested grid with spacing dx, from the table in
+ * ngm_terrain.c.  Points of the table within dx of it count, the nearer the more: on grid C that is
+ * the point itself, on grid B nine of them.  Negative where the table does not reach. */
+static double mean_height(double x, double y, double dx)
+{
+    const double r = dx > NGM_TERRAIN_DX ? dx / NGM_TERRAIN_DX : 1.0;
+    const double fi = x / NGM_TERRAIN_DX - NGM_TERRAIN_I0, fj = y / NGM_TERRAIN_DX - NGM_TERRAIN_J0;
+    double sum = 0, wsum = 0;
+    for (int j = (int)floor(fj - r); j <= fj + r; j++)
+        for (int i = (int)floor(fi - r); i <= fi + r; i++) {
+            const double wi = 1.0 - fabs(i - fi) / r, wj = 1.0 - fabs(j - fj) / r;
+            if (wi < 1e-3 || wj < 1e-3) continue;
+            if (i < 0 || j < 0 || i >= NGM_TERRAIN_NX || j >= NGM_TERRAIN_NY) return -1.0;
+            sum += wi * wj * ngm_terrain[j][i];
+            wsum += wi * wj;
+        }
+    return sum / wsum;
+}
+
 int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
 {
     const int nz = M->nz, nl = A->nlev;
@@ -304,6 +323,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
         const size_t n2 = (size_t)g->nx * g->ny;
+        const int mean = M->cfg.terrain == NGM_TERRAIN_MEAN && g->parent >= 0;
         for (size_t ij = 0; ij < n2; ij++) {
             LLW w, wm;
             double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij];
@@ -318,12 +338,16 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 lsm += ws * 0.5 * (ll_get(A->lsm, A->nlon, &wm) - lsm);
                 if (A->ice) ice += ws * 0.5 * (ll_get(A->ice, A->nlon, &wm) - ice);
             }
+            if (mean) {
+                double h = mean_height(g->x0 + (double)(ij % g->nx) * g->dx, g->y0 + (double)(ij / g->nx) * g->dx, g->dx);
+                if (h >= 0) zs = h;
+            }
             g->phis[ij] = NGM_G * (zs > 0 ? zs : 0.0);
             g->land[ij] = lsm;
             g->ice[ij] = ice;
         }
-        /* remove the two-gridlength component the unstaggered grid cannot carry */
-        smooth121(g->phis, g->nx, g->ny, g->w1, gi == 0 ? 1 : 2);
+        /* remove the two-gridlength component the unstaggered grid cannot carry (the table has none) */
+        if (!mean) smooth121(g->phis, g->nx, g->ny, g->w1, gi == 0 ? 1 : 2);
         /* and soften the mountains that stand against the equatorial wall */
         memcpy(g->w2, g->phis, sizeof(real) * n2);
         smooth121(g->w2, g->nx, g->ny, g->w1, 4);

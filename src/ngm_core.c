@@ -68,6 +68,7 @@ void ngm_default_config(NgmConfig *c, int layout)
     set_layers(c, layers_modern);
     c->lonc = -105.0;
     c->numerics = NGM_NUM_MODERN;
+    c->terrain = NGM_TERRAIN_MEAN;
     c->nstage = 4;
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
@@ -108,6 +109,7 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 480.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
+    c->terrain = c->numerics == NGM_NUM_ORIGINAL ? NGM_TERRAIN_SMOOTH : NGM_TERRAIN_MEAN;
 }
 
 /* ------------------------------------------------------------------ */

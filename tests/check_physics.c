@@ -224,6 +224,80 @@ static void check_types(void)
     for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
 }
 
+/* ------------------------------------------------------------------ */
+/* terrain                                                             */
+/* ------------------------------------------------------------------ */
+
+/* An atmosphere at rest, as a starting analysis that knows no mountains.  The modern mode's nests must
+ * have theirs all the same, in the right places, and the original mode none.  Heights are of the country
+ * around each place.  Then the modern mode runs for six hours without physics: the moisture above the
+ * mountains must stay what the air has at that pressure, and not be mixed up from the valleys. */
+static void check_terrain(void)
+{
+    puts("\nTerrain of grid C, m: mean height of the land (roughly what a map shows)");
+    static const struct { const char *place; double lat, lon, low, high; } c[] = {
+        { "Leadville, Colorado",         39.2, -106.3, 2700, 3300 },
+        { "Snowshoe, West Virginia",     38.4,  -80.0,  600,  900 },
+        { "Asheville, North Carolina",   35.6,  -82.6,  600,  900 },
+        { "Wichita, Kansas",             37.7,  -97.3,  350,  450 },
+        { "Chicago, Illinois",           41.9,  -87.8,  150,  230 },
+        { "New Orleans, Louisiana",      30.0,  -90.1,    0,   20 },
+        { "the Atlantic off Bermuda",    34.0,  -66.0,   -5,    5 },
+    };
+    enum { NLAT = 37, NLON = 72, NLEV = 8, N = NLAT * NLON };
+    static const float plev[NLEV] = { 100, 200, 300, 400, 500, 700, 850, 1000 }, tlev[NLEV] = { 215, 219, 230, 243, 254, 271, 280, 287 };
+    static float z[NLEV * N], t[NLEV * N], q[NLEV * N], still[NLEV * N], sea[N], ground[N];
+    double height = 100;
+    for (int k = NLEV - 1; k >= 0; k--) {
+        if (k < NLEV - 1) height += NGM_RD / NGM_G * 0.5 * (tlev[k] + tlev[k + 1]) * log(plev[k + 1] / plev[k]);
+        for (int n = k * N; n < (k + 1) * N; n++) { z[n] = height; t[n] = tlev[k]; q[n] = 0.006 * pow(plev[k] / 1000, 3); }
+    }
+    for (int n = 0; n < N; n++) ground[n] = 287;
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 5, 0, 5, plev, z, t, still, still, q, sea, sea, ground, sea };
+    NgmModel *M[2];
+    for (int n = 0; n < 2; n++) {
+        NgmConfig cfg;
+        ngm_default_config(&cfg, 2);
+        ngm_set_numerics(&cfg, n ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN);
+        cfg.physics = 0;
+        M[n] = ngm_create(&cfg);
+        ngm_init_analysis(M[n], &A);
+    }
+    for (size_t i = 0; i < sizeof c / sizeof *c; i++) {
+        double h[2];
+        for (int n = 0; n < 2; n++) {
+            const NgmGrid *g = &M[n]->g[2];
+            double x, y;
+            ngm_latlon_to_xy(M[n], c[i].lat, c[i].lon, &x, &y);
+            const double fi = (x - g->x0) / g->dx, fj = (y - g->y0) / g->dx, a = fi - floor(fi), b = fj - floor(fj);
+            const real *f = g->phis + (size_t)floor(fj) * g->nx + (size_t)floor(fi);
+            h[n] = ((1 - b) * ((1 - a) * f[0] + a * f[1]) + b * ((1 - a) * f[g->nx] + a * f[g->nx + 1])) / NGM_G;
+        }
+        printf("  %-28s %5.0f  (%.0f to %.0f)", c[i].place, h[0], c[i].low, c[i].high);
+        verdict(h[0] >= c[i].low && h[0] <= c[i].high && h[1] == 0);
+    }
+    const NgmGrid *g = &M[0]->g[2];
+    const int nx = g->nx, low = M[0]->nz - 1;
+    double was = 0, is = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        double sum = 0;
+        int count = 0;
+        for (int j = 9; j < g->ny - 9; j++)
+            for (int i = 9; i < nx - 9; i++) {
+                const int ij = j * nx + i;
+                const double h = g->phis[ij], around = 0.25 * (g->phis[ij - 2] + g->phis[ij + 2] + g->phis[ij - 2 * nx] + g->phis[ij + 2 * nx]);
+                if (h - around < 300 * NGM_G) continue;           /* summits: 300 m above the country around them */
+                sum += g->q[(size_t)low * nx * g->ny + ij] / pow(M[0]->sigf[low] * g->ps[ij] / 1e5, 3) / 0.006;
+                count++;
+            }
+        *(pass ? &is : &was) = sum / count;
+        if (!pass) while (M[0]->time < 6 * 3600) ngm_step(M[0]);
+    }
+    printf("  moisture at the summits after 6 h at rest: %+.1f%%", 100 * (is / was - 1));
+    verdict(fabs(is / was - 1) < 0.03);
+    for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -232,6 +306,7 @@ int main(void)
     check_mixed_layer();
     check_conservation();
     check_types();
+    check_terrain();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

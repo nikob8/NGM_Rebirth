@@ -112,6 +112,9 @@ static void usage(void)
          "  --package NAME   physics: modern or original (the operational NGM's radiation, boundary layer,\n"
          "                   convection and rain).  Default: the one that goes with the numerics\n"
          "  --dt S           time step on the outermost grid, seconds (default 480, original 300)\n"
+         "  --terrain NAME   mountains under grids B and C: mean (the mean height of the land around each\n"
+         "                   point) or smooth (the starting analysis's, which is coarse, smoothed twice).\n"
+         "                   Default: mean with the modern numerics, smooth with the original\n"
          "  --k4 X           modern: strength of the fourth-order filter (default 0.004)\n"
          "  --radiation MIN  original physics: minutes between radiation calculations (default 60;\n"
          "                   the NGM used 15 on its finest grid from December 1987)\n"
@@ -130,7 +133,7 @@ int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
     double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
-    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, hold_mean = -1;
+    int layout = 2, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -155,6 +158,12 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "--package must be modern or original\n"); return 2; }
             i++;
         }
+        else if (!strcmp(a, "--terrain")) {
+            if (!strcmp(v, "mean")) terrain = NGM_TERRAIN_MEAN;
+            else if (!strcmp(v, "smooth")) terrain = NGM_TERRAIN_SMOOTH;
+            else { fprintf(stderr, "--terrain must be mean or smooth\n"); return 2; }
+            i++;
+        }
         else if (!strcmp(a, "--radiation")) { rad = atof(v); i++; }
         else if (!strcmp(a, "--hold-mean")) { hold_mean = atoi(v); i++; }
         else if (!strcmp(a, "--smooth")) { smooth = atof(v); i++; }
@@ -172,6 +181,7 @@ int main(int argc, char **argv)
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
     if (package >= 0) c.package = package;
+    if (terrain >= 0) c.terrain = terrain;
     if (rad > 0) c.rad_every = 60.0 * rad;
     if (hold_mean >= 0) c.hold_mean = hold_mean;
     if (smooth >= 0) c.smooth_hours = smooth;
@@ -229,6 +239,7 @@ int main(int argc, char **argv)
     fprintf(fp, " \"lonc\": %g,\n \"re\": %.3f,\n \"nz\": %d,\n \"dt\": %g,\n \"verification\": %s,\n", c.lonc, M->re, M->nz, c.dt0, casedir ? "true" : "false");
     fprintf(fp, " \"numerics\": \"%s\",\n \"package\": \"%s\",\n", c.numerics == NGM_NUM_ORIGINAL ? "original" : "modern",
             c.package == NGM_PKG_ORIGINAL ? "original" : "modern");
+    if (casedir) fprintf(fp, " \"terrain\": \"%s\",\n", c.terrain == NGM_TERRAIN_SMOOTH ? "smooth" : "mean");
     fprintf(fp, " \"fields\": [");
     for (int f = 0; f < NGM_F_COUNT; f++) fprintf(fp, "%s\"%s\"", f ? "," : "", ngm_field_name(f));
     fprintf(fp, "],\n \"grids\": [\n");
