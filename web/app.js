@@ -127,6 +127,7 @@ const S = {
   ownA: false,              /* the analyses in use were prepared for the original numerics */
   stdA: false,              /* an original-numerics forecast is being compared with the modern numerics' analyses */
   product: 'sfc', view: 'na', source: 'f', hour: 0,
+  span: 48, every: 3,       /* length of the forecast and time between its charts, in hours */
   running: false, follow: true, playing: false, timer: null,
   basemap: null, proj: null, samplers: new Map(), worker: null, runId: null, poll: null,
   record: null,      /* the live track record (live/record.json), when the site has one */
@@ -623,11 +624,7 @@ function refresh() {
   if (hours.length && !hours.includes(S.hour)) {
     S.hour = hours.reduce((best, h) => (Math.abs(h - S.hour) < Math.abs(best - S.hour) ? h : best), hours[0]);
   }
-  const t = $('time');
-  t.max = String(Math.max(0, hours.length - 1));
-  t.value = String(Math.max(0, hours.indexOf(S.hour)));
-  t.disabled = hours.length < 2;
-  $('lead').textContent = '+' + S.hour + ' h';
+  renderTime(hours);
   $('ctitle').textContent = S.source === 'd' ? P.diff.label : P.title;
   /* an analysis shows what happened, and neither version of the model has made it */
   const tag = $('version'), by = versionOf(S.meta);
@@ -644,13 +641,37 @@ function refresh() {
   }
   $('views').children[0].disabled = !S.meta || S.meta.grids.length === 1;
   $('empty').style.display = hours.length ? 'none' : 'flex';
-  $('play').disabled = hours.length < 2;
-  /* greyed out at either end, but not "disabled": that would take the keyboard focus off the button */
-  $('prev').setAttribute('aria-disabled', String(S.hour === hours[0] || !hours.length));
-  $('next').setAttribute('aria-disabled', String(S.hour === hours[hours.length - 1] || !hours.length));
   renderChoice();
   renderLegend();
   draw();
+}
+
+/* The player.  Its time axis covers the whole forecast from the start, also while charts are
+ * still coming in: a chart that can be shown has a white mark, the others a grey one. */
+function renderTime(hours) {
+  const t = $('time'), last = Math.max(S.span, ...hours), gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  t.max = String(last);
+  t.step = String(hours.reduce(gcd, last));       /* so that every chart lies on a step */
+  t.value = String(S.hour);
+  t.disabled = $('play').disabled = hours.length < 2;
+  t.style.setProperty('--at', 100 * S.hour / last + '%');
+  $('lead').textContent = '+' + S.hour + ' h';
+  $('when').textContent = hours.length ? validText(S.hour) : '';
+  t.setAttribute('aria-valuetext', $('lead').textContent + ', ' + $('when').textContent);
+  /* greyed out at either end, but not "disabled": that would take the keyboard focus off the button */
+  $('prev').setAttribute('aria-disabled', String(S.hour === hours[0] || !hours.length));
+  $('next').setAttribute('aria-disabled', String(S.hour === hours[hours.length - 1] || !hours.length));
+
+  const box = $('ticks'), drawn = [S.every, last, ...hours].join();
+  if (box.dataset.drawn === drawn) return;
+  box.dataset.drawn = drawn;
+  box.textContent = '';
+  const apart = [3, 6, 12, 24, 48].find((h) => last / h <= 8);      /* at most nine numbers, to fit a phone */
+  for (let h = 0; h <= last; h += S.every) {
+    const mark = el('i', hours.includes(h) ? 'on' : '', h % apart ? '' : (h ? '+' + h : '0'));
+    mark.style.left = 100 * h / last + '%';
+    box.appendChild(mark);
+  }
 }
 
 /* one chart back (-1) or on (1) in time: the arrow buttons and the arrow keys */
@@ -665,7 +686,8 @@ function step(by) {
 
 function play(on) {
   S.playing = on;
-  $('play').textContent = on ? 'Pause' : 'Play';
+  $('playtext').textContent = on ? 'Pause' : 'Play';
+  $('playicon').setAttribute('d', on ? 'M1 0h3.5v12H1zM7.5 0H11v12H7.5z' : 'M1.5 0v12L12 6z');
   clearInterval(S.timer);
   if (!on) return;
   S.follow = false;
@@ -1186,6 +1208,7 @@ async function showCase() {
   const c = currentCase(), my = ++S.loadId;
   S.frames.f.clear(); S.frames.a.clear(); S.rawA.clear(); S.ownA = false; S.stdA = false;
   S.hour = 0; S.follow = true; S.source = 'f'; S.stored = false;
+  S.span = (c && c.hours) || 48; S.every = (c && c.every) || 3;
   S.start = c && c.start ? new Date(c.start) : null;
   /* a stored forecast can be run again here only when its starting analysis is published */
   $('run').disabled = !c || Boolean(c.stored && !c.analysis);
@@ -1283,6 +1306,7 @@ function startRun() {
   S.stored = false;
   S.frames.f.clear();
   S.hour = 0; S.follow = true; S.source = 'f';
+  S.span = hours; S.every = every;
   S.running = true;
   $('run').textContent = 'Stop';
   setBar(0);
@@ -1510,11 +1534,12 @@ function wire() {
   $('case').addEventListener('change', () => { S.caseId = $('case').value; showCase(); });
   $('numerics').addEventListener('change', renderChoice);
   $('run').addEventListener('click', startRun);
-  $('time').addEventListener('input', () => {
-    const hours = hoursFor(S.source);
-    S.hour = hours[Number($('time').value)] || 0;
-    S.follow = false;
-    refresh();
+  /* the slider and the marks under it; refresh() moves on to the nearest chart there is */
+  const go = (hour) => { S.hour = hour; S.follow = false; refresh(); };
+  $('time').addEventListener('input', () => go(Number($('time').value)));
+  $('ticks').addEventListener('click', (e) => {
+    const r = $('ticks').getBoundingClientRect();
+    if (!$('time').disabled) go((e.clientX - r.left) / r.width * Number($('time').max));
   });
   $('play').addEventListener('click', () => play(!S.playing));
   $('prev').addEventListener('click', () => step(-1));

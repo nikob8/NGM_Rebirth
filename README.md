@@ -39,9 +39,12 @@ analyses for a new start time (about 5 s) and adds it to the list.
 
 The page calls the two modes of the model **Updated NGM** (the modern mode) and **Original
 NGM** (the original mode). "Model version" chooses the one for the next run, and the label
-above the map names the one that made the forecast on screen. The left and right arrow
-keys, or the arrow buttons under the map, step through the forecast one chart at a time.
-Holding a key down runs through it.
+above the map names the one that made the forecast on screen.
+
+The dark bar under the map is the player. Play runs through the forecast, and Earlier and
+Later, or the left and right arrow keys, go one chart back or on; holding a key down runs
+through it too. The bar stays at the bottom of the window while the map is on screen, and
+its time axis covers the whole forecast: a white mark is a chart you can look at now.
 
     python3 server.py --host 0.0.0.0 --port 8080     # reachable from other machines
 
