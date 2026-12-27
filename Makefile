@@ -1,7 +1,8 @@
 # NGM re-creation - build the model
 CC      ?= cc
 CFLAGS  ?= -O3 -march=native -fno-math-errno -std=gnu11
-SRC     = src/ngm_core.c src/ngm_lw.c src/ngm_init.c src/ngm_phys.c src/ngm_phys86.c src/ngm_rad.c src/ngm_diag.c
+SRC     = src/ngm_core.c src/ngm_lw.c src/ngm_init.c src/ngm_phys.c src/ngm_phys86.c src/ngm_rad.c \
+          src/ngm_ptype.c src/ngm_diag.c
 
 all: ngm
 
@@ -18,7 +19,7 @@ wasm: $(SRC) src/ngm_wasm.c src/ngm.h
 	  -Wl,--no-entry -Wl,--allow-undefined -Wl,--export-dynamic -Wl,-z,stack-size=1048576 \
 	  -o web/ngm.wasm $(SRC) src/ngm_wasm.c
 
-# the original physics against published tables
+# the original physics against published tables, and the precipitation types
 check: $(SRC) tests/check_physics.c tests/radiation_tables.h src/ngm.h
 	$(CC) $(CFLAGS) -Isrc -o check_physics $(SRC) tests/check_physics.c -lm
 	./check_physics

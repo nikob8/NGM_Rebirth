@@ -1,5 +1,6 @@
 /*
- * check_physics.c - the original package against published numbers, and what it must conserve
+ * check_physics.c - the original package against published numbers, and what it must conserve;
+ *                   the types of precipitation in textbook columns of air
  *
  *   make check
  *
@@ -175,6 +176,54 @@ static void check_conservation(void)
     ngm_destroy(M);
 }
 
+/* ------------------------------------------------------------------ */
+/* precipitation type                                                  */
+/* ------------------------------------------------------------------ */
+
+static void check_types(void)
+{
+    puts("\nPrecipitation type, both sets of layers (C at 1000, 925, 850, 700, 500 and 300 mb)");
+    static const char *const name[] = { "snow", "sleet", "freezing rain", "rain" };
+    static const double p[] = { 1000, 925, 850, 700, 500, 300 };
+    /* the air is saturated between the two pressures (mb) and has 30% humidity elsewhere */
+    static const struct { const char *air; double t[6], base, top; int type; } c[] = {
+        { "cold all the way down",             { -4, -6, -8, -14, -30, -50 }, 1000, 0, NGM_SNOW },
+        { "warm near the ground",              { 8, 5, 2, -6, -22, -45 }, 1000, 0, NGM_RAIN },
+        { "warm air over shallow cold air",    { -3, 1, 5, -1, -18, -45 }, 1000, 0, NGM_FREEZING_RAIN },
+        { "warm air over deep cold air",       { -10, -7, 2, -3, -20, -45 }, 1000, 0, NGM_SLEET },
+        { "low cloud too warm for ice, frost", { -2, -3, -3, -1, -20, -50 }, 1000, 800, NGM_FREEZING_RAIN },
+        { "just above freezing, moist",        { 3, 0, -4, -12, -28, -50 }, 1000, 0, NGM_RAIN },
+        { "just above freezing, dry",          { 3, 0, -4, -12, -28, -50 }, 880, 0, NGM_SNOW },
+    };
+    NgmModel *M[2];
+    for (int n = 0; n < 2; n++) {
+        NgmConfig cfg;
+        ngm_default_config(&cfg, 0);
+        ngm_set_numerics(&cfg, n ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN);
+        M[n] = ngm_create(&cfg);
+    }
+    for (size_t i = 0; i < sizeof c / sizeof *c; i++) {
+        int type[2];
+        for (int n = 0; n < 2; n++) {
+            double T[NGM_NZMAX], q[NGM_NZMAX];
+            for (int k = 0; k < M[n]->nz; k++) {
+                const double at = 1000.0 * M[n]->sigf[k];
+                int l = 0;
+                while (l < 4 && at < p[l + 1]) l++;
+                T[k] = 273.15 + c[i].t[l] + (c[i].t[l + 1] - c[i].t[l]) * (p[l] - at) / (p[l] - p[l + 1]);
+                q[k] = (at < c[i].base && at > c[i].top ? 1.0 : 0.3) * ngm_qsat(T[k], 100.0 * at);
+            }
+            type[n] = ngm_precip_type(M[n], 1.0e5, T, q);
+        }
+        printf("  %-34s", c[i].air);
+        for (int l = 0; l < 6; l++) printf("%4.0f", c[i].t[l]);
+        printf("   %s", name[type[0]]);
+        if (type[1] != type[0]) printf(" / %s", name[type[1]]);
+        verdict(type[0] == c[i].type && type[1] == c[i].type);
+    }
+    for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -182,6 +231,7 @@ int main(void)
     check_sunlight();
     check_mixed_layer();
     check_conservation();
+    check_types();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

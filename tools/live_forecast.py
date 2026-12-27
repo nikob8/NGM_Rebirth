@@ -64,6 +64,7 @@ CYCLE = 12                  # hours between forecasts: 00 and 12 UTC, as the NGM
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
 SCORED = ["mslp", "z500", "t850"]
+TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: in forecasts since the end of 2026, never in analyses
 UTC = dt.timezone.utc
 
 
@@ -105,25 +106,29 @@ def write_json(path, obj, **kw):
 
 def grid_key(meta):
     """Frames can only be compared when they are on the same grids with the same fields.
-    This short code names that layout; it changes if the model's grids are ever changed."""
+    This short code names that layout; it changes if the model's grids are ever changed.
+    The precipitation types are left out of it: an analysis has none, and it serves the
+    forecasts from before the model told them apart as well as those after."""
     text = ";".join("%dx%d@%.0f,%.0f,%.0f" % (g["nx"], g["ny"], g["dx"], g["x0"], g["y0"]) for g in meta["grids"]) \
-        + ";" + ",".join(meta["fields"])
+        + ";" + ",".join(f for f in meta["fields"] if f not in TYPES)
     return hashlib.sha1(text.encode()).hexdigest()[:8]
 
 
 def read_frame(path, meta):
-    """A packed frame -> list (one per grid) of {field: 2-D array}; None if it does not fit the grids."""
+    """A packed frame -> list (one per grid) of {field: 2-D array}; None if it does not fit the grids.
+    An analysis stops short of the last fields, the precipitation types."""
     j = read_json(path)
     if not j or j.get("format") != "ngm-frame-q16":
         return None
-    sizes = [g["nx"] * g["ny"] for g in meta["grids"] for _ in meta["fields"]]
+    names = meta["fields"][:len(j["slabs"]) // len(meta["grids"])]
+    sizes = [g["nx"] * g["ny"] for g in meta["grids"] for _ in names]
     if [s[0] for s in j["slabs"]] != sizes:
         return None
     q = np.frombuffer(base64.b64decode(j["data"]), dtype="<i2")
     out, pos, k = [], 0, 0
     for g in meta["grids"]:
         n, fields = g["nx"] * g["ny"], {}
-        for name in meta["fields"]:
+        for name in names:
             _, mid, scale = j["slabs"][k]
             a = mid + scale * q[pos:pos + n].astype(np.float64)
             a[q[pos:pos + n] == -32768] = np.nan
@@ -230,7 +235,7 @@ class Live:
 
     def store_analysis(self, when, src, meta):
         path = self.analysis_path(when, grid_key(meta))
-        pack_frame(src, path, meta)
+        pack_frame(src, path, meta, [f for f in meta["fields"] if f not in TYPES])
         j = read_json(path)
         j["grid"] = grid_key(meta)
         j["valid"] = iso(when)

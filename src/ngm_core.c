@@ -296,7 +296,8 @@ NgmModel *ngm_create(const NgmConfig *c)
         real **a2[] = { &g->lat, &g->lon, &g->mapf, &g->rmap, &g->map2, &g->cor, &g->dmdx, &g->dmdy,
                         &g->phis, &g->land, &g->z0, &g->tg, &g->tdeep, &g->alb, &g->wet, &g->ice,
                         &g->ps, &g->ps0, &g->dps, &g->sk, &g->s1, &g->phps, &g->skx, &g->sky,
-                        &g->w1, &g->w2, &g->prec, &g->precc, &g->cldfrac, &g->shf, &g->lhf };
+                        &g->w1, &g->w2, &g->prec, &g->precc, &g->frozen[0], &g->frozen[1], &g->frozen[2],
+                        &g->cldfrac, &g->shf, &g->lhf };
         for (size_t i = 0; i < sizeof(a2) / sizeof(a2[0]); i++) *a2[i] = ralloc(n2);
         real **a3[] = { &g->u, &g->v, &g->th, &g->q, &g->u0, &g->v0, &g->th0, &g->q0,
                         &g->du, &g->dv, &g->dth, &g->dq, &g->thvp, &g->phip, &g->div };
@@ -329,7 +330,8 @@ void ngm_destroy(NgmModel *M)
         NgmGrid *g = &M->g[gi];
         real *a[] = { g->lat, g->lon, g->mapf, g->rmap, g->map2, g->cor, g->dmdx, g->dmdy, g->phis, g->land,
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
-                      g->phps, g->skx, g->sky, g->w1, g->w2, g->prec, g->precc, g->cldfrac, g->shf, g->lhf,
+                      g->phps, g->skx, g->sky, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
+                      g->cldfrac, g->shf, g->lhf,
                       g->u, g->v, g->th, g->q, g->u0, g->v0, g->th0, g->q0, g->du, g->dv, g->dth, g->dq,
                       g->thvp, g->phip, g->div, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);

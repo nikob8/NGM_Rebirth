@@ -340,8 +340,7 @@ void ngm_physics(NgmModel *M, NgmGrid *g)
                 g->u[o] = u[k];
                 g->v[o] = v[k];
             }
-            g->prec[ij] += rain + rainc;
-            g->precc[ij] += rainc;
+            ngm_add_precip(M, g, ij, rain, rainc, T, q);
         }
     }
 }
