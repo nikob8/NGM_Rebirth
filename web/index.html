@@ -84,7 +84,6 @@ button { font: inherit; cursor: pointer; }
 .chart-title .version { margin-right: 6px; padding: 2px 11px 2px 9px; border: 1px solid var(--updated); border-radius: 999px; background: var(--accent-soft); font-size: 13.5px; }
 .chart-title .version.original { border-color: var(--original); background: #fdebdf; }
 .chart-title .version.analysis { border-color: #c3c8d1; background: var(--page); }
-@media (hover: none) { .chart-title .note { display: none; } }    /* phones and tablets have the arrow buttons */
 .canvas-wrap { position: relative; width: 100%; max-width: 860px; margin: 0 auto; aspect-ratio: 1 / 1; }
 canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); touch-action: pan-y; }
 .tip { position: absolute; pointer-events: none; background: rgba(21, 23, 28, 0.94); color: #fff; border-radius: 6px; padding: 7px 9px; font-size: 12.5px; line-height: 1.4; display: none; max-width: 240px; z-index: 2; }
@@ -100,11 +99,40 @@ canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; border: 1p
 .legend .lines { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .legend .key svg { flex: none; }
-.timebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 860px; margin: 0 auto; width: 100%; }
-.timebar .btn { touch-action: manipulation; }    /* quick taps on an arrow must not zoom the page */
-.timebar #play { min-width: 5.4em; }
-.timebar input[type="range"] { flex: 1 1 180px; min-width: 0; margin-left: 8px; accent-color: var(--accent); }
-.timebar .lead { font-family: var(--font-mono); font-size: 13px; min-width: 5.5ch; text-align: right; }
+/* the player: it stays at the bottom of the window for as long as any of the map is on screen */
+.viewer { display: flex; flex-direction: column; gap: 12px; }
+.player { position: sticky; bottom: 10px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; width: 100%; max-width: 860px; margin: 0 auto; padding: 9px 14px 6px; border-radius: 10px; background: var(--ink); color: #b9c0cd; box-shadow: 0 6px 20px rgba(21, 23, 28, 0.3); }
+.player :focus-visible { outline-color: #7fb2f5; }
+.player .steps { display: flex; gap: 8px; }
+.player .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 5px 13px; background: #2a2e37; color: #fff; border-color: #4a5060; touch-action: manipulation; }    /* quick taps must not zoom the page */
+.player .btn:hover { background: #3a3f4b; }
+.player #play { min-width: 6.4em; background: #fff; color: var(--ink); border-color: #fff; }
+.player #play:hover { background: #e3e7ee; }
+.player #play path { fill: currentColor; }
+.player .hint { font-size: 13px; }
+.player kbd { display: inline-block; min-width: 20px; padding: 0 4px; border: 1px solid #596072; border-bottom-width: 2px; border-radius: 4px; background: #2a2e37; color: #fff; font: inherit; line-height: 1.35; text-align: center; }
+.player .when { display: flex; align-items: baseline; gap: 10px; margin: 0 0 0 auto; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+.player .when b { font-family: var(--font-ui); font-size: 18px; font-weight: 600; color: #fff; }
+.timeline { flex: 1 0 100%; min-width: 0; }
+.timeline input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; }
+.timeline input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(#7fb2f5, #7fb2f5) 0 0 / var(--at, 0%) 100% no-repeat #4a5060; }
+.timeline input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff; }
+.timeline input::-moz-range-track { height: 6px; border-radius: 3px; background: #4a5060; }
+.timeline input::-moz-range-progress { height: 6px; border-radius: 3px; background: #7fb2f5; }
+.timeline input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; }
+.ticks { position: relative; height: 18px; margin: 0 9px; font-family: var(--font-mono); font-size: 11px; cursor: pointer; }    /* 9px: half the slider's knob */
+.ticks i { position: absolute; top: 0; width: 0; padding-top: 4px; display: flex; justify-content: center; font-style: normal; white-space: nowrap; }
+.ticks i::before { content: ""; position: absolute; top: 0; left: -0.5px; width: 1px; height: 5px; background: #596072; }
+.ticks i.on::before { background: #fff; }
+.timeline input:disabled, .timeline input:disabled + .ticks { opacity: 0.5; cursor: default; }
+@media (max-width: 620px) {
+  .player { padding: 10px 10px 6px; }
+  .player .steps { flex: 1 0 100%; gap: 6px; }
+  .player .steps .btn { flex: 1 1 0; min-width: 0; gap: 5px; padding: 9px 0; font-size: clamp(12.5px, 3.9vw, 14.5px); }
+  .player #play { min-width: 0; }
+  .player .when { flex: 1 0 100%; justify-content: center; font-size: 12px; }
+}
+@media (hover: none) { .player .hint { display: none; } }    /* phones and tablets have no arrow keys */
 .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .panel { padding: 14px 16px; }
 .panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
@@ -228,19 +256,26 @@ a { color: var(--accent); }
       <div class="chart-title">
         <h2 id="ctitle">Sea-level pressure</h2>
         <p class="made"><span class="version" id="version"></span> <span class="valid" id="valid"></span></p>
-        <span class="note">Arrow keys ← → step through time</span>
       </div>
-      <div class="canvas-wrap" id="cwrap">
-        <canvas id="map" role="img" aria-label="Weather chart"></canvas>
-        <div class="empty" id="empty">Loading the model</div>
-        <div class="tip" id="tip"></div>
-      </div>
-      <div class="timebar">
-        <button class="btn ghost" id="prev" type="button" aria-label="Earlier chart" title="Earlier (left arrow key)">←</button>
-        <button class="btn ghost" id="play" type="button">Play</button>
-        <button class="btn ghost" id="next" type="button" aria-label="Later chart" title="Later (right arrow key)">→</button>
-        <input type="range" id="time" min="0" max="0" step="1" value="0" aria-label="Forecast hour">
-        <span class="lead" id="lead">+0 h</span>
+      <div class="viewer">
+        <div class="canvas-wrap" id="cwrap">
+          <canvas id="map" role="img" aria-label="Weather chart"></canvas>
+          <div class="empty" id="empty">Loading the model</div>
+          <div class="tip" id="tip"></div>
+        </div>
+        <div class="player" role="group" aria-label="Step through the forecast">
+          <div class="steps">
+            <button class="btn" id="prev" type="button" title="Earlier chart (left arrow key)"><span aria-hidden="true">←</span> Earlier</button>
+            <button class="btn" id="play" type="button"><svg width="12" height="12" aria-hidden="true"><path id="playicon" d="M1.5 0v12L12 6z"/></svg><span id="playtext">Play</span></button>
+            <button class="btn" id="next" type="button" title="Later chart (right arrow key)">Later <span aria-hidden="true">→</span></button>
+          </div>
+          <span class="hint">or press <kbd>←</kbd> <kbd>→</kbd> on your keyboard</span>
+          <p class="when"><b id="lead">+0 h</b> <span id="when"></span></p>
+          <div class="timeline">
+            <input type="range" id="time" min="0" max="0" value="0" aria-label="Forecast hour">
+            <div class="ticks" id="ticks" aria-hidden="true"></div>
+          </div>
+        </div>
       </div>
       <div class="legend" id="legend"></div>
     </div>
