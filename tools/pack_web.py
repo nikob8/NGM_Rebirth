@@ -23,6 +23,7 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these, so analyses are packed without
 
 
 def quantize(slabs):
@@ -106,15 +107,16 @@ def main():
                         "--verify-only", "--quiet"], check=True)
         with open(os.path.join(tmp, "meta.json")) as f:
             meta = json.load(f)
+        fields = [name for name in meta["fields"] if name not in TYPES]
         with open(os.path.join(out, "meta.json"), "w") as f:
-            json.dump(meta, f, indent=1)
+            json.dump(dict(meta, fields=fields), f, indent=1)
         verification = {}
         for a in case["analyses"]:
             src = os.path.join(tmp, "a_%03d.bin" % a["hour"])
             if not os.path.exists(src):
                 continue
             name = "a_%03d.json" % a["hour"]
-            pack_frame(src, os.path.join(out, name), meta)
+            pack_frame(src, os.path.join(out, name), meta, fields)
             if a["hour"] > 0:
                 verification[str(a["hour"])] = "demo/%s/%s" % (args.id, name)
     # The same verifying analyses as the original numerics hold them: on their own layers and
@@ -131,7 +133,7 @@ def main():
             if a["hour"] == 0 or not os.path.exists(src):
                 continue
             name = "ao_%03d.json" % a["hour"]
-            pack_frame(src, os.path.join(out, name), meta_original)
+            pack_frame(src, os.path.join(out, name), meta_original, fields)
             verification_original[str(a["hour"])] = "demo/%s/%s" % (args.id, name)
     pack_analysis(os.path.join(args.case, case["analyses"][0]["file"]), os.path.join(out, "analysis_000.json"))
 

@@ -57,7 +57,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_gfs                                    # noqa: E402
-from pack_web import pack_analysis, pack_frame      # noqa: E402
+from pack_web import TYPES, pack_analysis, pack_frame      # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOURS = 48                  # forecast length
@@ -66,7 +66,6 @@ CYCLE = 12                  # hours between forecasts: 00 and 12 UTC, as the NGM
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
 SCORED = ["mslp", "z500", "t850"]
-TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: in forecasts since the end of 2026, never in analyses
 UTC = dt.timezone.utc
 
 
