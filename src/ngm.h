@@ -81,6 +81,12 @@ typedef double real;
 #define NGM_NUM_ORIGINAL 1   /* the NGM's two-step Lax-Wendroff scheme on the Eliassen staggered grid,
                                 with its smoothing, nesting and equator (Phillips 1979, Hoke et al. 1989) */
 
+/* precipitation types; what is none of the first three is rain */
+#define NGM_SNOW          0
+#define NGM_SLEET         1
+#define NGM_FREEZING_RAIN 2
+#define NGM_RAIN          3
+
 /* column physics */
 #define NGM_PKG_MODERN   0   /* this project's own (ngm_phys.c)                                       */
 #define NGM_PKG_ORIGINAL 1   /* the operational NGM's, from the reports that describe it (ngm_phys86.c) */
@@ -140,6 +146,7 @@ typedef struct {
 
     /* accumulated diagnostics, [ny*nx] */
     real *prec, *precc;          /* total and convective precipitation (mm)       */
+    real *frozen[3];             /* the part of it that fell as NGM_SNOW, NGM_SLEET and NGM_FREEZING_RAIN (mm) */
     real *cldfrac;               /* diagnosed total cloud fraction                */
     real *shf, *lhf;
 
@@ -226,6 +233,9 @@ enum {
     NGM_F_PSFC,       /* surface pressure, hPa                 */
     NGM_F_ZS,         /* terrain height, m                     */
     NGM_F_LAND,
+    NGM_F_SNOW,       /* the parts of NGM_F_PRECIP that fell as snow, */
+    NGM_F_SLEET,      /* as sleet (ice pellets)                       */
+    NGM_F_FRZRAIN,    /* and as freezing rain, mm of water            */
     NGM_F_COUNT
 };
 
@@ -273,6 +283,10 @@ int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int da
 void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
+
+/* precipitation type (ngm_ptype.c), for both packages */
+int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */
+void   ngm_add_precip(const NgmModel *M, NgmGrid *g, size_t ij, double rain, double conv, const double *T, const double *q);
 
 /* the parts of the original package that work on one column (layers from the top, SI units) */
 int    ngm_mixed_layer(const NgmModel *M, double *th, double *q, double h, double e, double w);

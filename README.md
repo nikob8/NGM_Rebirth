@@ -6,7 +6,7 @@ implementation of the same kind of model, written from the published description
 not a port of the original Fortran, apart from the radiation codes that NASA published,
 and it will not reproduce the original's numbers.
 
-* about 4,400 lines of C with no dependencies beyond the C library
+* about 4,600 lines of C with no dependencies beyond the C library
 * two modes to choose between: a modern one, which is the default and what the live
   forecasts use, and the original, with the NGM's own numerics and its own physics,
   written from the reports that describe them and set up like the operational model of
@@ -15,6 +15,7 @@ and it will not reproduce the original's numbers.
   (22 s on four cores), and about a minute inside a web browser as WebAssembly; the
   original mode takes about 1.4 times as long, and 1.7 times in a browser
 * a small website that starts runs and draws the charts, with or without a server
+* tells rain, snow, sleet and freezing rain apart
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
   or today's weather, taken from NOAA's GFS analysis
 * makes a live 48-hour forecast twice a day on GitHub Actions, publishes it with GitHub
@@ -36,6 +37,11 @@ this works with no downloads and nothing beyond Python's standard library.
 `server.py` serves the page in `web/`, runs the model on your machine when you press
 Run, and streams the charts back as the forecast advances. "Another date" downloads the
 analyses for a new start time (about 5 s) and adds it to the list.
+
+The chart called **Precip type** shows what the precipitation falls as: rain, snow, sleet
+or freezing rain. Each type has its own colour and the symbol that weather maps use for it.
+The colour is the type that most of the precipitation since the chart before fell as, and
+the shade is the amount. Pointing at a place lists the amount of each type there.
 
 The page calls the two modes of the model **Updated NGM** (the modern mode) and **Original
 NGM** (the original mode). "Model version" chooses the one for the next run, and the label
@@ -173,8 +179,9 @@ as long; the website has the same choice under "Model version". `--package moder
 between the modes comes from the physics.
 
 The output directory must exist. Output is `meta.json`, one `f_HHH.bin` frame per output
-time (16 chart fields on every grid, float32), `a_HHH.bin` with the verifying analysis on
-the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in Python and
+time (19 chart fields on every grid, float32; the last three are the parts of the
+precipitation that fell as snow, sleet and freezing rain), `a_HHH.bin` with the verifying
+analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in Python and
 `tools/track.py runs/demo` prints the track of the deepest low against the analysis.
 
 ## What is the same as the NGM
@@ -220,6 +227,8 @@ the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in Python and
   105W, so that East Coast storms stay inside the fine grid.
 * Terrain comes from the analysis (1.5 degree for ERA5, 1 degree for GFS), which is coarse
   for a 91 km grid.
+* The type of precipitation, in both modes, comes from a rule that NMC wrote in 1993 and
+  1994 for a later model (see "Precipitation type").
 
 ## The two modes
 
@@ -510,6 +519,66 @@ case scores the same, but the nests grow rough: two-grid-length ripples in sea-l
 pressure on grid C are ten times as large at 48 h in the 1993 case (0.35 against
 0.03 hPa).
 
+## Precipitation type
+
+Neither physics package knows ice: what falls in them is an amount of water. At every step,
+wherever something falls, `src/ngm_ptype.c` works out what it falls as from the temperature
+and humidity of the air above the ground, and adds it to the total of that type. It only
+watches: the forecast does not depend on it.
+
+The rule is the one that NMC wrote for its mesoscale Eta model in 1993 and revised in 1994,
+with its numbers unchanged. I found nothing that says it was ever applied to the NGM. It
+follows the precipitation on its way down:
+
+1. Where no moist layer is colder than -4 °C, no ice forms. What falls is liquid: freezing
+   rain if the lowest layer is at 0 °C or below, rain if it is not.
+2. Everywhere else it starts as snow, and it is still snow at the ground unless enough warm
+   air below melts it: 3,000 degree metres of wet-bulb temperature above -4 °C.
+3. What has melted freezes again, to sleet, where the cold air near the ground is deep
+   enough: 3,000 degree metres below 0 °C.
+4. Otherwise it arrives as water: freezing rain if the lowest layer is below 0 °C, rain if it
+   is not.
+
+**Why this rule.** I tried five published methods, in my own versions of them, on the ERA5
+analyses of 15 winter storms from 1993 to 2021 as grid C and its layers hold them. They
+were checked against 6,977 reports of precipitation from weather stations in the United
+States and Canada. Most precipitation is plainly rain or plainly snow, and every method gets
+nine in ten reports right. They differ in the narrow band between the two. Sleet or freezing
+rain was in 469 of the reports:
+
+| method | type right | sleet or freezing rain: reports it found | sleet or freezing rain: calls that were right |
+|------|------|------|------|
+| **NMC, 1993-94** | 92.3% | 53% | 57% |
+| NCEP's later revision of it | 92.3% | 32% | 56% |
+| Ramer, 1993 | 91.5% | 37% | 45% |
+| Bourgouin, 2000 | 92.5% | 26% | 65% |
+| Birk and others, 2021 | 90.4% | 25% | 34% |
+| no method, only the 0 °C lines of the lowest layer and at 850 mb | 93.0% | 34% | 62% |
+
+This says which rule suits this model, not which is the best. The others were made for
+soundings and finer models. They probably do worse here because a 1.5 degree analysis on 16
+layers smooths out the shallow warm layers they look for. NMC's rule asks for less warmth.
+In 172 of its 434 calls of sleet or freezing rain the wet-bulb temperature was nowhere above
+0 °C, and 82 of those calls were right.
+
+**In the forecasts.** I also checked the map itself, over 48-hour forecasts of the same
+storms: every three hours, wherever the model had at least 0.25 mm and a station reported
+what fell.
+
+| | modern | original |
+|------|------|------|
+| type right, first 12 hours | 90% | 88% |
+| type right, last 12 hours | 84% | 81% |
+| sleet or freezing rain: reports it found | 44% | 53% |
+| sleet or freezing rain: calls that were right | 46% | 40% |
+
+The rule leans towards ice, and the same comparison on the air of these forecasts, every six
+hours, shows what that costs. In the modern mode it finds 47% of the sleet and freezing rain,
+where the other methods find 30 to 37%, and it is right overall for 85% of the reports, where
+they are for 85 to 87%. In the original mode it finds 58%, against 34 to 47%, and is right for
+82%, against 85 to 86%, because it calls sleet where snow fell. The map is there for the rarer
+types, so I took that trade. Both modes have the same rule so that they can be compared.
+
 ## How well it does
 
 Tested on two real storms, on a summer case and on the standard idealised test, in both
@@ -580,7 +649,12 @@ to 0.1 hPa at single points after six hours, because its convection is either on
 * The original mode follows the NGM's documents, but the starting data and the choices
   listed above are this project's own. It shows how a model built to the NGM's description
   behaves, not how the operational NGM would have forecast these cases.
-* Only three historical cases have been run, one of them in summer. Rain has not been
+* Sleet and freezing rain are the weak spot of the precipitation types. Their band is often
+  only one or two grid points wide, and the two are often taken for each other. The modern
+  mode found only 7 of the 90 reports of them in the storm of 1993 and 12 of 121 in that of
+  1996. The original mode calls sleet too often: at 9% of the reports of snow alone.
+* Only three historical cases have been looked at in full, one of them in summer. The 15
+  winter storms above were checked for the type of precipitation alone. Rain has not been
   compared with rain gauges. Tropical systems and mountain weather are untested.
 * Air mass is not conserved exactly. Over the two 48-hour storm forecasts the mean
   surface pressure of the hemisphere falls by about 0.5 hPa with the modern numerics and
@@ -610,11 +684,11 @@ to 0.1 hPa at single points after six hours, because its convection is either on
 
     src/        the model: ngm_core.c (grids, modern numerics, nesting), ngm_lw.c (the
                 original numerics), ngm_phys.c (modern physics), ngm_phys86.c (original
-                physics), ngm_rad.c (its radiation codes), ngm_init.c (starting states),
-                ngm_diag.c (chart fields), main.c (command line), ngm_wasm.c (browser
-                interface), ngm.h
+                physics), ngm_rad.c (its radiation codes), ngm_ptype.c (precipitation type),
+                ngm_init.c (starting states), ngm_diag.c (chart fields), main.c (command
+                line), ngm_wasm.c (browser interface), ngm.h
     tests/      check_physics.c and radiation_tables.h: the original physics against
-                published tables (make check)
+                published tables, and the precipitation types (make check)
     web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
                 twice-daily forecast, its scores and the published site), live_check.py
@@ -675,6 +749,19 @@ to 0.1 hPa at single points after six hours, because its convection is either on
 * C. Jablonowski and D. L. Williamson, 2006: A baroclinic instability test case for
   atmospheric model dynamical cores. Quarterly Journal of the Royal Meteorological
   Society, 132, 2943-2975.
+* Precipitation type. M. E. Baldwin and S. P. Contorno, 1993, in the preprints of the 13th
+  Conference on Weather Analysis and Forecasting. M. Baldwin, R. Treadon and S. Contorno,
+  1994: Precipitation type prediction using a decision tree approach with NMC's mesoscale
+  Eta model. Preprints, 10th Conference on Numerical Weather Prediction, Portland, American
+  Meteorological Society, 30-31. The steps and numbers are those of subroutine CALWXT in
+  [NCEP's post-processor](https://dtcenter.ucar.edu/GMTB/v7.0.0/sci_doc/calpreciptype_8f90_source.html),
+  which also has the later revision and Ramer's method. The others compared: J. Ramer, 1993,
+  5th International Conference on Aviation Weather Systems, 227-230. P. Bourgouin, 2000: A
+  method to determine precipitation types. Weather and Forecasting, 15, 583-592.
+  [Birk and others, 2021](https://repository.library.noaa.gov/view/noaa/60066), Weather and
+  Forecasting, 36, 425-438.
+* Weather station reports: NOAA's Integrated Surface Database (public domain), read from the
+  NOAA Open Data Dissemination archive on Amazon S3.
 * Starting data: ERA5 (Hersbach et al., 2020), Copernicus Climate Change Service, read
   from the WeatherBench 2 archive (Rasp et al., 2024). Contains modified Copernicus
   Climate Change Service information.

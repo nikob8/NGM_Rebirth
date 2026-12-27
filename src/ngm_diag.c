@@ -5,7 +5,8 @@
 
 static const char *names[NGM_F_COUNT] = {
     "mslp", "z500", "avor500", "thick", "z700", "rh", "precip", "omega700",
-    "t850", "tsfc", "usfc", "vsfc", "wind250", "psfc", "zs", "land"
+    "t850", "tsfc", "usfc", "vsfc", "wind250", "psfc", "zs", "land",
+    "snow", "sleet", "frzrain"
 };
 
 const char *ngm_field_name(int f) { return (f >= 0 && f < NGM_F_COUNT) ? names[f] : "?"; }
@@ -123,6 +124,9 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
         case NGM_F_ZS: v = c.zs; break;
         case NGM_F_LAND: v = g->land[ij]; break;
         case NGM_F_PRECIP: v = g->prec[ij]; break;
+        case NGM_F_SNOW: v = g->frozen[NGM_SNOW][ij]; break;
+        case NGM_F_SLEET: v = g->frozen[NGM_SLEET][ij]; break;
+        case NGM_F_FRZRAIN: v = g->frozen[NGM_FREEZING_RAIN][ij]; break;
         case NGM_F_RH700: {
             double s = 0, w = 0;
             for (int k = 0; k < nz; k++) {

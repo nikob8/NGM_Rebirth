@@ -447,8 +447,7 @@ void ngm_physics86(NgmModel *M, NgmGrid *g)
             }
             if (phys & NGM_PHYS_KUO) conv = ngm_kuo(M, ps, dt, dhq, T, q);
             if (phys & NGM_PHYS_LSCOND) rain = ngm_gridscale_rain(M, ps, T, q);
-            g->prec[ij] += rain + conv;
-            g->precc[ij] += conv;
+            ngm_add_precip(M, g, ij, rain, conv, T, q);
             for (int k = 0; k < nz; k++) {
                 const size_t o = (size_t)k * n2 + ij;
                 g->th[o] = th[k] = T[k] / ex[k];
