@@ -487,10 +487,11 @@ static void check_terrain(void)
         right &= is == w[i].land;
     }
     verdict(right);
-    /* of water that the analysis knows nothing of within 15 degrees the model takes it that it is frozen in this cold */
+    /* of water that the analysis knows nothing of within 15 degrees the model takes it that it is frozen in this cold.
+     * This analysis has land from 165W to 55W, and the grid goes on to Siberia and Greenland. */
     int frozen = 0;
     for (int ij = 0; ij < nx * g->ny; ij++) {
-        if (g->lat[ij] <= 25) continue;
+        if (g->lat[ij] <= 25 || fabs(g->lon[ij] + 110) > 65) continue;
         const int water = g->land[ij] <= 0.5, ice = g->ice[ij] > 0.5;
         apart &= fabs(g->tg[ij] - (water && !ice ? 282 : 262)) < 0.01 && !(ice && !water);
         frozen += ice;

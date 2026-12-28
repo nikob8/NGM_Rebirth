@@ -93,15 +93,16 @@ void ngm_default_config(NgmConfig *c, int layout)
         c->ngrids = 2;
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
         c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
-    } else if (layout == NGM_LAYOUT_FINE) {
+    } else if (layout == NGM_LAYOUT_FINE || layout == NGM_LAYOUT_2026) {
         /* this project's own, with every grid twice as fine as in 1985: A (181.5 km, hemispheric), B (90.75 km),
-         * which is the inner grid of 1991, and C (45.4 km), which fills the grid C of 1985 but for its edges */
+         * which is the inner grid of 1991, and C (45.4 km).  The first C filled the one of 1985 but for its edges;
+         * that of now fills the grid B but for its edges */
         c->dx0 = 181509.28;
         c->ipole = 72; c->jpole = 72;
         c->ngrids = 3;
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
         c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
-        c->gs[2] = (NgmGridSpec){ 149, 145, 1, 37, 17 };
+        c->gs[2] = layout == NGM_LAYOUT_FINE ? (NgmGridSpec){ 273, 205, 1, 6, 8 } : (NgmGridSpec){ 149, 145, 1, 37, 17 };
     } else {
         /* 1985-1991 configuration: A (363 km, hemispheric), B (181.5 km), C (90.75 km) */
         c->dx0 = 363018.56;

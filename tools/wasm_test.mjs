@@ -32,7 +32,7 @@ async function run(args) {
 
   const an = fs.readFileSync(analysis);
   w.ngm_w_reset();
-  w.ngm_w_config(original ? 2 : 4, -1, -1, -1, -1);          // the grids that go with each version
+  w.ngm_w_config(original ? 2 : 5, -1, -1, -1, -1);          // the grids that go with each version
   if (original) w.ngm_w_numerics(1);
   const p = w.ngm_w_alloc(an.length);
   new Uint8Array(memory.buffer, p, an.length).set(an);

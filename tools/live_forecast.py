@@ -318,9 +318,10 @@ class Live:
         except fetch_gfs.NotAvailable:
             return False
         out = os.path.join(self.work, "an_" + rid(when))
-        # The forecasts stored before the end of December 2026 have 16 layers, and the oldest of them the grids of 1985
-        # and all of the model's fields.  The last of them is scored in the first days of 2027; after that the options can go.
-        for grids in ((), ("--layers", "16"), ("--layers", "16", "--layout", "2")):
+        # The forecasts stored until the end of December 2026 have a smaller 45 km grid, the older of them 16 layers too,
+        # and the oldest the grids of 1985 and all of the model's fields.  The last of them is scored in the first days
+        # of 2027; after that the options can go.
+        for grids in ((), ("--layout", "4"), ("--layers", "16", "--layout", "4"), ("--layers", "16", "--layout", "2")):
             meta, _ = self.model(case, out, 0, grids=grids)
             for fields in (drawn(meta)["fields"], meta["fields"]):
                 if grid_key(dict(meta, fields=fields)) == key:
