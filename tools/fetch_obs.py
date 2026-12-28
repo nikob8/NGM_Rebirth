@@ -14,11 +14,19 @@ minutes and back for decades, and writes them as obs.csv into a case directory:
 One line per station: hour of the forecast, name, latitude, longitude, height (m), pressure at
 that height (hPa) and 1, or 0 for a station that is only compared with and not used.
 
+Many a station is always a little higher or lower than the model, because its height is not
+known exactly, because the altimeter setting is rounded down, or because the GFS that the model
+starts from is a little low itself.  That says nothing about today's weather, so it is taken off
+here: station_offsets.csv has the usual difference of each station, and stations that are not in
+it, or were too erratic to have one, are left out.  --as-measured gives the plain reports of all
+stations instead; for those the errors to expect are larger, about --errors 0.4,0.5.
+
 Needs nothing beyond Python's standard library.
 """
 import argparse
 import csv
 import datetime as dt
+import http.client
 import io
 import json
 import os
@@ -34,6 +42,7 @@ AREA = (10.0, 78.0, -178.0, -45.0)        # south, north, west, east: North Amer
 BEFORE, AFTER = 20, 10                    # minutes; most airports report 5 to 10 minutes before the hour
 AGENT = "ngm-fetch"
 INHG = 33.8639                            # hPa in an inch of mercury
+OFFSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "station_offsets.csv")
 
 
 def station_pressure(altimeter, height):
@@ -50,12 +59,19 @@ def held_back(name, share):
     return zlib.crc32(("keep " + name).encode()) % 1000 < 1000 * share
 
 
+def offsets(path=OFFSETS):
+    """The usual difference between station and model, in thousandths of the pressure: {name: offset}.
+    Made by tools/station_offsets.py."""
+    with open(path) as f:
+        return {r["station"]: float(r["offset"]) for r in csv.DictReader(f)}
+
+
 def download(url, tries=5):
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=90) as r:
                 return r.read().decode("ascii", "replace")
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:      # the second when an answer is cut off
             problem = e
             time.sleep(4.0 * (attempt + 1))       # it asks for patience when it is busy
     raise OSError("could not download the station reports: %s" % problem)
@@ -83,6 +99,7 @@ def main():
     ap.add_argument("case", help="case directory, with the case.json that fetch_gfs.py or fetch_era5.py wrote")
     ap.add_argument("--at", type=int, nargs="*", default=[0], help="hours after the start to fetch reports for (default 0)")
     ap.add_argument("--hold-back", type=float, default=0.0, metavar="SHARE", help="share of the stations that the model only compares with")
+    ap.add_argument("--as-measured", action="store_true", help="all stations, without taking off their usual difference from the model")
     ap.add_argument("--out", default=None, help="file to write (default: obs.csv in the case directory)")
     a = ap.parse_args()
     try:
@@ -91,17 +108,23 @@ def main():
     except (OSError, KeyError, ValueError) as e:
         sys.exit("cannot read the start time of %s: %s" % (a.case, e))
     path = a.out or os.path.join(a.case, "obs.csv")
-    n = 0
+    usual, lines = None if a.as_measured else offsets(), []
+    for hour in sorted(set(a.at)):
+        try:
+            found = reports(start + dt.timedelta(hours=hour))
+        except OSError as e:
+            sys.exit(str(e))
+        if usual is not None:
+            found = {name: (lat, lon, height, p * (1.0 - 0.001 * usual[name])) for name, (lat, lon, height, p) in found.items() if name in usual}
+        if not found:
+            sys.exit("no reports for hour %d (yet?); %s is left as it was" % (hour, path))
+        for name in sorted(found):
+            lines.append("%d,%s,%.4f,%.4f,%.1f,%.2f,%d\n" % ((hour, name) + found[name] + (not held_back(name, a.hold_back),)))
     with open(path + ".part", "w") as f:
         f.write("hour,station,lat,lon,height_m,pressure_hpa,use\n")
-        for hour in sorted(set(a.at)):
-            found = reports(start + dt.timedelta(hours=hour))
-            for name in sorted(found):
-                lat, lon, height, p = found[name]
-                f.write("%d,%s,%.4f,%.4f,%.1f,%.2f,%d\n" % (hour, name, lat, lon, height, p, not held_back(name, a.hold_back)))
-            n += len(found)
+        f.writelines(lines)
     os.replace(path + ".part", path)
-    print("wrote", path, "with", n, "reports")
+    print("wrote", path, "with", len(lines), "reports")
 
 
 if __name__ == "__main__":

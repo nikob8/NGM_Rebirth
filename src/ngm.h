@@ -252,7 +252,7 @@ typedef struct {
     double err_height;          /* and what a station's adds for every metre between its height and the model's ground */
     double reject;              /* stations further off what their neighbours say than this many standard errors are left out */
     double hours;               /* the correction is fed in evenly over this time; 0: at once */
-    int    wind;                /* 1: with the wind that balances it, 0: pressure alone      */
+    double wind;                /* how much of the wind that balances it goes with it: 1 all, 0 none */
     double fade;                /* how fast it fades with height: as sigma to this power      */
 } NgmAssim;
 

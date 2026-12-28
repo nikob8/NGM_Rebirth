@@ -87,7 +87,7 @@ static int by_hour(const void *a, const void *b)
     return x->hour != y->hour ? x->hour - y->hour : strcmp(x->name, y->name);
 }
 
-/* returns the number of lines, -1 if the file cannot be read */
+/* returns the number of lines, -1 if the file cannot be read; other lines, such as those of obs_fit.csv, are skipped */
 static int read_obs(const char *path, ObsLine **out)
 {
     FILE *fp = fopen(path, "r");
@@ -97,16 +97,17 @@ static int read_obs(const char *path, ObsLine **out)
     *out = 0;
     while (fgets(line, sizeof line, fp)) {
         ObsLine b;
+        char more;
         memset(&b, 0, sizeof b);
-        if (sscanf(line, "%d,%15[^,],%lf,%lf,%lf,%lf,%d", &b.hour, b.name, &b.o.lat, &b.o.lon, &b.o.height, &b.o.p, &b.o.use) != 7) continue;
-        if (!(b.o.p > 300 && b.o.p < 1100 && b.o.lat > 0 && b.o.lat <= 90 && fabs(b.o.lon) <= 360)) continue;
+        if (sscanf(line, "%d,%15[^,],%lf,%lf,%lf,%lf,%d %c", &b.hour, b.name, &b.o.lat, &b.o.lon, &b.o.height, &b.o.p, &b.o.use, &more) != 7) continue;
+        if (!(b.o.p > 300 && b.o.p < 1100 && b.o.lat > 0 && b.o.lat <= 90 && fabs(b.o.lon) <= 360 && b.o.height > -500 && b.o.height < 9000)) continue;
         b.o.p *= 100.0;
         b.o.use = b.o.use ? NGM_OBS_USE : NGM_OBS_COMPARE;
         if (n == room) {
             room = room ? 2 * room : 4096;
-            ObsLine *more = realloc(*out, sizeof(ObsLine) * (size_t)room);
-            if (!more) { fclose(fp); free(*out); return -1; }
-            *out = more;
+            ObsLine *bigger = realloc(*out, sizeof(ObsLine) * (size_t)room);
+            if (!bigger) { fclose(fp); free(*out); return -1; }
+            *out = bigger;
         }
         (*out)[n++] = b;
     }
@@ -203,11 +204,15 @@ static void usage(void)
          "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
          "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
-         "  --obs FILE       assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
-         "  --spread KM      how far a station's correction reaches (default 400)\n"
+         "  --obs FILE       modern: assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
+         "                   and write how well the model fits them to obs_fit.csv\n"
+         "  --spread KM      distance at which a station's correction is half as large (default 400)\n"
          "  --insert H       hours over which the correction is fed in (default 3; 0 = at once)\n"
          "  --errors G,O     standard errors of the first guess and of a station, hPa (default 0.4,0.25)\n"
-         "  --obs-wind N     1 (default) adds the wind that balances the correction, 0 does not\n"
+         "  --obs-wind X     how much of the wind that balances the correction is added with it (default 1;\n"
+         "                   0 = none)\n"
+         "  --fade X         how fast the correction fades with height, as sigma to this power (default 2;\n"
+         "                   0 = the same at all heights)\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
          "  --quiet          no progress lines\n");
 }
@@ -260,7 +265,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--obs")) { obsfile = v; i++; }
         else if (!strcmp(a, "--spread")) { as.spread = 1000.0 * atof(v); i++; }
         else if (!strcmp(a, "--insert")) { as.hours = atof(v); i++; }
-        else if (!strcmp(a, "--obs-wind")) { as.wind = atoi(v); i++; }
+        else if (!strcmp(a, "--obs-wind")) { as.wind = atof(v); i++; }
         else if (!strcmp(a, "--fade")) { as.fade = atof(v); i++; }
         else if (!strcmp(a, "--errors")) {
             if (sscanf(v, "%lf,%lf", &as.err_guess, &as.err_obs) != 2) { usage(); return 2; }
@@ -272,9 +277,17 @@ int main(int argc, char **argv)
     if (!casedir && !ideal) ideal = "moist";
     if (hours < 0 || hours > 24 * 30 || every <= 0) { fprintf(stderr, "bad --hours or --every\n"); return 2; }
 
-    if (obsfile && (numerics != NGM_NUM_MODERN || !(as.spread >= 5e4 && as.spread <= 3e6) || !(as.hours >= 0) || !(as.err_guess > 0) || !(as.err_obs > 0))) {
+    if (obsfile && (numerics != NGM_NUM_MODERN || !(as.spread >= 5e4 && as.spread <= 3e6) || !(as.hours >= 0) || !(as.err_guess > 0) || !(as.err_obs > 0) || !(as.wind >= 0) || !(as.fade >= 0))) {
         fprintf(stderr, "--obs goes with the modern numerics only; --spread must be 50 to 3000 km, and the errors more than 0\n");
         return 2;
+    }
+    ObsLine *obs = 0;
+    int nobs = 0;
+    if (obsfile) {
+        nobs = read_obs(obsfile, &obs);
+        if (nobs <= 0) { fprintf(stderr, nobs ? "cannot read %s\n" : "%s has no usable reports\n", obsfile); return 1; }
+        if (obs[0].hour < 0 || obs[nobs - 1].hour > hours)
+            fprintf(stderr, "note: %s goes from hour %d to %d; only the reports within the forecast count\n", obsfile, obs[0].hour, obs[nobs - 1].hour);
     }
 
     NgmConfig c;
@@ -360,14 +373,11 @@ int main(int argc, char **argv)
     FILE *sc = casedir ? fopen(path, "w") : 0;
     if (sc) fprintf(sc, "hour,grid,mslp_rmse_hpa,mslp_persist_hpa,z500_rmse_m,z500_persist_m,z500_bias_m\n");
 
-    ObsLine *obs = 0;
-    int nobs = 0;
     FILE *of = 0;
-    snprintf(path, sizeof path, "%s/obs.csv", out);
+    int next = 1;         /* the hour whose reports are the next to be taken */
+    snprintf(path, sizeof path, "%s/obs_fit.csv", out);
     remove(path);
     if (obsfile) {
-        nobs = read_obs(obsfile, &obs);
-        if (nobs < 0) { fprintf(stderr, "cannot read %s\n", obsfile); return 1; }
         if (!(of = fopen(path, "w"))) { fprintf(stderr, "cannot write %s\n", path); return 1; }
         fprintf(of, "hour,station,lat,lon,height_m,model_height_m,pressure_hpa,guess_hpa,analysis_hpa,use\n");
         if (take_obs(M, &as, obs, nobs, 0, of, quiet) < 0) { fprintf(stderr, "the assimilation failed\n"); return 1; }
@@ -388,9 +398,12 @@ int main(int argc, char **argv)
     for (long o = 1; o <= nout; o++) {
         for (long s = 0; s < per && !M->blown && !verify_only; s++) {
             ngm_step(M);
-            const double h = M->time / 3600.0;
-            if (of && !M->blown && fabs(h - floor(h + 0.5)) < 0.5 * c.dt0 / 3600.0 - 1e-6 &&
-                take_obs(M, &as, obs, nobs, (int)floor(h + 0.5), of, quiet) < 0) { fprintf(stderr, "the assimilation failed\n"); return 1; }
+            for (; of && !M->blown && M->time >= 3600.0 * next - 0.5 * c.dt0 - 1.0; next++)      /* at the step nearest to the hour */
+                if (take_obs(M, &as, obs, nobs, next, of, quiet) < 0) {
+                    write_status(out, "failed", next, hours, now() - t0, "the assimilation failed");
+                    fprintf(stderr, "the assimilation failed\n");
+                    return 1;
+                }
         }
         int hr = (int)(o * every + 0.5);
         if (M->blown) {
@@ -423,6 +436,7 @@ int main(int argc, char **argv)
     }
     if (sc) fclose(sc);
     if (of) fclose(of);
+    free(obs);
     if (!quiet) printf("done in %.1f s\n", now() - t0);
     return 0;
 }

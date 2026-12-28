@@ -545,13 +545,13 @@ static void check_start(void)
 /* station pressures                                                   */
 /* ------------------------------------------------------------------ */
 
-static NgmModel *still_air(void)
+static NgmModel *still_air(double mountain)
 {
     NgmConfig cfg;
     ngm_default_config(&cfg, NGM_LAYOUT_1991);
     cfg.physics = 0;
     NgmModel *M = ngm_create(&cfg);
-    if (M) ngm_init_rest(M, 0.0);
+    if (M) ngm_init_rest_at(M, mountain, 40.0, -100.0, 5e5, 0);
     return M;
 }
 
@@ -580,7 +580,7 @@ static void check_assimilation(void)
     ngm_assim_defaults(&a);
     a.err_guess = 1.0; a.err_obs = 0.5; a.err_height = 0; a.hours = 0;
     NgmObs o[8];
-    NgmModel *M = still_air();
+    NgmModel *M = still_air(0);
     if (!M) { puts("  no model"); failures++; return; }
 
     /* one station; a second one, only compared with, where half of the correction is to be left */
@@ -600,7 +600,7 @@ static void check_assimilation(void)
     for (int wind = 1; wind >= 0; wind--) {
         if (!wind) {
             ngm_destroy(M);
-            if (!(M = still_air())) { puts("  no model"); failures++; return; }
+            if (!(M = still_air(0))) { puts("  no model"); failures++; return; }
             station(M, &o[0], 40, -95, -2);
             a.wind = 0;
             ngm_assimilate(M, &a, o, 1);
@@ -613,8 +613,23 @@ static void check_assimilation(void)
     ngm_destroy(M);
     a.wind = 1;
 
+    /* the same on the side of a mountain of 2000 m, where the pressure surfaces cut through the ground; the air there does
+     * not stay quite at rest by itself, so this is the difference from a model without the station */
+    NgmModel *N = still_air(2000);
+    if (!(M = still_air(2000)) || !N) { puts("  no model"); failures++; return; }
+    station(M, &o[0], 40, -95.5, -2);
+    o[1] = o[0];
+    ngm_assimilate(M, &a, o, 1);
+    const double start = moved(M, &o[0], 0) - moved(N, &o[1], 0);
+    while (M->time < 3 * 3600.0 - 1) { ngm_step(M); ngm_step(N); }
+    const double slope = (moved(M, &o[0], 0) - moved(N, &o[1], 0)) / start;
+    printf("  the same on a mountainside, %.0f m up: %.0f%%", o[0].zs, 100 * slope);
+    verdict(slope > 0.95 && slope < 1.05);
+    ngm_destroy(M);
+    ngm_destroy(N);
+
     /* two stations side by side count as one that is right more often; fed in little by little it is the same correction */
-    if (!(M = still_air())) { puts("  no model"); failures++; return; }
+    if (!(M = still_air(0))) { puts("  no model"); failures++; return; }
     for (int i = 0; i < 2; i++) station(M, &o[i], 40, -95, -2);
     a.hours = 1.0;
     ngm_assimilate(M, &a, o, 2);
@@ -627,8 +642,32 @@ static void check_assimilation(void)
     verdict(fabs(before) < 1e-6 && fabs(moved(M, &o[0], -2) + 2.0 / 1.125) < 0.05);
     ngm_destroy(M);
 
+    /* 500 s are not a whole number of steps; and halfway through, reports from elsewhere must not stop the first correction */
+    if (!(M = still_air(0))) { puts("  no model"); failures++; return; }
+    station(M, &o[0], 40, -95, -2);
+    station(M, &o[1], 40, -130, 0);
+    a.hours = 500.0 / 3600.0;
+    ngm_assimilate(M, &a, o, 1);
+    for (int gi = 0; gi < M->ngrids; gi++)
+        for (NgmGrid *g = &M->g[gi]; g->time < 3600; g->time += g->dt) ngm_feed_in(M, g, g->dt);
+    const double brief = moved(M, &o[0], -2);
+    ngm_destroy(M);
+    if (!(M = still_air(0))) { puts("  no model"); failures++; return; }
+    a.hours = 2.0;
+    ngm_assimilate(M, &a, o, 1);
+    for (int half = 0; half < 2; half++) {
+        for (int gi = 0; gi < M->ngrids; gi++)
+            for (NgmGrid *g = &M->g[gi]; g->time < 3600 + 7200 * half; g->time += g->dt) ngm_feed_in(M, g, g->dt);
+        M->time = 3600;
+        if (!half) ngm_assimilate(M, &a, o + 1, 1);
+    }
+    printf("  fed in over 500 s: %.3f; with other reports halfway: %.3f [-1.600]", brief, moved(M, &o[0], -2));
+    verdict(fabs(brief + 1.6) < 0.05 && fabs(moved(M, &o[0], -2) + 1.6) < 0.05);
+    ngm_destroy(M);
+    a.hours = 1.0;
+
     /* a barometer that is wrong among some that are right */
-    if (!(M = still_air())) { puts("  no model"); failures++; return; }
+    if (!(M = still_air(0))) { puts("  no model"); failures++; return; }
     for (int i = 0; i < 8; i++) station(M, &o[i], 38 + i % 4, -97 + 3 * (i / 4), i == 5 ? 8 : 0.5);
     const int used = ngm_assimilate(M, &a, o, 8);
     printf("  one of eight 7.5 hPa off the others: %d [7] used, the wrong one %s", used, o[5].use == NGM_OBS_REJECTED ? "left out" : "not left out");

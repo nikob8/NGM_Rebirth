@@ -39,7 +39,7 @@ void ngm_assim_defaults(NgmAssim *a)
     a->err_height = 0.0015;
     a->reject = 4.0;
     a->hours = 3.0;
-    a->wind = 1;
+    a->wind = 1.0;
     a->fade = 2.0;
 }
 
@@ -68,29 +68,39 @@ static inline double alike(double x)
 /* the model's pressure at the stations                                */
 /* ------------------------------------------------------------------ */
 
+/* the four points around a station and their weights, on the finest grid that has it well inside; returns that grid,
+ * or 0 (the outermost one, which is too coarse for this) if no nested grid has it */
+static int around(const NgmModel *M, const NgmObs *o, size_t *ij, double *w)
+{
+    double x, y;
+    ngm_latlon_to_xy(M, o->lat, o->lon, &x, &y);
+    for (int gi = M->ngrids - 1; gi > 0; gi--) {
+        const NgmGrid *g = &M->g[gi];
+        double fi = (x - g->x0) / g->dx, fj = (y - g->y0) / g->dx;
+        const int i = (int)floor(fi), j = (int)floor(fj);
+        if (i < NGM_NBAND || j < NGM_NBAND || i >= g->nx - 1 - NGM_NBAND || j >= g->ny - 1 - NGM_NBAND) continue;
+        fi -= i; fj -= j;
+        for (int c = 0; c < 4; c++) {
+            ij[c] = (size_t)(j + c / 2) * g->nx + i + c % 2;
+            w[c] = (c % 2 ? fi : 1 - fi) * (c / 2 ? fj : 1 - fj);
+        }
+        return gi;
+    }
+    return 0;
+}
+
 void ngm_compare(NgmModel *M, NgmObs *o, int n)
 {
     for (int gi = 0; gi < M->ngrids; gi++) ngm_hydrostatic(M, &M->g[gi]);
     for (int s = 0; s < n; s++) {
-        double x, y;
-        ngm_latlon_to_xy(M, o[s].lat, o[s].lon, &x, &y);
-        int gi = M->ngrids - 1, i = 0, j = 0;
-        double fi = 0, fj = 0;
-        for (; gi > 0; gi--) {            /* the finest grid that has the station well inside */
-            const NgmGrid *g = &M->g[gi];
-            fi = (x - g->x0) / g->dx; fj = (y - g->y0) / g->dx;
-            i = (int)floor(fi); j = (int)floor(fj);
-            if (i >= NGM_NBAND && j >= NGM_NBAND && i < g->nx - 1 - NGM_NBAND && j < g->ny - 1 - NGM_NBAND) break;
-        }
-        if (gi == 0) { o[s].use = NGM_OBS_OUTSIDE; o[s].zs = 0; o[s].guess = o[s].analysis = o[s].p; continue; }
+        size_t ij[4];
+        double w[4], lp = 0, zs = 0;
+        const int gi = around(M, &o[s], ij, w);
+        if (!gi) { o[s].use = NGM_OBS_OUTSIDE; o[s].zs = 0; o[s].guess = o[s].analysis = o[s].p; continue; }
         const NgmGrid *g = &M->g[gi];
-        fi -= i; fj -= j;
-        double lp = 0, zs = 0;
         for (int c = 0; c < 4; c++) {
-            const size_t ij = (size_t)(j + c / 2) * g->nx + i + c % 2;
-            const double w = (c % 2 ? fi : 1 - fi) * (c / 2 ? fj : 1 - fj);
-            lp += w * log(ngm_pressure_at(M, g, ij, o[s].height));
-            zs += w * g->phis[ij] / NGM_G;
+            lp += w[c] * log(ngm_pressure_at(M, g, ij[c], o[s].height));
+            zs += w[c] * g->phis[ij[c]] / NGM_G;
         }
         o[s].zs = zs;
         o[s].guess = o[s].analysis = exp(lp);
@@ -235,7 +245,8 @@ static void add(const NgmModel *M, NgmGrid *g, double share)
 
 void ngm_feed_in(NgmModel *M, NgmGrid *g, double dt)
 {
-    if (g->time < M->inc->until - 1.0) add(M, g, M->inc->rate * dt);
+    const double left = M->inc->until - g->time;      /* the last step may need only a part of its length */
+    if (left > 0) add(M, g, M->inc->rate * (left < dt ? left : dt));
 }
 
 int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
@@ -252,6 +263,16 @@ int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
     struct NgmIncrement *inc = M->inc;
     profile(inc, M, a->fade);
     ngm_compare(M, o, n);
+    /* what is still to come of an earlier correction belongs to the first guess, and is fed in along with the new one */
+    const double rest = inc->until > M->time ? inc->rate * (inc->until - M->time) : 0.0;
+    for (int s = 0; rest > 0 && s < n; s++) {
+        size_t ij[4];
+        double c[4], sum = 0;
+        const int gi = around(M, &o[s], ij, c);
+        if (!gi) continue;
+        for (int m = 0; m < 4; m++) sum += c[m] * inc->lnp[gi][ij[m]];
+        o[s].guess = o[s].analysis = o[s].guess * exp(rest * sum);
+    }
 
     /* the stations in use: number, place, difference, error variance */
     int *at = (int *)malloc(sizeof(int) * n + 8), m = 0;
@@ -261,7 +282,7 @@ int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
     int ok = at && v && d && r && w && off;
     for (int s = 0; ok && s < n; s++) if (o[s].use == NGM_OBS_USE) at[m++] = s;
 
-    for (int pass = 0; ok && m; pass++) {
+    while (ok && m) {
         for (int i = 0; i < m; i++) {
             const NgmObs *b = o + at[i];
             const double e = a->err_obs, h = a->err_height * (b->height - b->zs);
@@ -270,7 +291,7 @@ int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
             r[i] = e * e + h * h;
         }
         ok = weigh(a, m, v, d, r, w, off);
-        if (!ok || pass == 8 || a->reject <= 0) break;
+        if (!ok || a->reject <= 0) break;
         /* a station that is wrong makes its neighbours look wrong too, so of those near each other only the worst goes */
         int kept = 0, gone = 0;
         for (int i = 0; i < m; i++) {
@@ -306,21 +327,26 @@ int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
                     double e[3], sum = 0;
                     place(g->lat[ij], g->lon[ij], e);
                     for (int s = 0; s < m; s++) sum += w[s] * alike(distance(e, v + 3 * s) / L);
-                    lnp[ij] = b2 * sum;
+                    lnp[ij] = rest * lnp[ij] + b2 * sum;
                 }
             memset(gu, 0, sizeof(real) * (size_t)nx * ny);
             memset(gv, 0, sizeof(real) * (size_t)nx * ny);
+            /* The slope of the pressure surfaces is that of H(sigma) lnp, with H = R T sigma^fade.  Along such a surface sigma
+             * changes too where the ground rises, which adds the second term: grad lnp - fade lnp grad(ln ps). */
             const double c1 = (2.0 / 3.0) / g->dx, c2 = (1.0 / 12.0) / g->dx;
-            for (int j = 2; a->wind && j < ny - 2; j++)
+            for (int j = 2; a->wind > 0 && j < ny - 2; j++)
                 for (int i = 2; i < nx - 2; i++) {
                     const size_t ij = (size_t)j * nx + i;
+                    const real *ps = g->ps + ij;
                     /* there is no such balance near the equator: fade it out between 25N and 10N */
                     double t = (g->lat[ij] - 10.0) / 15.0;
                     t = t < 0 ? 0 : t > 1 ? 1 : t;
                     if (t <= 0) continue;
-                    const double c = t * t * (3 - 2 * t) * g->mapf[ij] / g->cor[ij];
-                    gu[ij] = -c * (c1 * (lnp[ij + nx] - lnp[ij - nx]) - c2 * (lnp[ij + 2 * nx] - lnp[ij - 2 * nx]));
-                    gv[ij] = c * (c1 * (lnp[ij + 1] - lnp[ij - 1]) - c2 * (lnp[ij + 2] - lnp[ij - 2]));
+                    const double c = a->wind * t * t * (3 - 2 * t) * g->mapf[ij] / g->cor[ij], up = a->fade * lnp[ij];
+                    gu[ij] = -c * (c1 * (lnp[ij + nx] - lnp[ij - nx] - up * log(ps[nx] / ps[-nx]))
+                                   - c2 * (lnp[ij + 2 * nx] - lnp[ij - 2 * nx] - up * log(ps[2 * nx] / ps[-2 * nx])));
+                    gv[ij] = c * (c1 * (lnp[ij + 1] - lnp[ij - 1] - up * log(ps[1] / ps[-1]))
+                                  - c2 * (lnp[ij + 2] - lnp[ij - 2] - up * log(ps[2] / ps[-2])));
                 }
         }
         if (a->hours > 0) {
