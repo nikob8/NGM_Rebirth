@@ -933,7 +933,7 @@ function renderFacts() {
     made && ['Numerics', by.numerics],
     made && ['Physics', physics],
     ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
-    ['Layers', '16, sigma coordinate'],
+    ['Layers', m.nz + ', sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],
     ['Runs', S.stored ? 'every 3 hours on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],

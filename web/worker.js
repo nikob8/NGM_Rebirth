@@ -94,7 +94,8 @@ self.onmessage = async (e) => {
       if (rc) throw new Error('could not set up the idealised case');
     }
     const all = m.fields.slice(0, w.ngm_w_nfields());
-    const meta = { fields: all.filter((name) => !m.leave.includes(name)), re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), dt, numerics: numerics ? 'original' : 'modern', grids: [] };
+    const meta = { fields: all.filter((name) => !m.leave.includes(name)), re: w.ngm_w_re(), lonc: w.ngm_w_lonc(), nz: w.ngm_w_nlayers(), dt,
+      numerics: numerics ? 'original' : 'modern', grids: [] };
     for (let gi = 0; gi < w.ngm_w_ngrids(); gi++) {
       meta.grids.push({
         nx: w.ngm_w_grid(gi, 0), ny: w.ngm_w_grid(gi, 1), dx: w.ngm_w_grid(gi, 2),

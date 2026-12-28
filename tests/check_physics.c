@@ -372,10 +372,11 @@ static void check_types(void)
 /* terrain                                                             */
 /* ------------------------------------------------------------------ */
 
-/* An atmosphere at rest, as a starting analysis that knows no mountains.  The modern mode's nests must
- * have theirs all the same, in the right places, and the original mode none.  Heights are of the country
- * around each place.  Then the modern mode runs for six hours without physics: the moisture above the
- * mountains must stay what the air has at that pressure, and not be mixed up from the valleys. */
+/* An atmosphere at rest, as a starting analysis that knows no mountains, and of the coasts only that there is land
+ * between 165 W and 55 W in squares of 5 degrees.  The modern mode's nests must have their mountains and coasts all the
+ * same, in the right places, and the original mode none.  Heights are of the country around each place.  Then the modern
+ * mode runs for six hours without physics: the moisture above the mountains must stay what the air has at that
+ * pressure, and not be mixed up from the valleys. */
 static void check_terrain(void)
 {
     puts("\nTerrain of the 45 km grid, m: mean height of the land (roughly what a map shows)");
@@ -390,14 +391,14 @@ static void check_terrain(void)
     };
     enum { NLAT = 37, NLON = 72, NLEV = 8, N = NLAT * NLON };
     static const float plev[NLEV] = { 100, 200, 300, 400, 500, 700, 850, 1000 }, tlev[NLEV] = { 215, 219, 230, 243, 254, 271, 280, 287 };
-    static float z[NLEV * N], t[NLEV * N], q[NLEV * N], still[NLEV * N], sea[N], ground[N];
+    static float z[NLEV * N], t[NLEV * N], q[NLEV * N], still[NLEV * N], flat[N], land[N], ground[N];
     double height = 100;
     for (int k = NLEV - 1; k >= 0; k--) {
         if (k < NLEV - 1) height += NGM_RD / NGM_G * 0.5 * (tlev[k] + tlev[k + 1]) * log(plev[k + 1] / plev[k]);
         for (int n = k * N; n < (k + 1) * N; n++) { z[n] = height; t[n] = tlev[k]; q[n] = 0.006 * pow(plev[k] / 1000, 3); }
     }
-    for (int n = 0; n < N; n++) ground[n] = 287;
-    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 5, 0, 5, plev, z, t, still, still, q, sea, sea, ground, sea };
+    for (int n = 0; n < N; n++) { land[n] = n % NLON >= 39 && n % NLON <= 61; ground[n] = land[n] ? 262 : 282; }
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 5, 0, 5, plev, z, t, still, still, q, flat, land, ground, flat };
     NgmModel *M[2];
     for (int n = 0; n < 2; n++) {
         NgmConfig cfg;
@@ -422,6 +423,30 @@ static void check_terrain(void)
     }
     const NgmGrid *g = &M[0]->g[2];
     const int nx = g->nx, low = M[0]->nz - 1;
+    static const struct { const char *place; double lat, lon; int land; } w[] = {
+        { "Lake Superior", 47.7, -87.5, 0 }, { "Lake Michigan", 43.5, -87.0, 0 }, { "Lake Erie", 42.3, -81.0, 0 },
+        { "Milwaukee", 43.0, -88.4, 1 }, { "Detroit", 42.5, -83.7, 1 }, { "Pittsburgh", 40.4, -80.0, 1 }, { "Florida", 28.3, -81.5, 1 },
+        { "the Gulf of Mexico", 26.0, -90.0, 0 } };
+    int right = 1, apart = 1;
+    printf("  coasts: ");
+    for (size_t i = 0; i < sizeof w / sizeof *w; i++) {
+        double x, y;
+        ngm_latlon_to_xy(M[0], w[i].lat, w[i].lon, &x, &y);
+        const int is = g->land[(size_t)floor((y - g->y0) / g->dx + 0.5) * nx + (size_t)floor((x - g->x0) / g->dx + 0.5)] > 0.5;
+        printf("%s%s %s", i ? ", " : "", w[i].place, is ? "land" : "water");
+        right &= is == w[i].land;
+    }
+    verdict(right);
+    /* of water that the analysis knows nothing of within 15 degrees the model takes it that it is frozen in this cold */
+    int frozen = 0;
+    for (int ij = 0; ij < nx * g->ny; ij++) {
+        if (g->lat[ij] <= 25) continue;
+        const int water = g->land[ij] <= 0.5, ice = g->ice[ij] > 0.5;
+        apart &= fabs(g->tg[ij] - (water && !ice ? 282 : 262)) < 0.01 && !(ice && !water);
+        frozen += ice;
+    }
+    printf("  land and water have temperatures of their own, right up to the coast");
+    verdict(apart && frozen > 0);
     double was = 0, is = 0;
     for (int pass = 0; pass < 2; pass++) {
         double sum = 0;

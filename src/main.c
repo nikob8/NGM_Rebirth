@@ -108,6 +108,7 @@ static void usage(void)
          "  --layout N       the grids: 4 for 182, 91 and 45 km (default with the modern numerics),\n"
          "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
          "                   the outermost or the outer two of these, 3 for the 1991 set-up, 182 and 91 km\n"
+         "  --layers N       modern: 24 (default), or the 16 that it had until the end of December 2026\n"
          "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
          "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
          "                   with its smoothing, nesting and layers (Phillips 1979, Hoke et al. 1989)\n"
@@ -137,7 +138,7 @@ int main(int argc, char **argv)
 {
     const char *casedir = 0, *ideal = 0, *out = "runs/latest";
     double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
-    int layout = -1, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
+    int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -150,6 +151,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--verify-only")) verify_only = 1;
         else if (!strcmp(a, "--every")) { every = atof(v); i++; }
         else if (!strcmp(a, "--layout")) { layout = atoi(v); i++; }
+        else if (!strcmp(a, "--layers")) { layers = atoi(v); i++; }
         else if (!strcmp(a, "--numerics")) {
             if (!strcmp(v, "original") || !strcmp(v, "ngm") || !strcmp(v, "lw")) numerics = NGM_NUM_ORIGINAL;
             else if (!strcmp(v, "modern") || !strcmp(v, "rk4")) numerics = NGM_NUM_MODERN;
@@ -185,6 +187,10 @@ int main(int argc, char **argv)
     if (layout < 0) layout = numerics == NGM_NUM_ORIGINAL ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE;
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
+    if (layers && (numerics != NGM_NUM_MODERN || !ngm_set_layers(&c, layers))) {
+        fprintf(stderr, "--layers must be 24 or 16, and goes with the modern numerics only\n");
+        return 2;
+    }
     if (package >= 0) c.package = package;
     if (terrain >= 0) c.terrain = terrain;
     if (rad > 0) c.rad_every = 60.0 * rad;

@@ -286,26 +286,53 @@ static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, const int *or
     }
 }
 
-/* Mean height of the land around a point of a nested grid with spacing dx, from the table in
- * ngm_terrain.c that suits the grid.  Points of the table within dx of it count, the nearer the more: on a
- * grid with the table's own spacing that is the point itself, on one twice as coarse nine of them.
- * Negative where the table does not reach. */
-static double mean_height(double x, double y, double dx)
+/* Mean height of the land around a point of a nested grid with spacing dx, and how much of the box around it is
+ * land, from 0 to 1, from the table in ngm_terrain.c that suits the grid.  Points of the table within dx of it
+ * count, the nearer the more: on a grid with the table's own spacing that is the point itself, on one twice as
+ * coarse nine of them.  Negative where the table does not reach. */
+static double mean_height(double x, double y, double dx, double *land)
 {
     const NgmTerrain *t = ngm_terrain;
     while (t < ngm_terrain + NGM_NTERRAIN - 1 && t[1].dx > 0.75 * dx) t++;
     const double r = dx > t->dx ? dx / t->dx : 1.0;
     const double fi = x / t->dx - t->i0, fj = y / t->dx - t->j0;
-    double sum = 0, wsum = 0;
+    double sum = 0, wsum = 0, share = 0;
     for (int j = (int)floor(fj - r); j <= fj + r; j++)
         for (int i = (int)floor(fi - r); i <= fi + r; i++) {
             const double wi = 1.0 - fabs(i - fi) / r, wj = 1.0 - fabs(j - fj) / r;
             if (wi < 1e-3 || wj < 1e-3) continue;
             if (i < 0 || j < 0 || i >= t->nx || j >= t->ny) return -1.0;
             sum += wi * wj * t->h[j * t->nx + i];
+            share += wi * wj * (t->land[j * (t->nx + 1) + i] - 'a');
             wsum += wi * wj;
         }
+    *land = share / (20.0 * wsum);
     return sum / wsum;
+}
+
+/* A field of the analysis at a place on land, or on water, from the points of the analysis that are of the same
+ * kind: those of the four around the place, or else the nearest within `far` grid lengths of these.  A mean of
+ * all four would put water of 0 C off a frozen coast, and warm the coast.  If there are none it returns `other`. */
+static double of_its_kind(const NgmAnalysis *A, const float *f, double lat, double lon, int water, int far, double other)
+{
+    double fi = (lon - A->lon0) / A->dlon, fj = (lat - A->lat0) / A->dlat;
+    const int i0 = (int)floor(fi), j0 = (int)floor(fj);
+    fi -= i0; fj -= j0;
+    for (int r = 0; r <= far; r++) {
+        double sum = 0, wsum = 0;
+        for (int j = -r; j <= 1 + r; j++)
+            for (int i = -r; i <= 1 + r; i++) {
+                if (r && j > -r && j < 1 + r && i > -r && i < 1 + r) continue;        /* looked at before */
+                if (j0 + j < 0 || j0 + j >= A->nlat) continue;
+                const size_t o = (size_t)(j0 + j) * A->nlon + ((i0 + i) % A->nlon + A->nlon) % A->nlon;
+                if ((A->lsm[o] < 0.5f) != water) continue;
+                const double di = fabs(i - fi), dj = fabs(j - fj), w = r ? 1.0 / (di * di + dj * dj) : (1.0 - di) * (1.0 - dj) + 1e-6;
+                sum += w * f[o];
+                wsum += w;
+            }
+        if (wsum > 0) return sum / wsum;
+    }
+    return other;
 }
 
 /* How wet the ground is, from 0 to 1, is not in the analyses that the model starts from.  The humidity of the air some
@@ -314,12 +341,14 @@ static double mean_height(double x, double y, double dx)
 static double soil_wetness(const NgmModel *M, const NgmGrid *g, size_t ij)
 {
     const size_t n2 = (size_t)g->nx * g->ny;
-    const double ps = g->ps[ij], sk = pow(ps / NGM_P0, NGM_KAPPA);
+    const double ps = g->ps[ij], sk = pow(ps / NGM_P0, NGM_KAPPA), top = 0.825, bottom = 0.965;
     double rh = 0, sum = 0;
-    for (int k = M->nz - 4; k < M->nz - 1; k++) {
+    for (int k = 0; k < M->nz; k++) {
+        const double a = M->sigh[k] > top ? M->sigh[k] : top, b = M->sigh[k + 1] < bottom ? M->sigh[k + 1] : bottom;
+        if (b - a < 1e-9) continue;
         const size_t o = (size_t)k * n2 + ij;
-        rh += M->dsig[k] * g->q[o] / ngm_qsat(g->th[o] * M->ck[k] * sk, M->sigf[k] * ps);
-        sum += M->dsig[k];
+        rh += (b - a) * g->q[o] / ngm_qsat(g->th[o] * M->ck[k] * sk, M->sigf[k] * ps);
+        sum += b - a;
     }
     double x = (rh / sum - 0.25) / (0.80 - 0.25);
     x = x < 0 ? 0 : (x > 1 ? 1 : x);
@@ -383,9 +412,10 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 if (A->ice) ice += ws * 0.5 * (ll_get(A->ice, A->nlon, &wm) - ice);
             }
             if (mean) {
-                double h = mean_height(g->x0 + (double)(ij % g->nx) * g->dx, g->y0 + (double)(ij / g->nx) * g->dx, g->dx);
-                if (h >= 0) zs = h;
+                double share, h = mean_height(g->x0 + (double)(ij % g->nx) * g->dx, g->y0 + (double)(ij / g->nx) * g->dx, g->dx, &share);
+                if (h >= 0) { zs = h; lsm = share; }
             }
+            if (M->cfg.terrain == NGM_TERRAIN_MEAN && A->ice) ice = lsm > 0.5 ? 0.0 : of_its_kind(A, A->ice, lat, g->lon[ij], 1, 3, ice);
             g->phis[ij] = NGM_G * (zs > 0 ? zs : 0.0);
             g->land[ij] = lsm;
             g->ice[ij] = ice;
@@ -480,6 +510,14 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
             double ts = A->tsfc ? ll_get(A->tsfc, A->nlon, &w) : tair;
             if (A->tsfc && ws > 0) ts += ws * 0.5 * (ll_get(A->tsfc, A->nlon, &wm) - ts);
             if (!(ts > 180.0 && ts < 340.0)) ts = tair;
+            if (M->cfg.terrain == NGM_TERRAIN_MEAN && A->tsfc && ws <= 0) {
+                /* of land from land, and of water from water; a lake that the analysis has no water near is as cold
+                 * as the air there, and frozen if that is colder than the sea can be */
+                const int water = g->land[ij] <= 0.5;
+                const double t = of_its_kind(A, A->tsfc, lat, lon, water, water ? 3 : 1, 0.0);
+                if (t > 180.0 && t < 340.0) ts = t;
+                else if (water && ts < 271.35) g->ice[ij] = 1.0;
+            }
             double land = g->land[ij], ice = g->ice[ij];
             g->tg[ij] = g->tdeep[ij] = ts;
             int snowy = (land > 0.5 && ts < 271.0) || ice > 0.5;

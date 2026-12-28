@@ -46,27 +46,36 @@ static real *ralloc(size_t n) { return (real *)calloc(n ? n : 1, sizeof(real)); 
 /* configuration                                                       */
 /* ------------------------------------------------------------------ */
 
-/* 16 layers, from the top.  Modern numerics: thin at the top and bottom like the NGM's
- * (35 hPa bottom layer). */
-static const double layers_modern[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
-                                          0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
+/* The layers, from the top.  Modern numerics: 24, thin at the top and at the ground (23 hPa there) like the NGM's */
+static const double layers_modern[24] = { 0.023, 0.025, 0.027, 0.030, 0.033, 0.037, 0.041, 0.045, 0.051, 0.056, 0.063, 0.069,
+                                          0.069, 0.063, 0.056, 0.051, 0.045, 0.041, 0.037, 0.033, 0.030, 0.027, 0.025, 0.023 };
+/* and the 16, half as thick again, that it had until the end of December 2026 */
+static const double layers_2026[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
+                                        0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
 /* Original numerics: the operational NGM's own layers, read from figure 2 of Hoke et al.
  * (1989): 35 hPa at the ground growing to 75 hPa near 450 hPa, 54 hPa at the top. */
 static const double layers_ngm[16] = { 0.054, 0.061, 0.066, 0.070, 0.073, 0.074, 0.075, 0.074,
                                        0.072, 0.070, 0.066, 0.061, 0.056, 0.050, 0.043, 0.035 };
 
-static void set_layers(NgmConfig *c, const double *ds)
+static void set_layers(NgmConfig *c, int nz, const double *ds)
 {
-    c->nz = 16;
+    c->nz = nz;
     c->sigh[0] = 0.0;
-    for (int k = 0; k < 16; k++) c->sigh[k + 1] = c->sigh[k] + ds[k];
-    c->sigh[16] = 1.0;
+    for (int k = 0; k < nz; k++) c->sigh[k + 1] = c->sigh[k] + ds[k];
+    c->sigh[nz] = 1.0;
+}
+
+/* the number of layers with the modern numerics, 24 or 16; returns 0 for any other */
+int ngm_set_layers(NgmConfig *c, int nz)
+{
+    if (nz != 24 && nz != 16) return 0;
+    set_layers(c, nz, nz == 24 ? layers_modern : layers_2026);
+    return 1;
 }
 
 void ngm_default_config(NgmConfig *c, int layout)
 {
     memset(c, 0, sizeof(*c));
-    set_layers(c, layers_modern);
     c->lonc = -105.0;
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
@@ -111,7 +120,8 @@ void ngm_default_config(NgmConfig *c, int layout)
 void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
-    if (c->nz == 16) set_layers(c, c->numerics == NGM_NUM_ORIGINAL ? layers_ngm : layers_modern);
+    if (c->numerics == NGM_NUM_ORIGINAL) set_layers(c, 16, layers_ngm);
+    else set_layers(c, 24, layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
