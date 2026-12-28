@@ -306,7 +306,7 @@ static const char outer_cover[145][146] = {
 "iiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaavvvaaaazavvvvvvvvvuuvvn",
 };
 
-static const char coarse_rough[128][150] = {
+static const char coarse_rough[133][150] = {
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaamorrsqkaaacabaaaaaaaaaaaa",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaarstturkbaaccaaaaaaaaaaaaa",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaalprrsvshfaadaaaabaaaaaaaaa",
@@ -432,12 +432,17 @@ static const char coarse_rough[128][150] = {
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaallmohklomppkilhaaaaaaaaaaaamaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaolmaaaaaaaaaadcdaffacaaaaakmmnijjmmaaqmqpornhhcaaaaad",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaamklnonkjilmhhjnjgihaaaallhgaaaaaaaaaaaaaaaaaaaaaaaaaajlmaoaakjnmonpoaaaaaaaaaaaffgagcaaanoojjgjmpraaqoqpnjehcaaaaaaa",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaalhkkkmkihiihjomjjjfadaanmhdaaaaaaaaaaaaaaaaaaaaaaaakmilkjhiillkljmmmaaaaaaaaaaeebdacaaaispklkilnnraamnppllifcaaacaaa",
-"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaajiljmimmmihgnnmehhbaaaacghcgaaaaaaaaaaaaaaaaaaaaaakihghighjkkkhjjhiaaaaaaaaaaacaaaegffgitqipoljlkaaalljkhiaaaaaabaaa",
-"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaanjhjkijiommnnmlffffaabaacchgijaaaaaaaoopaaaaaaaaaaafgccagfgggfdhffiaaaaaaaaaaaefeecgikljhspnoaaoaaaallijkkdecbaaaaaaa",
-"aaaaaaaaaaaaaaaaaaaaaaaogdaaaaaaliildgafhmkonnfecaabaghjaabkgdeaaaaaaaaomaaaaaaaaahghcaaehhhijhegfaeaaccaaaacgiifhhjlmljnsoaaaaaaaagjjgikjdadbaaaaaca",
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaajiljmimmmhhgnnmehhbaaaacghcgaaaaaaaaaaaaaaaaaaaaaakihhhighjkkkhjjhiaaaaaaaaaaacaaaegfggjtqipoljlkaaalljkhjaaaaaabaaa",
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaanjhjlijiommnnmlefffaaaaacchgijaaaaaaapopaaaaaaaaaaafgccbgfgggfdhffiaaaaaaaaaabefedcgilljhtpnoaaoaaaalliikkeedbaaaaaaa",
+"aaaaaaaaaaaaaaaaaaaaaaaogddaaaaaliilegafimlmmmddbaacdhghcaajgceaaaaaaaaomaaaaaaaaahghcaadhgeghfffgaeaacbaaaacfjifhhjlmmkmrnaaaaaaaahkkgjkjedeaaaaaaca",
+"aaaaaaaaaaaaaaaaaaaaanmlajkkaaapnigiedbbegnlfdgfcdaadjhgfabdgedaaaaaaaaalaaaaaaaaafgfeaaaaaaaaagdfdfeaaaaaaclkihdihhnpqnaaaaaaaaaajjkjhhjbaaaaaaaaaaa",
+"aaaaaaaaaaaaaiaaaaaaknaaijjhaaamkjghgdadafiiieacaecehigggdacabchaaaaaaaaalaaaaaaaadjhgacacdcaaaaaadaacaaaadhgiiknnooopohaaaaaaaaaalkikhheaaaaaaaaaaaa",
+"aaaaaaaaaaaaalkaaajlaaakkmjhjlalljjiiddfeaaaacbaaddcegidifgccaagaaaaaaaaaahaaaaaaidifdcaaaaadaaaaaagfaaaacakijglmmrrqrojaaaaaaaaanmljijbbaaaccacdaaaa",
+"aaaaaaaaaaaaakokgaaaallkmmmlkollnkmmjdfhdccabaaaaecedejchkjihaacaaaaaaaaaaaaaaaaagddaabaaaaaaaaaaaaaaaaacadbifejmqsuotqaaaaaaaaaakkkkiaaaaaaaaaadaaaa",
+"aaaaaaaaaaaaaqmkaaaaanjmhnlonpomlkkppheefacddbabdggjcefemlmklhebaaaaaaaaaaaaaaagaigaabaacaaacdaaaaaaaafdaadkjgfgoorlpaaaaaaaaaaannmhjfaaaaafcedadbaaa",
 };
 
-static const char coarse_cover[128][150] = {
+static const char coarse_cover[133][150] = {
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaazzzzyxzyzzzzzzzzzzzzzzzzzz",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaazzxyyxzxyzzzzzzzzzzzzzzzzz",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaazzyyzwvzzzzzzzzzzzzzzzzzzzz",
@@ -566,9 +571,14 @@ static const char coarse_cover[128][150] = {
 "aaaaaaaaaaaaaaojaaaaaaaaaaaaaaaalnjinnmnkljnkllkklllllllllkkkkaaaaaahefaaaaaaaaaaakkjjkrttuuuvrpuwvvwtnaaanqsqpoorpquxwpputlkrqkkjiajigeeeeeeeeeeeeee",
 "aaaaaaaaaaaaaatuaaaaaaaaakqvaaaiimprrtutnljkklkmrjkllllllllkkklaaaaahfffkaaaaaaaaakjoovvwwwwwwvvvwwvuoonnanopqproootuxxtputprrponnalihfeeeeeeeeeeeeee",
 "aaaaaaaaaaaaaauaaaaawuuutrsaaaarotutuuuuuolkkkkrqlkkllllllllkkkkaaaaaaihikaaaaaaaakovuwwwwwwwwwwwwwvvopnpopoqssqooqxuuvvsuttaaaaaaimiifeeeeeeeeeeeeee",
+"aaaaaaaaaaaaauuaaaaaartuusutnaaosuvvvvuuutokoplspnkjlllkllllkkkkaaaaaaakkkkaaaaaaomvvwwwwawwaawwwvvvvtonorqpsutrpsqvututtuvvansaaiiiigefeeeeeeeeeeeee",
+"aaaaaaaaaaaasrtaauuuuuuwtrstquspuuuvvvvuuvtronosnppmlllllllllkkklaakkaaakkkaaaaaalktvvwwvvvvwaawvvvwwupnorsrsstsssuuutrsaaaaqpaaapjihffeeeeeeeeeeeeee",
+"aaaaaaaaaaaaastuauuuuuuuutuuturpttuvuuvvuvrssuutqrlllllllllllllklllkkaaaakkaaaaaajkuvwwwwvwwwwwvvwwvvsnopqqqssrstutrqrsvaaaasaaavniiggeeeeeeeeeeeeeee",
+"aaaaaaaaaaaasruuuuuaavuutuuttsurmqssvvvvuuuotuussoikllkllllllllllllkklaaalkalkallkltwwwwwvwwwvwaawvuuanrrssoturqstrsrsuvaaaaaaaaojghgfeeeeeeefgeeeeee",
+"aaaaaaaaaaaauutuuaaavvvusuturtusoopsrvvuututuvuvrjjjikiklllkllllllllllaalaaaklkllkisovvwwwwwwwwvvaaaaqrrrtrruussuotssuuaaaaaaaaaphgggeeeeeeeffeeeeeee",
 };
 
-static const short coarse[128][149] = {
+static const short coarse[133][149] = {
 {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
  0,0,0,0,0,0,0,0,0,0,112,512,912,1312,1712,1782,1382,982,582,220,241,239,262,266,215,179,183,180,161,138,118,115,
@@ -1076,19 +1086,44 @@ static const short coarse[128][149] = {
  0,0,6,81,219,369,477,522,551,591,606,602,581,505,522,692,755,617,459,370,279,148,34,0,2,0,0,0,0,0,1,40,102,116,
  113,126,155,273,361,253,92,362,930,835,499,744,876,676,602,517,322,115,0,125,570,998,1246,1254,1036,836,725,628,
  539,465,413,416,451,428,351,259},
-{0,0,0,0,0,0,0,0,0,0,0,0,0,13,36,19,0,0,0,0,0,0,0,0,0,4,13,15,5,0,0,102,472,683,704,757,701,446,195,225,669,1062,
- 1063,1022,1082,995,594,195,116,195,201,138,97,80,56,31,49,82,108,157,200,160,46,0,0,0,0,0,75,282,421,268,41,0,0,
- 0,0,0,0,0,0,22,123,208,273,320,293,255,279,329,369,374,332,341,440,516,442,281,143,37,0,13,26,17,3,0,1,5,9,37,137,
- 204,161,145,184,234,449,667,532,229,471,1058,890,397,259,134,112,193,91,0,0,25,381,904,1145,1234,1205,942,688,606,
- 587,516,423,386,417,445,392,291,253},
-{0,0,0,0,0,0,0,0,0,0,0,0,0,7,14,5,0,0,0,0,8,76,168,166,90,53,26,0,0,0,0,206,614,730,646,494,305,241,226,174,210,
- 561,1016,1099,843,500,204,100,172,231,197,155,143,138,137,109,64,63,97,176,243,191,81,10,0,0,0,0,0,0,82,245,190,
- 29,0,0,0,0,0,0,0,8,77,168,234,259,219,145,83,97,184,217,181,184,242,295,287,195,104,66,27,7,25,32,15,2,10,33,45,
- 151,335,344,253,277,339,353,493,797,890,578,572,945,716,181,0,0,2,1,0,0,0,195,688,1078,1176,1244,1168,894,696,587,
- 515,463,387,347,362,375,342,273,277},
+{0,0,0,0,0,0,0,0,0,0,0,0,0,10,27,15,0,0,0,0,1,9,24,30,19,10,5,3,0,0,0,87,444,674,719,751,682,450,214,253,645,994,
+ 1031,987,1011,950,610,214,113,189,193,133,94,71,51,35,42,74,114,163,198,149,46,0,0,0,0,8,75,193,287,226,61,0,0,
+ 1,0,0,0,0,0,16,111,216,293,329,299,255,266,312,363,378,339,358,470,527,431,262,120,23,0,3,23,18,4,0,1,4,1,41,156,
+ 211,164,158,202,247,437,654,572,292,515,1092,897,381,302,247,194,221,105,0,0,24,380,884,1153,1266,1215,941,718,
+ 634,587,515,427,385,410,439,392,298,254},
+{0,0,0,0,0,0,0,0,0,0,0,0,0,8,20,8,0,0,0,0,1,77,172,149,66,51,48,24,9,0,0,231,621,708,622,508,355,264,207,163,257,
+ 594,958,1022,816,517,231,116,174,228,195,144,135,157,161,114,62,61,91,157,219,180,70,0,0,0,0,0,10,58,153,233,171,
+ 42,0,0,0,0,0,0,0,10,86,171,234,259,217,143,91,105,172,195,165,167,223,289,285,194,108,70,32,9,22,27,13,4,10,37,
+ 70,166,313,323,246,250,280,292,458,755,797,475,468,822,645,187,9,0,0,12,0,0,0,195,672,1062,1174,1232,1145,882,682,
+ 580,519,461,387,352,367,378,343,276,275},
+{0,0,0,0,0,0,0,0,0,0,0,0,0,14,25,8,0,2,1,0,43,159,225,140,54,83,116,84,36,0,69,436,665,590,508,401,280,267,253,183,
+ 122,229,476,520,322,148,121,193,246,229,187,161,224,354,370,243,102,54,71,96,125,112,63,29,12,1,0,0,0,0,0,73,174,
+ 146,39,0,0,0,0,0,0,25,116,203,248,258,215,121,27,5,30,37,25,22,49,105,137,119,129,170,125,39,12,15,16,19,40,113,
+ 212,288,326,301,292,342,361,343,434,638,614,302,149,236,193,37,0,3,0,0,0,38,188,502,883,1101,1173,1145,974,782,
+ 657,557,462,389,338,322,325,320,303,281,281},
+{0,0,0,0,0,0,0,0,0,0,0,0,12,57,52,0,0,13,46,57,87,119,94,110,151,157,192,165,65,0,186,606,685,550,517,431,312,296,
+ 278,218,191,164,143,129,107,116,176,256,284,249,220,228,339,513,517,350,171,57,39,54,60,56,68,85,50,5,0,2,2,1,0,
+ 0,75,162,93,5,0,0,0,0,2,78,202,247,226,238,242,166,77,52,53,44,22,0,0,16,39,53,112,187,163,70,13,6,22,35,81,203,
+ 314,314,261,290,374,490,737,968,1046,933,527,117,0,0,0,0,22,29,9,0,2,180,518,829,1041,1168,1148,969,785,674,588,
+ 497,394,312,275,272,283,288,279,271,271},
+{0,0,0,0,0,0,0,0,0,0,0,0,22,165,240,120,13,23,77,78,38,52,168,369,417,302,270,211,133,123,319,714,835,742,689,534,
+ 344,325,345,293,265,231,164,119,139,178,211,268,316,320,296,284,336,447,464,373,278,147,49,32,38,47,70,84,48,8,
+ 2,9,9,2,0,0,14,80,69,10,0,0,0,0,20,133,232,197,124,156,220,207,153,130,137,132,93,35,1,0,5,10,41,90,90,40,3,7,34,
+ 45,91,232,352,345,323,408,514,761,1279,1583,1610,1409,732,133,0,0,0,1,13,12,2,0,58,395,755,965,1129,1181,1015,789,
+ 659,590,520,427,335,288,267,244,241,257,265,267,275},
+{0,0,0,0,0,0,0,0,0,0,0,0,32,310,577,389,98,13,4,0,18,244,561,646,481,322,232,201,369,482,479,787,1076,1025,905,723,
+ 484,415,442,395,312,274,263,202,154,167,214,287,355,385,375,333,282,273,290,337,439,428,267,132,68,58,63,43,24,
+ 15,10,15,19,7,0,0,8,25,18,2,2,3,4,0,40,162,196,107,51,93,160,198,180,138,134,141,121,69,15,0,0,3,6,3,0,1,0,14,39,
+ 53,78,217,390,416,441,512,696,1243,1543,991,706,953,583,58,0,0,0,0,0,0,0,0,215,619,816,955,1081,982,795,654,573,
+ 532,470,390,357,367,352,289,232,239,271,288,296},
+{0,0,0,0,0,0,0,0,0,0,0,0,146,363,337,152,25,0,0,0,147,592,804,515,199,161,239,563,1032,933,598,852,1147,1025,899,
+ 882,770,570,497,489,409,353,332,271,190,164,205,288,390,442,421,383,359,327,295,392,656,847,868,738,385,96,43,35,
+ 26,23,16,19,27,14,0,4,11,5,0,1,7,16,32,24,30,120,148,52,4,55,145,195,161,117,111,111,94,50,9,0,1,0,0,0,0,11,52,
+ 80,64,53,142,374,547,509,433,641,1359,1898,1294,384,229,228,45,0,0,0,0,0,0,0,0,77,452,710,831,963,885,771,702,595,
+ 537,493,443,429,443,451,413,307,223,242,292,311,317},
 };
 
-static const char coarse_land[128][150] = {
+static const char coarse_land[133][150] = {
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakuuuuuuuuuuuuuuuuuuuuuuuuu",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaguuuuuuuuuuuuuuuuuuuuuuuuu",
 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaahquuuuuuuuuuuuuuuuuuuuuuuuu",
@@ -1217,6 +1252,11 @@ static const char coarse_land[128][150] = {
 "aaaaaaaaaaaaaabbaaaaaaaaaaaaaaaahuuuuuuuuuuuuuuuuuuuuurjqstuneaaaaaaiccaaaaaaaaaaafouuuuutuuutuuuusphabaaaaekouuuuuuuuuuuuuuuuuuukdaduuuuuuuuuuuuuuuu",
 "aaaaaaaaaaaaaadaaaaaaaaaadfcaaabsuuuuuuuuuuuuuuuuuuuuuuqnuqtureaaaaaemskbaaaaaaaaakttuuuuuuuuuuuuusgbksnaagttuuuuuuuuuuuuuutohhmfaacpuuuuuuuuuuuuuuuu",
 "aaaaaaaaaaaaabcaaaaabhilpskaaaaduuuuuuuuuuuuuuutuuuuuuuuruuuuuqaaaaaaadolbaaaaaaaakuttuuroutrsuuutkqeenqqisuuuuuuuuuuuuuuuujaaaaaabouuuuuuuuuuuuuuuuu",
+"aaaaaaaaaaaaaceaaaaaaqtninqpcaapuuuuuuuuutuuupsuuuuuuuuuuuuuuupbaaaaaaaaojaaaaaaaapuuuuufacdaadrutmsteihkuuuuuuuuuuuuuurejhaaacaabpuuuuuuuuuuuuuuuuuu",
+"aaaaaaaaaaaaaldaaafellcamsuufdduuuuuuuuuuuurptuuuuuuuuuuuttuuutsjaadbaaabpkaaaaaaiutruturppriaalrutuutkgnuuuuuuuuutsuuukaaaaciaaajuuuuuuuuuuuuuuuuuuu",
+"aaaaaaaaaaaabtqdaaolbahsuuuupliuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuigbkmaaaakmaaaaaamutmquuruuuukbcfdfnsgdhuuuuuuuuuuuuuuulaaaadaaacquuuuuuuuuuuuuuuuuuu",
+"aaaaaaaaaaaadtusldbaaluuttuuuutuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuoqqkktdaaaieaabbbarurisuuusttuudaabgabaaiuuuuuuuuuuuuuumdaaaaaaaajuuuuuuuuuuuuuuuuuuuu",
+"aaaaaaaaaaaagsunbaaaeuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuqtprmukaagaaadegnaotgbquurptruqcebaaaacpuuuuuuuuuuuuuthaaaaaaaaaaquuuuuuuuuuuuuuuuuuuu",
 };
 
 static const char fine_rough[213][282] = {
@@ -3386,12 +3426,12 @@ static const char fine_land[213][282] = {
 };
 
 const NgmTerrain ngm_terrain[NGM_NTERRAIN] = {
-    { 90754.64, 149, 128, -66, -110, &coarse[0][0], &coarse_land[0][0] },
+    { 90754.64, 149, 133, -66, -110, &coarse[0][0], &coarse_land[0][0] },
     { 45377.32, 281, 213, -124, -208, &fine[0][0], &fine_land[0][0] },
 };
 
 const NgmRoughness ngm_roughness[NGM_NROUGHNESS] = {
     { 181509.28, 145, 145, -72, -72, &outer_rough[0][0], &outer_cover[0][0] },
-    { 90754.64, 149, 128, -66, -110, &coarse_rough[0][0], &coarse_cover[0][0] },
+    { 90754.64, 149, 133, -66, -110, &coarse_rough[0][0], &coarse_cover[0][0] },
     { 45377.32, 281, 213, -124, -208, &fine_rough[0][0], &fine_cover[0][0] },
 };

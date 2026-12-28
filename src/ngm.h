@@ -302,7 +302,7 @@ enum {
 #define NGM_LAYOUT_1985 2     /* grids A, B and C at 363, 182 and 91 km; 0: A alone, 1: A and B */
 #define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
 #define NGM_LAYOUT_2026 4     /* A, B and C at 182, 91 and 45 km, as the modern mode had them in the last days of 2026 */
-#define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, for the modern numerics */
+#define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, and B a little larger, for the modern numerics */
 void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics, and what goes with them */
 int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 24 layers (the default) or 16 */

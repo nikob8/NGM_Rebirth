@@ -53,7 +53,7 @@ LONC = -105.0
 DX = 363018.56 / 4                  # the coarser table's spacing on the map
 # each table: spacing in units of DX, points along x and y, and the first point in steps from the pole
 OUTER = (2.0, 145, 145, -72, -72)           # the hemispheric grid, for the roughness only
-TABLES = [(1.0, 149, 128, -66, -110),       # grid C of 1985, and the larger inner grid of 1991
+TABLES = [(1.0, 149, 133, -66, -110),       # grid C of 1985, the larger inner grid of 1991, and the still larger one of now
           (0.5, 281, 213, -124, -208)]      # the grid that is twice as fine
 PER_BOX = 10                        # samples along each side of a box
 ORDER = 2                           # the filter keeps 1 - sin(k dx / 2)^(2 * ORDER) of a wave
