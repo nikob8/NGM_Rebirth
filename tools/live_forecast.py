@@ -132,12 +132,14 @@ def write_json(path, obj, **kw):
 
 
 def grid_key(meta):
-    """Frames can only be compared when they are on the same grids with the same fields.
-    This short code names that layout; it changes if the model's grids are ever changed.
+    """Frames can only be compared when they are on the same grids with the same fields, from as many layers.
+    This short code names that layout; it changes if the model's grids or layers are ever changed.
     The precipitation types are left out of it: an analysis has none, and it serves the
     forecasts from before the model told them apart as well as those after."""
     text = ";".join("%dx%d@%.0f,%.0f,%.0f" % (g["nx"], g["ny"], g["dx"], g["x0"], g["y0"]) for g in meta["grids"]) \
         + ";" + ",".join(f for f in meta["fields"] if f not in TYPES)
+    if meta["nz"] != 16:                # as many as every forecast had until the end of December 2026
+        text += ";%d" % meta["nz"]
     return hashlib.sha1(text.encode()).hexdigest()[:8]
 
 
@@ -267,12 +269,12 @@ class Live:
             self.ngma[when, lead] = d
         return self.ngma[when, lead]
 
-    def model(self, case, out, hours, numerics="modern", layout=None, every=THINNED):
+    def model(self, case, out, hours, numerics="modern", grids=(), every=THINNED):
+        """Run the model, on the grids and layers of the version unless `grids` holds options for others."""
         os.makedirs(out, exist_ok=True)
-        grids = [] if layout is None else ["--layout", str(layout)]      # those of the version, unless told otherwise
         try:
             p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(every),
-                                "--numerics", numerics, "--quiet"] + grids,
+                                "--numerics", numerics, "--quiet", *grids],
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
         except subprocess.TimeoutExpired as e:
             raise RuntimeError("the model took longer than half an hour") from e
@@ -316,10 +318,10 @@ class Live:
         except fetch_gfs.NotAvailable:
             return False
         out = os.path.join(self.work, "an_" + rid(when))
-        # The forecasts stored before the grids were made finer are on those of 1985, with all of the model's fields.
-        # The last of them is scored at the end of December 2026; after that layout 2 can go.
-        for layout in (None, 2):
-            meta, _ = self.model(case, out, 0, layout=layout)
+        # The forecasts stored before the end of December 2026 have 16 layers, and the oldest of them the grids of 1985
+        # and all of the model's fields.  The last of them is scored in the first days of 2027; after that the options can go.
+        for grids in ((), ("--layers", "16"), ("--layers", "16", "--layout", "2")):
+            meta, _ = self.model(case, out, 0, grids=grids)
             for fields in (drawn(meta)["fields"], meta["fields"]):
                 if grid_key(dict(meta, fields=fields)) == key:
                     self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)

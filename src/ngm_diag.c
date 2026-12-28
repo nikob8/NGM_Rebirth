@@ -42,20 +42,35 @@ static inline int layer_above(const Col *c, double P, double *f)
     return k;
 }
 
+/* What is read off below the ground, sea-level pressure among it, goes by the temperature of the air near the ground:
+ * that at NEAR times the surface pressure, where the lowest of the NGM's 16 layers has its middle.  A thinner lowest
+ * layer cools so much more at night that by its temperature the pressure over the mountains would rise and fall. */
+#define NEAR 0.9825
+static double near_ground(const Col *c, double *p)
+{
+    const int kb = c->M->nz - 1;
+    if (c->M->nz <= 16) { *p = p_of(c, kb); return t_of(c, kb); }
+    double f;
+    int k = layer_above(c, *p = NEAR * c->ps, &f);
+    return t_of(c, k) + f * (t_of(c, k + 1) - t_of(c, k));
+}
+
 static double height_at(const Col *c, double P)
 {
     const int kb = c->M->nz - 1;
     if (P >= p_of(c, kb)) {
-        double Tl = t_of(c, kb);
-        if (P <= c->ps) return (phi_of(c, kb) - NGM_RD * Tl * log(P / p_of(c, kb))) / NGM_G;
-        double Ts = Tl * pow(c->ps / p_of(c, kb), RGAM);
+        if (P <= c->ps) return (phi_of(c, kb) - NGM_RD * t_of(c, kb) * log(P / p_of(c, kb))) / NGM_G;
+        double pn, Tn = near_ground(c, &pn), Ts = Tn * pow(c->ps / pn, RGAM);
         return c->zs + (Ts / LAPSE) * (1.0 - pow(P / c->ps, RGAM));
     }
     double f;
     int k = layer_above(c, P, &f);
     if (f < 0) f = 0;
-    double phi = phi_of(c, k);
-    return (phi + f * (phi_of(c, k + 1) - phi)) / NGM_G;
+    double phi = phi_of(c, k), bend = 0.0;
+    /* Between two layers the height is not quite linear in ln p, because the temperature changes on the way.  With the
+     * NGM's layers that makes up to 15 m, which its charts, and those of the 16 layers here, are without. */
+    if (c->M->nz > 16) bend = 0.5 * NGM_RD * (t_of(c, k + 1) - t_of(c, k)) * log(p_of(c, k + 1) / p_of(c, k)) * f * (1.0 - f);
+    return (phi + f * (phi_of(c, k + 1) - phi) + bend) / NGM_G;
 }
 
 /* interpolate a layer quantity to pressure P (linear in ln p, held constant outside) */
@@ -72,9 +87,9 @@ static double layer_at(const Col *c, const real *x, double P)
 
 static double temp_at(const Col *c, double P)
 {
-    const int kb = c->M->nz - 1;
-    if (P >= p_of(c, kb)) return t_of(c, kb) * pow(P / p_of(c, kb), RGAM);
-    double f;
+    double f, pn;
+    const double Tn = near_ground(c, &pn);
+    if (P >= pn) return Tn * pow(P / pn, RGAM);
     int k = layer_above(c, P, &f);
     if (f < 0) f = 0;
     return t_of(c, k) + f * (t_of(c, k + 1) - t_of(c, k));
@@ -118,7 +133,7 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
         c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
         switch (field) {
         case NGM_F_MSLP: {
-            double Ts = t_of(&c, nz - 1) * pow(c.ps / p_of(&c, nz - 1), RGAM);
+            double pn, Tn = near_ground(&c, &pn), Ts = Tn * pow(c.ps / pn, RGAM);
             v = 0.01 * c.ps * pow(1.0 + LAPSE * c.zs / Ts, 1.0 / RGAM);
             break;
         }

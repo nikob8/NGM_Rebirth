@@ -1,7 +1,7 @@
 /*
  * ngm.h - a compact re-creation of the NMC Nested Grid Model (NGM)
  *
- * Hydrostatic primitive equations, sigma coordinate, 16 layers, nested
+ * Hydrostatic primitive equations, sigma coordinate, 16 or 24 layers, nested
  * polar-stereographic grids with two-way interaction, NGM-style physics.
  *
  * Two sets of numerics share everything else: "modern" (fourth-order differences
@@ -81,9 +81,9 @@ typedef double real;
 #define NGM_NUM_ORIGINAL 1   /* the NGM's two-step Lax-Wendroff scheme on the Eliassen staggered grid,
                                 with its smoothing, nesting and equator (Phillips 1979, Hoke et al. 1989) */
 
-/* terrain under the nested grids */
-#define NGM_TERRAIN_MEAN   0  /* the mean height of the land around each point (ngm_terrain.c)          */
-#define NGM_TERRAIN_SMOOTH 1  /* the starting analysis's own, which is coarse, smoothed twice           */
+/* terrain and coasts under the nested grids */
+#define NGM_TERRAIN_MEAN   0  /* the mean height of the land around each point, and the grid's own coasts (ngm_terrain.c) */
+#define NGM_TERRAIN_SMOOTH 1  /* the starting analysis's own, which are coarse; its heights smoothed twice */
 
 /* precipitation types; what is none of the first three is rain */
 #define NGM_SNOW          0
@@ -187,8 +187,8 @@ typedef struct {
 
     /* nest boundary band */
     int nband, nspec;            /* points of the band; the first nspec are the prescribed rows */
-    int *bidx, *bdist;
-    real *bold, *bnew;
+    int *bidx, *bpar, bend[8];   /* place in the grid, and in the parent; ends of the parts of the band (setup_band) */
+    real *bw, *bold, *bnew;      /* weight of the parent's values; the values before and after its step */
     /* parent points covered by a nest (their own physics is skipped) */
     unsigned char *covered;
 
@@ -270,7 +270,8 @@ enum {
 #define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
 #define NGM_LAYOUT_FINE 4     /* A, B and C at 182, 91 and 45 km, for the modern numerics */
 void   ngm_default_config(NgmConfig *c, int layout);
-void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics and their usual time step */
+void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics, and what goes with them */
+int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 24 layers (the default) or 16 */
 NgmModel *ngm_create(const NgmConfig *c);
 void   ngm_destroy(NgmModel *M);
 void   ngm_step(NgmModel *M);                           /* one outermost-grid time step */
@@ -319,11 +320,13 @@ void   ngm_drift(const NgmModel *M, NgmGrid *g); /* the wind carries falling sno
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
 
-/* tables of the mean height of the land around points one grid length apart (ngm_terrain.c, made by tools/make_terrain.py) */
+/* tables of the mean height of the land around points one grid length apart, and of how much of the box around
+ * each is land (ngm_terrain.c, made by tools/make_terrain.py) */
 typedef struct {
     double dx;              /* the grid length (m)                                         */
     int nx, ny, i0, j0;     /* points, and the first one's place in grid lengths from the pole */
     const short *h;         /* heights (m), [ny*nx]                                        */
+    const char *land;       /* share of land in twentieths, from 'a' for none to 'u' for all, [ny*(nx+1)] */
 } NgmTerrain;
 #define NGM_NTERRAIN 2
 extern const NgmTerrain ngm_terrain[NGM_NTERRAIN];      /* the coarser one first */

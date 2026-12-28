@@ -933,7 +933,7 @@ function renderFacts() {
     made && ['Numerics', by.numerics],
     made && ['Physics', physics],
     ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
-    ['Layers', '16, sigma coordinate'],
+    ['Layers', m.nz + ', sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],
     ['Runs', S.stored ? 'every 3 hours on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
@@ -1308,7 +1308,7 @@ function renderScores() {
   $('scorefoot').textContent = 'Root-mean-square error on the ' + (g.dx / 1000).toFixed(0) + ' km grid north of 20°N, against the ' + analysisName() +
     ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
     (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '') +
-    (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
+    (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM the 500 mb error can be off by up to about 4 m.' : '');
   /* storms are looked for on the finest grid */
   const fi = m.grids.length - 1, fine = m.grids[fi];
   const low = (F, near) => {
@@ -1435,10 +1435,12 @@ async function fetchAnalysis(url) {
   const r = await fetchOk(url);
   if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
   const j = await r.json();
-  const total = j.slabs.reduce((sum, x) => sum + x[0], 0);
-  const f = new Float32Array(j.nlev + total);
-  j.plev.forEach((v, i) => { f[i] = v; });
-  unpackQ16(j, f, j.nlev);
+  let values;
+  if (j.format === 'ngm-analysis-d8') values = unpackD8(j);
+  else unpackQ16(j, values = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0)), 0);      /* the cases in demo/ */
+  const f = new Float32Array(j.nlev + values.length);
+  f.set(j.plev);
+  f.set(values, j.nlev);
   const buf = new ArrayBuffer(66 + f.byteLength), dv = new DataView(buf);
   for (let i = 0; i < 6; i++) dv.setUint8(i, 'NGMA1\n'.charCodeAt(i));
   [j.nlat, j.nlon, j.nlev].forEach((v, i) => dv.setInt32(6 + 4 * i, v, true));
@@ -1645,6 +1647,7 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
       if (m.hour > 0) setMsg('Computing with the ' + versionOf(S.meta).name + ': +' + m.hour + ' of ' + hours + ' h, ' + m.seconds.toFixed(0) + ' s so far');
       else setMsg('Computing the first hours with the ' + versionOf(S.meta).name);
     } else if (m.type === 'done') {
+      w.terminate();                              /* and its helpers with it */
       S.worker = null;
       done(m.seconds);
     } else if (m.type === 'error') {
@@ -1731,9 +1734,25 @@ async function loadInfo() {
     } catch (err) { /* fall back to the static demo */ }
   }
   S.mode = 'browser';
+  await allowThreads();
   const [live, demo] = await Promise.all([loadLive(), fetch('demo/cases.json').then((r) => r.json()).catch(() => null)]);
   if (!demo && !live.length) throw new Error('no cases');
   S.cases = live.concat(demo ? demo.cases : []);
+}
+
+/* The model can run on several processor cores if the page is served through sw.js.  On the first visit that has to
+ * be set up, and the page loaded once more.  Where that does not work, the model runs on one core. */
+async function allowThreads() {
+  if (window.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  try {
+    if (sessionStorage.getItem('threads')) return;      /* it has been tried */
+    sessionStorage.setItem('threads', 'tried');
+    await navigator.serviceWorker.register('sw.js');
+    const timeout = new Promise((_, no) => setTimeout(no, 3000));
+    await Promise.race([navigator.serviceWorker.ready, timeout]);
+    location.reload();
+    await new Promise(() => {});                        /* nothing more on this one */
+  } catch (err) { /* one core, then */ }
 }
 
 /* Live forecasts: the scheduled job (tools/live_forecast.py) stores them beside the page

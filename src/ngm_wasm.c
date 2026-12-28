@@ -77,6 +77,7 @@ EXPORT int ngm_w_step(int n)
 
 EXPORT double ngm_w_time(void) { return M->time; }
 EXPORT int    ngm_w_ngrids(void) { return M->ngrids; }
+EXPORT int    ngm_w_nlayers(void) { return M->nz; }
 EXPORT int    ngm_w_nfields(void) { return NGM_F_COUNT; }
 EXPORT double ngm_w_re(void) { return M->re; }
 EXPORT double ngm_w_lonc(void) { return M->cfg.lonc; }

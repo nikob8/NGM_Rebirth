@@ -46,27 +46,36 @@ static real *ralloc(size_t n) { return (real *)calloc(n ? n : 1, sizeof(real)); 
 /* configuration                                                       */
 /* ------------------------------------------------------------------ */
 
-/* 16 layers, from the top.  Modern numerics: thin at the top and bottom like the NGM's
- * (35 hPa bottom layer). */
-static const double layers_modern[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
-                                          0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
+/* The layers, from the top.  Modern numerics: 24, thin at the top and at the ground (23 hPa there) like the NGM's */
+static const double layers_modern[24] = { 0.023, 0.025, 0.027, 0.030, 0.033, 0.037, 0.041, 0.045, 0.051, 0.056, 0.063, 0.069,
+                                          0.069, 0.063, 0.056, 0.051, 0.045, 0.041, 0.037, 0.033, 0.030, 0.027, 0.025, 0.023 };
+/* and the 16, half as thick again, that it had until the end of December 2026 */
+static const double layers_2026[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
+                                        0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
 /* Original numerics: the operational NGM's own layers, read from figure 2 of Hoke et al.
  * (1989): 35 hPa at the ground growing to 75 hPa near 450 hPa, 54 hPa at the top. */
 static const double layers_ngm[16] = { 0.054, 0.061, 0.066, 0.070, 0.073, 0.074, 0.075, 0.074,
                                        0.072, 0.070, 0.066, 0.061, 0.056, 0.050, 0.043, 0.035 };
 
-static void set_layers(NgmConfig *c, const double *ds)
+static void set_layers(NgmConfig *c, int nz, const double *ds)
 {
-    c->nz = 16;
+    c->nz = nz;
     c->sigh[0] = 0.0;
-    for (int k = 0; k < 16; k++) c->sigh[k + 1] = c->sigh[k] + ds[k];
-    c->sigh[16] = 1.0;
+    for (int k = 0; k < nz; k++) c->sigh[k + 1] = c->sigh[k] + ds[k];
+    c->sigh[nz] = 1.0;
+}
+
+/* the number of layers with the modern numerics, 24 or 16; returns 0 for any other */
+int ngm_set_layers(NgmConfig *c, int nz)
+{
+    if (nz != 24 && nz != 16) return 0;
+    set_layers(c, nz, nz == 24 ? layers_modern : layers_2026);
+    return 1;
 }
 
 void ngm_default_config(NgmConfig *c, int layout)
 {
     memset(c, 0, sizeof(*c));
-    set_layers(c, layers_modern);
     c->lonc = -105.0;
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
@@ -111,7 +120,8 @@ void ngm_default_config(NgmConfig *c, int layout)
 void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
-    if (c->nz == 16) set_layers(c, c->numerics == NGM_NUM_ORIGINAL ? layers_ngm : layers_modern);
+    if (c->numerics == NGM_NUM_ORIGINAL) set_layers(c, 16, layers_ngm);
+    else set_layers(c, 24, layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
@@ -167,6 +177,9 @@ static void setup_geometry(NgmModel *M, NgmGrid *g)
             g->cor[ij] = 2.0 * NGM_OMEGA * sin(lat * NGM_D2R);
         }
 }
+
+/* weight given to the parent's value in each row of a nest's boundary band, from the edge inwards */
+static const double wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 };
 
 /* Points beyond the equator take their values from the mirror point in the northern
  * hemisphere (the NGM's equatorial symmetry condition): zonal wind and the scalars are
@@ -226,31 +239,38 @@ static void setup_equator(NgmModel *M, NgmGrid *g)
     }
 }
 
-/* the rows of a nest that its parent has a say in, those that it prescribes first */
+/* The rows of a nest that its parent has a say in: those that it prescribes first, and in each part first the points
+ * that lie on a point of the parent, then those half way between two of them along x, along y, and between four. */
 static void setup_band(NgmModel *M, NgmGrid *g)
 {
-    const int nx = g->nx, ny = g->ny, nz = M->nz;
+    const int nx = g->nx, ny = g->ny, nz = M->nz, pnx = M->g[g->parent].nx;
     int n = 0;
     for (int pass = 0; pass < 2; pass++) {
         n = 0;
-        for (int part = 0; part < 2; part++) {
-            for (int j = 0; j < ny; j++)
-                for (int i = 0; i < nx; i++) {
+        for (int part = 0; part < 8; part++) {
+            for (int j = part / 2 % 2; j < ny; j += 2)
+                for (int i = part % 2; i < nx; i += 2) {
                     int d = i;
                     if (j < d) d = j;
                     if (nx - 1 - i < d) d = nx - 1 - i;
                     if (ny - 1 - j < d) d = ny - 1 - j;
-                    if (d >= NGM_NBAND || (d >= NGM_NSPEC) != part) continue;
-                    if (pass) { g->bidx[n] = j * nx + i; g->bdist[n] = d; }
+                    if (d >= NGM_NBAND || (d >= NGM_NSPEC) != part / 4) continue;
+                    if (pass) {
+                        g->bidx[n] = j * nx + i;
+                        g->bpar[n] = (g->pj0 + j / 2) * pnx + g->pi0 + i / 2;
+                        g->bw[n] = wrel[d];
+                    }
                     n++;
                 }
-            if (!part) g->nspec = n;
+            g->bend[part] = n;
         }
         if (!pass) {
             g->bidx = (int *)malloc(sizeof(int) * n);
-            g->bdist = (int *)malloc(sizeof(int) * n);
+            g->bpar = (int *)malloc(sizeof(int) * n);
+            g->bw = ralloc(n);
         }
     }
+    g->nspec = g->bend[3];
     g->nband = n;
     g->bold = ralloc((size_t)n * (1 + M->nf * nz));
     g->bnew = ralloc((size_t)n * (1 + M->nf * nz));
@@ -349,9 +369,9 @@ void ngm_destroy(NgmModel *M)
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
                       g->phps, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
                       g->cldfrac, g->shf, g->lhf,
-                      g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
+                      g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bw, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
-        free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bdist); free(g->covered);
+        free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bpar); free(g->covered);
         float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->sdot };
         for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
         free(g->col);
@@ -420,9 +440,8 @@ static inline double cub4(const real *p, int s)
     return (9.0 * (p[0] + p[s]) - (p[-s] + p[2 * s])) * (1.0 / 16.0);
 }
 
-static inline double from_parent(const real *P, int pnx, int pi, int pj, int hx, int hy)
+static inline double from_parent(const real *p, int pnx, int hx, int hy)
 {
-    const real *p = P + (size_t)pj * pnx + pi;
     if (!hx && !hy) return *p;
     if (hx && !hy) return cub4(p, 1);
     if (!hx && hy) return cub4(p, pnx);
@@ -430,48 +449,39 @@ static inline double from_parent(const real *P, int pnx, int pi, int pj, int hx,
     return (9.0 * (b + c) - (a + d)) * (1.0 / 16.0);
 }
 
-/* sample the parent's current state at the nest's boundary band */
+/* sample the parent's current state at the nest's boundary band: dst holds one row of numbers for surface pressure, and
+ * then one for each field of each layer */
 static void band_fetch(NgmModel *M, NgmGrid *g, real *dst)
 {
     NgmGrid *p = &M->g[g->parent];
-    const int nz = M->nz, nf = M->nf, nb = g->nband, pnx = p->nx;
+    const int nf = M->nf, nb = g->nband, pnx = p->nx, rows = 1 + nf * M->nz, *at = g->bpar, *end = g->bend;
     const size_t pn2 = (size_t)p->nx * p->ny;
     const real *x[5] = { p->u, p->v, p->th, p->q, p->qi };
-    for (int m = 0; m < nb; m++) {
-        int ij = g->bidx[m], i = ij % g->nx, j = ij / g->nx;
-        int pi = g->pi0 + (i >> 1), pj = g->pj0 + (j >> 1), hx = i & 1, hy = j & 1;
-        real *o = dst + (size_t)m * (1 + nf * nz);
-        *o++ = from_parent(p->ps, pnx, pi, pj, hx, hy);
-        for (int k = 0; k < nz; k++)
-            for (int f = 0; f < nf; f++) {
-                const double v = from_parent(x[f] + k * pn2, pnx, pi, pj, hx, hy);
-                *o++ = f < 3 || v > 0 ? v : 0;          /* no less than no moisture */
-            }
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+    for (int c = 0; c < rows; c++) {
+        const real *P = c ? x[(c - 1) % nf] + (c - 1) / nf * pn2 : p->ps;
+        real *o = dst + (size_t)c * nb;
+        for (int part = 0, m = 0; part < 8; part++) for (; m < end[part]; m++) o[m] = from_parent(P + at[m], pnx, part % 2, part / 2 % 2);
+        if (c && (c - 1) % nf > 2) for (int m = 0; m < nb; m++) o[m] = o[m] > 0 ? o[m] : 0;       /* no less than no moisture */
     }
 }
 
-/* weight given to the parent's value in each row of a nest's boundary band, from the edge inwards */
-static const double wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 };
-
-/* prescribe the outer rows of a nest; with relax != 0 also nudge the next rows */
+/* the outer rows of a nest are its parent's, and the next ones are drawn towards them */
 static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
 {
-    const int nz = M->nz, nf = M->nf, nb = g->nband;
+    const int nf = M->nf, nb = g->nband, n = relax ? nb : g->nspec, rows = 1 + nf * M->nz, *at = g->bidx;
     const size_t n2 = (size_t)g->nx * g->ny;
     real *x[5] = { g->u, g->v, g->th, g->q, g->qi };
     const double tau = 0.5 * (g->bsub + frac);
-    for (int m = 0; m < nb; m++) {
-        int d = g->bdist[m];
-        if (d >= NGM_NSPEC && !relax) continue;
-        double w = wrel[d];
-        int ij = g->bidx[m];
-        const real *a = g->bold + (size_t)m * (1 + nf * nz), *b = g->bnew + (size_t)m * (1 + nf * nz);
-        g->ps[ij] += w * (a[0] + tau * (b[0] - a[0]) - g->ps[ij]);
-        for (int k = 0, c = 1; k < nz; k++)
-            for (int f = 0; f < nf; f++, c++) {
-                real *v = x[f] + k * n2 + ij;
-                *v += w * (a[c] + tau * (b[c] - a[c]) - *v);
-            }
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+    for (int c = 0; c < rows; c++) {
+        real *v = c ? x[(c - 1) % nf] + (c - 1) / nf * n2 : g->ps;
+        const real *a = g->bold + (size_t)c * nb, *b = g->bnew + (size_t)c * nb, *w = g->bw;
+        for (int m = 0; m < n; m++) v[at[m]] += w[m] * (a[m] + tau * (b[m] - a[m]) - v[at[m]]);
     }
 }
 
@@ -482,24 +492,29 @@ static inline double restrict9(const real *f, int nx)
            0.0625 * (f[-nx - 1] + f[-nx + 1] + f[nx - 1] + f[nx + 1]);
 }
 
+static void average_down(const NgmGrid *g, const real *f, const NgmGrid *p, real *to)
+{
+    for (int j = NGM_NFB; j <= g->ny - 1 - NGM_NFB; j += 2) {
+        const real *x = f + (size_t)j * g->nx;
+        real *y = to + (size_t)(g->pj0 + j / 2) * p->nx + g->pi0;
+        for (int i = NGM_NFB; i <= g->nx - 1 - NGM_NFB; i += 2) y[i / 2] = restrict9(x + i, g->nx);
+    }
+}
+
 static void feedback(NgmModel *M, NgmGrid *g)
 {
     NgmGrid *p = &M->g[g->parent];
-    const int nz = M->nz, nx = g->nx;
+    const int nf = M->nf, rows = 2 + nf * M->nz;
     const size_t n2 = (size_t)g->nx * g->ny, pn2 = (size_t)p->nx * p->ny;
-    for (int j = NGM_NFB; j <= g->ny - 1 - NGM_NFB; j += 2)
-        for (int i = NGM_NFB; i <= g->nx - 1 - NGM_NFB; i += 2) {
-            size_t ij = (size_t)j * nx + i, pij = (size_t)(g->pj0 + j / 2) * p->nx + g->pi0 + i / 2;
-            p->ps[pij] = restrict9(g->ps + ij, nx);
-            p->tg[pij] = restrict9(g->tg + ij, nx);
-            for (int k = 0; k < nz; k++) {
-                p->u[k * pn2 + pij] = restrict9(g->u + k * n2 + ij, nx);
-                p->v[k * pn2 + pij] = restrict9(g->v + k * n2 + ij, nx);
-                p->th[k * pn2 + pij] = restrict9(g->th + k * n2 + ij, nx);
-                p->q[k * pn2 + pij] = restrict9(g->q + k * n2 + ij, nx);
-                if (g->qi) p->qi[k * pn2 + pij] = restrict9(g->qi + k * n2 + ij, nx);
-            }
-        }
+    const real *x[5] = { g->u, g->v, g->th, g->q, g->qi };
+    real *y[5] = { p->u, p->v, p->th, p->q, p->qi };
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+    for (int c = 0; c < rows; c++) {
+        if (c < 2) average_down(g, c ? g->tg : g->ps, p, c ? p->tg : p->ps);
+        else average_down(g, x[(c - 2) % nf] + (c - 2) / nf * n2, p, y[(c - 2) % nf] + (c - 2) / nf * pn2);
+    }
 }
 
 /* Make terrain consistent across grids: a nest uses the parent's terrain in its
@@ -522,11 +537,10 @@ void ngm_merge_terrain(NgmModel *M)
                     if (d >= nflat + nramp) continue;
                     double w = d < nflat ? 1.0 : 1.0 - (double)(d - nflat + 1) / (nramp + 1);
                     int ij = j * nx + i;
-                    int pi = g->pi0 + (i >> 1), pj = g->pj0 + (j >> 1);
-                    double pv;
-                    pv = from_parent(p->phis, p->nx, pi, pj, i & 1, j & 1);
+                    const size_t pij = (size_t)(g->pj0 + j / 2) * p->nx + g->pi0 + i / 2;
+                    double pv = from_parent(p->phis + pij, p->nx, i & 1, j & 1);
                     g->phis[ij] += w * (pv - g->phis[ij]);
-                    pv = from_parent(p->land, p->nx, pi, pj, i & 1, j & 1);
+                    pv = from_parent(p->land + pij, p->nx, i & 1, j & 1);
                     if (d < NGM_NSPEC) g->land[ij] = pv < 0 ? 0 : (pv > 1 ? 1 : pv);
                 }
             for (int j = NGM_NFB; j <= ny - 1 - NGM_NFB; j += 2)

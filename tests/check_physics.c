@@ -372,10 +372,11 @@ static void check_types(void)
 /* terrain                                                             */
 /* ------------------------------------------------------------------ */
 
-/* An atmosphere at rest, as a starting analysis that knows no mountains.  The modern mode's nests must
- * have theirs all the same, in the right places, and the original mode none.  Heights are of the country
- * around each place.  Then the modern mode runs for six hours without physics: the moisture above the
- * mountains must stay what the air has at that pressure, and not be mixed up from the valleys. */
+/* An atmosphere at rest, as a starting analysis that knows no mountains, and of the coasts only that there is land
+ * between 165 W and 55 W in squares of 5 degrees.  The modern mode's nests must have their mountains and coasts all the
+ * same, in the right places, and the original mode none.  Heights are of the country around each place.  Then the modern
+ * mode runs for six hours without physics: the moisture above the mountains must stay what the air has at that
+ * pressure, and not be mixed up from the valleys. */
 static void check_terrain(void)
 {
     puts("\nTerrain of the 45 km grid, m: mean height of the land (roughly what a map shows)");
@@ -390,14 +391,14 @@ static void check_terrain(void)
     };
     enum { NLAT = 37, NLON = 72, NLEV = 8, N = NLAT * NLON };
     static const float plev[NLEV] = { 100, 200, 300, 400, 500, 700, 850, 1000 }, tlev[NLEV] = { 215, 219, 230, 243, 254, 271, 280, 287 };
-    static float z[NLEV * N], t[NLEV * N], q[NLEV * N], still[NLEV * N], sea[N], ground[N];
+    static float z[NLEV * N], t[NLEV * N], q[NLEV * N], still[NLEV * N], flat[N], land[N], ground[N];
     double height = 100;
     for (int k = NLEV - 1; k >= 0; k--) {
         if (k < NLEV - 1) height += NGM_RD / NGM_G * 0.5 * (tlev[k] + tlev[k + 1]) * log(plev[k + 1] / plev[k]);
         for (int n = k * N; n < (k + 1) * N; n++) { z[n] = height; t[n] = tlev[k]; q[n] = 0.006 * pow(plev[k] / 1000, 3); }
     }
-    for (int n = 0; n < N; n++) ground[n] = 287;
-    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 5, 0, 5, plev, z, t, still, still, q, sea, sea, ground, sea };
+    for (int n = 0; n < N; n++) { land[n] = n % NLON >= 39 && n % NLON <= 61; ground[n] = land[n] ? 262 : 282; }
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 5, 0, 5, plev, z, t, still, still, q, flat, land, ground, flat };
     NgmModel *M[2];
     for (int n = 0; n < 2; n++) {
         NgmConfig cfg;
@@ -422,6 +423,30 @@ static void check_terrain(void)
     }
     const NgmGrid *g = &M[0]->g[2];
     const int nx = g->nx, low = M[0]->nz - 1;
+    static const struct { const char *place; double lat, lon; int land; } w[] = {
+        { "Lake Superior", 47.7, -87.5, 0 }, { "Lake Michigan", 43.5, -87.0, 0 }, { "Lake Erie", 42.3, -81.0, 0 },
+        { "Milwaukee", 43.0, -88.4, 1 }, { "Detroit", 42.5, -83.7, 1 }, { "Pittsburgh", 40.4, -80.0, 1 }, { "Florida", 28.3, -81.5, 1 },
+        { "the Gulf of Mexico", 26.0, -90.0, 0 } };
+    int right = 1, apart = 1;
+    printf("  coasts: ");
+    for (size_t i = 0; i < sizeof w / sizeof *w; i++) {
+        double x, y;
+        ngm_latlon_to_xy(M[0], w[i].lat, w[i].lon, &x, &y);
+        const int is = g->land[(size_t)floor((y - g->y0) / g->dx + 0.5) * nx + (size_t)floor((x - g->x0) / g->dx + 0.5)] > 0.5;
+        printf("%s%s %s", i ? ", " : "", w[i].place, is ? "land" : "water");
+        right &= is == w[i].land;
+    }
+    verdict(right);
+    /* of water that the analysis knows nothing of within 15 degrees the model takes it that it is frozen in this cold */
+    int frozen = 0;
+    for (int ij = 0; ij < nx * g->ny; ij++) {
+        if (g->lat[ij] <= 25) continue;
+        const int water = g->land[ij] <= 0.5, ice = g->ice[ij] > 0.5;
+        apart &= fabs(g->tg[ij] - (water && !ice ? 282 : 262)) < 0.01 && !(ice && !water);
+        frozen += ice;
+    }
+    printf("  land and water have temperatures of their own, right up to the coast");
+    verdict(apart && frozen > 0);
     double was = 0, is = 0;
     for (int pass = 0; pass < 2; pass++) {
         double sum = 0;
@@ -442,6 +467,79 @@ static void check_terrain(void)
     for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
 }
 
+/* ------------------------------------------------------------------ */
+/* the start                                                           */
+/* ------------------------------------------------------------------ */
+
+/* How closely the modern mode reads an analysis.  This one is of an atmosphere at rest that gets 6.5 degrees colder with
+ * every kilometre.  It has thirteen levels, and the model must find the pressure at the height of its mountains, the
+ * temperature of its layers, and with these the height of the 500 mb level. */
+static void check_start(void)
+{
+    puts("\nReading an analysis of 13 levels, in air that gets 6.5 C colder per km: the largest errors on the 45 km grid");
+    enum { NLAT = 19, NLON = 36, NLEV = 13, N = NLAT * NLON };
+    static const float plev[NLEV] = { 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 };
+    static float z[NLEV * N], t[NLEV * N], none[NLEV * N], ground[N];
+    const double lapse = 0.0065, T0 = 288, p0 = 1013.25, x = NGM_RD * lapse / NGM_G;
+    for (int n = 0; n < NLEV * N; n++) {
+        t[n] = T0 * pow(plev[n / N] / p0, x);
+        z[n] = (T0 - t[n]) / lapse;
+    }
+    for (int n = 0; n < N; n++) ground[n] = T0;
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, none, none, none, none, none, ground, none };
+    NgmConfig cfg;
+    ngm_default_config(&cfg, NGM_LAYOUT_FINE);
+    NgmModel *M = ngm_create(&cfg);
+    if (!M || ngm_init_analysis(M, &A)) { puts("  no model"); failures++; return; }
+    const NgmGrid *g = &M->g[2];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    float *z500 = malloc(n2 * sizeof(float));
+    double pressure = 0, temperature = 0, height = 0;
+    ngm_diag(M, 2, NGM_F_Z500, z500);
+    for (size_t ij = 0; ij < n2; ij++) {
+        const int i = ij % g->nx, j = ij / g->nx, edge = NGM_NBAND;      /* its outer rows come from the coarser grid */
+        if (i < edge || j < edge || i >= g->nx - edge || j >= g->ny - edge) continue;
+        const double ps = g->ps[ij], sk = pow(ps / NGM_P0, NGM_KAPPA);
+        pressure = fmax(pressure, fabs(0.01 * ps - p0 * pow(1 - lapse * g->phis[ij] / NGM_G / T0, 1 / x)));
+        height = fmax(height, fabs(z500[ij] - (T0 - T0 * pow(500 / p0, x)) / lapse));
+        for (int k = 0; k < M->nz; k++) {
+            const double p = 0.01 * M->sigf[k] * ps;
+            if (p > 100) temperature = fmax(temperature, fabs(g->th[k * n2 + ij] * M->ck[k] * sk - T0 * pow(p / p0, x)));
+        }
+    }
+    printf("  pressure at the ground %.2f hPa, temperature of the layers below 100 mb %.2f C, 500 mb height %.1f m", pressure, temperature, height);
+    verdict(pressure < 0.02 && temperature < 0.05 && height < 1);
+    free(z500);
+    ngm_destroy(M);
+
+    puts("The original mode, from that analysis and from one with ten more levels");
+    enum { MORE = 23 };
+    static const float plev2[MORE] = { 50, 70, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 925, 950, 975, 1000 };
+    static float z2[MORE * N], t2[MORE * N], u2[MORE * N], none2[MORE * N], u[NLEV * N];
+    for (int n = 0; n < MORE * N; n++) {
+        t2[n] = T0 * pow(plev2[n / N] / p0, x);
+        z2[n] = (T0 - t2[n]) / lapse;
+        u2[n] = 0.001 * plev2[n / N] * (1000 - plev2[n / N]) / 10;
+    }
+    for (int n = 0; n < NLEV * N; n++) u[n] = 0.001 * plev[n / N] * (1000 - plev[n / N]) / 10;
+    const NgmAnalysis two[2] = { { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, u, none, none, none, none, ground, none },
+                                 { NLAT, NLON, MORE, -90, 10, 0, 10, plev2, z2, t2, u2, none2, none2, none, none, ground, none } };
+    ngm_default_config(&cfg, NGM_LAYOUT_1985);
+    ngm_set_numerics(&cfg, NGM_NUM_ORIGINAL);
+    NgmModel *O[2];
+    int same = 1;
+    for (int i = 0; i < 2; i++) if (!(O[i] = ngm_create(&cfg)) || ngm_init_analysis(O[i], &two[i])) { puts("  no model"); failures++; return; }
+    for (int gi = 0; gi < O[0]->ngrids; gi++) {
+        const NgmGrid *a = &O[0]->g[gi], *b = &O[1]->g[gi];
+        const size_t n2 = (size_t)a->nx * a->ny * sizeof(real);
+        same &= !memcmp(a->ps, b->ps, n2) && !memcmp(a->th, b->th, n2 * O[0]->nz) && !memcmp(a->u, b->u, n2 * O[0]->nz) && !memcmp(a->ud, b->ud, n2 * O[0]->nz);
+    }
+    printf("  %s", same ? "the same to the last digit" : "not the same");
+    verdict(same);
+    ngm_destroy(O[0]);
+    ngm_destroy(O[1]);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -452,6 +550,7 @@ int main(void)
     check_moist();
     check_types();
     check_terrain();
+    check_start();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

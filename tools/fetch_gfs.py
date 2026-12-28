@@ -13,7 +13,7 @@ that tools/fetch_era5.py writes, so the model starts from it in the same way.
 With --hours the analyses for the following hours are fetched as well, to score
 a forecast against once those times have passed.
 
-Only the fields the model needs are downloaded (about 5 MB per time), using the
+Only the fields the model needs are downloaded (about 9 MB per time), using the
 index file that sits beside each GFS file.  The data comes from NOAA's open data
 bucket on Amazon S3, with NOAA's own NOMADS server as the fallback.
 
@@ -41,8 +41,8 @@ SOURCES = [
     ("NOAA open data on AWS", "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f{lead:03d}"),
     ("NOAA NOMADS", "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.{ymd}/{hh}/atmos/gfs.t{hh}z.pgrb2.1p00.f{lead:03d}"),
 ]
-# the same thirteen levels as the ERA5 cases, so both kinds of start are treated alike
-LEVELS = [50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000]
+# the thirteen levels of the ERA5 cases and ten more in between, which only the modern mode reads
+LEVELS = [50, 70, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 925, 950, 975, 1000]
 V3D = ["HGT", "TMP", "UGRD", "VGRD", "SPFH"]          # the order the model reads them in
 V2D = [("HGT", "surface"), ("LAND", "surface"), ("TMP", "surface"), ("ICEC", "surface"), ("TMP", "2 m above ground")]
 LAT_SOUTH = -30.0     # the model is hemispheric; keep a margin south of the equator

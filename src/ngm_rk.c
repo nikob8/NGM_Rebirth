@@ -17,7 +17,11 @@
 #include "ngm.h"
 
 #ifdef _OPENMP
+#ifdef NGM_WASM
+int omp_get_max_threads(void), omp_get_thread_num(void);        /* ngm_threads.c */
+#else
 #include <omp.h>
+#endif
 #define THREADS omp_get_max_threads()
 #define THREAD  omp_get_thread_num()
 #else
@@ -288,19 +292,20 @@ static void stage_equator(const NgmModel *M, const NgmGrid *g, const Stage *s, i
 /* the outer rows of a nest are prescribed from the parent, between its values before and after its step */
 static void stage_nest(const NgmModel *M, const NgmGrid *g, const Stage *s, double frac, int wind)
 {
-    const int nz = M->nz, nf = M->nf, w = 1 + nf * nz;
-    const size_t n2 = (size_t)g->nx * g->ny;
+    const int nf = M->nf, n = g->nspec, *at = g->bidx;
+    const size_t n2 = (size_t)g->nx * g->ny, nb = g->nband;
     const double tau = 0.5 * (g->bsub + frac);
-    for (int m = 0; m < g->nspec; m++) {
-        const int ij = g->bidx[m];
-        const real *a = g->bold + (size_t)m * w, *b = g->bnew + (size_t)m * w;
-        if (!wind) s->ps[ij] = a[0] + tau * (b[0] - a[0]);
-        for (int k = 0; k < nz; k++)
-            for (int f = wind ? 0 : 2; f < (wind ? 2 : 4); f++) {
-                const int c = 1 + nf * k + f;
-                s->x[f][k * n2 + ij] = (float)(a[c] + tau * (b[c] - a[c]));
-            }
+    if (!wind) {
+        const real *a = g->bold, *b = g->bnew;
+        for (int m = 0; m < n; m++) s->ps[at[m]] = a[m] + tau * (b[m] - a[m]);
     }
+    for (int k = 0; k < M->nz; k++)
+        for (int f = wind ? 0 : 2; f < (wind ? 2 : 4); f++) {
+            const size_t c = (1 + nf * k + f) * nb;
+            const real *a = g->bold + c, *b = g->bnew + c;
+            float *x = s->x[f] + k * n2;
+            for (int m = 0; m < n; m++) x[at[m]] = (float)(a[m] + tau * (b[m] - a[m]));
+        }
 }
 
 /* ------------------------------------------------------------------ */

@@ -6,16 +6,16 @@ implementation of the same kind of model, written from the published description
 not a port of the original Fortran, apart from the radiation codes that NASA published,
 and it will not reproduce the original's numbers.
 
-* about 5,400 lines of C, and a table of mountain heights, with no dependencies beyond the C
-  library
+* about 5,700 lines of C, and a table of mountain heights and coasts, with no dependencies
+  beyond the C library
 * two modes to choose between: a modern one, which is the default and what the live
   forecasts use, and the original, with the NGM's own numerics and its own physics,
   written from the reports that describe them and set up like the operational model of
   1988
 * a 48-hour forecast of the modern mode, with grid points 45 km apart over North America,
-  takes about 100 s on one 2.6 GHz core (50 s on four cores), and two and a half minutes inside
-  a web browser as WebAssembly; the original mode, on the NGM's own grids of 1985, takes about as
-  long
+  takes just under two minutes on one 2.1 GHz core and 35 s on four, and inside a web browser, as
+  WebAssembly, three minutes on one core and one minute on four; the original mode, on the NGM's own
+  grids of 1985, takes 73 s on one core
 * a small website that starts runs and draws the charts, with or without a server
 * tells rain, snow, sleet and freezing rain apart
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
@@ -70,7 +70,16 @@ The same `web/` folder also works as a plain static site with no server at all: 
 then runs the model inside the browser tab from `web/ngm.wasm`, using the cases packed in
 `web/demo/`. For that the browser has to know WebAssembly's vector instructions, which Chrome
 does since version 91, Firefox since 89 and Safari since 16.4; an older one gets a message that
-says so. Copy the folder to any static host. To add a case to the static copy:
+says so. Copy the folder to any static host.
+
+There the model runs on as many processor cores as the browser offers, up to eight, and gives the
+same forecast to the last digit whatever their number. Browsers let the threads of a page share
+their memory only if the page comes with two special headers, which GitHub Pages cannot send. So
+the page adds them itself, through a small service worker (`web/sw.js`): on the first visit it
+sets that up and loads once more. That needs https or localhost. Elsewhere, or if it fails, the
+model runs on one core.
+
+To add a case to the static copy:
 
     python3 tools/pack_web.py cases/superstorm93 --id superstorm93 \
         --name "Storm of the Century" --watch=24,48,-98,-62
@@ -78,7 +87,7 @@ says so. Copy the folder to any static host. To add a case to the static copy:
 `pack_web.py` packs the verifying analyses twice, once as each set of numerics holds
 them, because the original numerics have their own layers and grids. For a case
 without the second set, the page compares an original-numerics forecast with the modern
-set and says so under the scores: its 500 mb error then reads about 10 m too high.
+set and says so under the scores: its 500 mb error can then be off by up to about 4 m.
 
 ## Other dates
 
@@ -98,11 +107,11 @@ end of 2021, at 00, 06, 12 and 18 UTC.
     ./ngm --case cases/today --out runs/today --hours 48
 
 This reads the newest GFS analysis, which NOAA publishes every six hours about three and
-a half hours after its nominal time, on a 1 degree grid and the same 13 pressure levels
-as the ERA5 cases. Only the fields the model needs are downloaded, about 5 MB. A time
-such as `2026-12-01T12` works in place of `latest` (the archive goes back to 2021), and
-`--hours 48` also fetches the later analyses to score a past forecast against. The case
-shows up in the website's list like any other.
+a half hours after its nominal time, on a 1 degree grid and 23 pressure levels. The original
+mode reads 13 of these, the ones that the ERA5 cases have. Only the fields the model needs are
+downloaded, about 9 MB. A time such as `2026-12-01T12` works in place of `latest` (the archive
+goes back to 2021), and `--hours 48` also fetches the later analyses to score a past forecast
+against. The case shows up in the website's list like any other.
 
 The model covers the whole northern hemisphere, with a wall at the equator, so it needs
 nothing from outside during the run. Only the starting state comes from GFS; the
@@ -145,9 +154,9 @@ average error at each lead time over every forecast scored so far. Only those fr
 UTC analyses count there and in the plot, so that the record goes on as it began, and all three
 models in it start from the same data. Such a forecast is stored once and never recomputed: the
 record shows what the model said at the time, whatever is changed in the model later. The modern
-mode got higher mountains, finer grids and then a new way of making rain and snow at the end of
-December 2026 (see "Upgrades to the modern mode"), so its errors from before and after that do not
-come from the same model.
+mode got higher mountains, finer grids, a new way of making rain and snow and then more layers and a
+closer start, all at the end of December 2026 (see "Upgrades to the modern mode"), so its errors from
+before and after that do not come from the same model.
 
 The plot under the map follows the error of both modes over time, with that of the GFS for
 comparison. The page calls the modes Original NGM and Updated NGM; the second is the modern
@@ -251,8 +260,11 @@ GFS analyses and over the same area as in the track record. They are sea-level p
 `--layout` chooses the grids. 4 is the modern mode's own set, with 182, 91 and 45 km between
 points. 2 is the 1985 set-up with grids A, B and C of 363, 182 and 91 km, which the original
 mode runs on. 0 and 1 are the outermost and the outer two of those three. 3 is the two-grid
-set-up used from August 1991, 182 and 91 km (about 46 s for 48 h on one core in the modern
+set-up used from August 1991, 182 and 91 km (about 56 s for 48 h on one core in the modern
 mode).
+
+`--layers 16` gives the modern mode the 16 layers that it had until the end of December 2026, and
+lets it read its starting data as it did then.
 
 `--numerics original` runs the NGM's own numerics and physics in place of the modern ones
 (see "The two modes" below); the website has the same choice under "Model version".
@@ -270,8 +282,8 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 
 * hydrostatic primitive equations in sigma coordinates, with surface pressure,
   potential temperature, wind and specific humidity as the forecast variables
-* 16 layers, thin near the ground and near the top (with the original numerics, the
-  operational model's own sixteen thicknesses)
+* layers that follow the ground, thin near it and near the top: with the original numerics the
+  operational model's own sixteen, in the modern mode 24
 * polar stereographic grids true at 60N with 105W pointing down; a hemispheric grid A
   (363 km), grid B (182 km) and grid C (91 km) over North America, each nested 2:1 with
   the time step halved, and with two-way interaction (the fine grid gets its boundary from
@@ -306,7 +318,7 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
   from a better picture of the atmosphere than the operational model had. There is no
   initialization (balancing) step.
 * The modern mode's grids are twice as fine as those of 1985, with points 45 km apart over
-  North America (see "Upgrades to the modern mode").
+  North America, and it has 24 layers where the NGM had 16 (see "Upgrades to the modern mode").
 * Grid sizes and positions are approximate, because I could not find the exact
   operational grid corners. The nested grids sit 726 km east of a placement centred on
   105W, so that East Coast storms stay inside the fine grid.
@@ -322,8 +334,8 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 
 The modes differ in their numerics, which is how the equations are stepped forward on the
 grid, and in their physics: radiation, the exchange with the ground, mixing, convection
-and rain. The modern mode also has finer grids and higher mountains. The starting data are the
-same. The website calls the modern mode "Updated NGM" and the original mode "Original NGM".
+and rain. The modern mode also has finer grids, more layers and higher mountains. The starting
+data are the same. The website calls the modern mode "Updated NGM" and the original mode "Original NGM".
 
 **Modern** (`--numerics modern`, the default, and what the live forecasts use): all
 variables at the same points, fourth-order centred differences, three-stage Runge-Kutta
@@ -533,8 +545,8 @@ Both modes were run on two winter storms, on a summer case and on the standard i
 wave. The tables are in the next section. In short:
 
 * **The original mode is behind the modern one, more so in the winter storms than in July.**
-  Its sea-level pressure errors are up to 2.0 hPa larger in the storms, and 0.2 to 0.5 hPa in
-  July. Its 500 mb height errors run from the same to 8 m larger. The two were even in July until
+  Its sea-level pressure errors are up to 2.0 hPa larger in the storms, and 0.1 to 0.4 hPa in
+  July. Its 500 mb height errors are 1 to 6 m larger. The two were even in July until
   the modern mode got its new rain and snow.
 * **Over December 2026 the modern mode was well ahead of the original, and the GFS far ahead
   of both.** Both modes were run from the same 50 GFS analyses, 00 UTC 1 December to 12 UTC
@@ -555,16 +567,18 @@ wave. The tables are in the next section. In short:
   about two fifths of the modern mode's, and at 48 h it is still smaller than either mode's at
   12 h. The plot on the site carries this on. It shows what the model said at the time, so until
   the end of December the modern mode's errors there are larger than here, where it has its new
-  mountains and finer grids throughout. It does not have its new rain and snow yet, which over 12
-  of these starts made its errors smaller by another 2% in pressure, 3% in 500 mb height and 6%
-  in 850 mb temperature.
-* **The NGM's physics does worse than the modern one**, but for July with the original numerics.
-  Sea-level pressure error averaged over the four lead times, hPa:
+  mountains and finer grids throughout. Two later changes are not in this table. Over 12 of these
+  starts the new rain and snow made its errors smaller by another 2% in pressure, 3% in 500 mb
+  height and 6% in 850 mb temperature, and the 24 layers with the closer start by 3% in pressure
+  and 9% in 500 mb height, but not in 850 mb temperature.
+* **The NGM's physics does worse than the modern one** in the storms. In July it does as well with
+  the modern numerics, and better with the original ones. Sea-level pressure error averaged over
+  the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
   |------|------|------|------|------|
-  | modern | modern | 3.2 | 3.3 | 1.7 |
-  | modern | the NGM's | 3.6 | 3.6 | 1.9 |
+  | modern | modern | 3.2 | 3.3 | 1.8 |
+  | modern | the NGM's | 3.5 | 3.6 | 1.8 |
   | original | modern | 3.6 | 4.2 | 2.2 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
 
@@ -573,11 +587,12 @@ wave. The tables are in the next section. In short:
   reaches 987, against 990 analysed. The heaviest rain drops from 116 to 87 mm in 1993 and
   from 77 to 60 mm around the 1996 storm.
 * **It does not cure the 1993 storm**, which still comes out 4 and 10 hPa too deep at 36 and
-  48 h. The modern mode makes both storms 4 to 9 hPa too deep. So numerical damping is not
+  48 h. The modern mode makes both storms 4 to 12 hPa too deep. So numerical damping is not
   what makes mature storms too deep, and physics is only part of it. The terrain and the grids
   are not the reason either: the modern mode's new mountains changed the centres of the two
   storms by about 1 hPa at most, and its finer grids only that of 1993 at 48 h by more, by 5 hPa
-  towards the analysis. Its new rain and snow changed them by 4 hPa at most, in either direction.
+  towards the analysis. Its new rain and snow changed them by 4 hPa at most, in either direction, and
+  with its 24 layers that of 1993 is 3 to 4 hPa deeper still.
   The rest lies in something the modes share, such as the starting data or the coarse analysis
   the storms are measured against.
 * **The NGM's cold bias shows up, more weakly than NMC reported it.** Without the hourly
@@ -599,13 +614,13 @@ wave. The tables are in the next section. In short:
 
   | run | day 8 | day 9 | day 10 |
   |------|------|------|------|
-  | modern | 973.6 | 952.0 | 940.7 |
+  | modern | 973.1 | 950.3 | 940.1 |
   | original | 980.9 | 959.5 | 944.6 |
   | original, grid A smoothed too (`--smooth-outer 1`) | 999.2 | 998.8 | 997.8 |
   | original, grid A alone (`--layout 0`) | 986.8 | 971.3 | 947.6 |
-  | modern, on the grids of 1985 (`--layout 2`) | 987.0 | 981.9 | 968.8 |
-  | modern, grid A of 1985 alone (`--layout 0`) | 987.7 | 978.4 | 966.2 |
-  | the same, filter a quarter as strong (`--k4 0.001`) | 978.9 | 964.3 | 944.4 |
+  | modern, on the grids of 1985 (`--layout 2`) | 986.5 | 981.5 | 968.5 |
+  | modern, grid A of 1985 alone (`--layout 0`) | 987.4 | 977.8 | 965.2 |
+  | the same, filter a quarter as strong (`--k4 0.001`) | 978.3 | 963.9 | 943.5 |
 
   The published solutions on fine grids deepen fast (Jablonowski and Williamson, 2006, draw
   their day-9 chart on a scale that starts at 940 hPa, and note that coarse grids miss the
@@ -614,7 +629,7 @@ wave. The tables are in the next section. In short:
   A has no smoothing, does better. Smoothing grid A every half hour all but stops the wave, a
   likely reason the NGM kept its smoothing to the nests.
 
-On the grids of 1985 the original mode takes about seven times as long as the modern one: its
+On the grids of 1985 the original mode takes about four times as long as the modern one: its
 time steps are shorter, its radiation codes take their time, and only the modern one has been
 written anew for speed. Left without its smoothing (`--smooth 0`) it stays stable in the
 48-hour storm forecasts and in the ten-day wave test, and the 1993 case scores the same, but
@@ -680,7 +695,7 @@ what fell.
 |------|------|------|
 | type right, first 12 hours | 93% | 88% |
 | type right, last 12 hours | 88% | 81% |
-| sleet or freezing rain: reports it found | 40% | 53% |
+| sleet or freezing rain: reports it found | 44% | 53% |
 | sleet or freezing rain: calls that were right | 53% | 40% |
 
 The rule leans towards ice, and the same comparison on the air of these forecasts, every six
@@ -705,29 +720,29 @@ Storm of the Century, from 12 UTC 12 March 1993:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 2.1 / 2.1 (5.5) | 8 / 11 (39) | 994.5 hPa, 28.2N 90.6W | 993.6 hPa, 27.8N 90.7W | 994.2 hPa, 28.4N 88.7W |
-| 24 h | 2.9 / 3.9 (11.6) | 24 / 27 (88) | 981.6 hPa, 31.6N 83.3W | 983.2 hPa, 33.7N 81.9W | 976.5 hPa, 32.7N 82.4W |
-| 36 h | 3.6 / 4.6 (16.1) | 25 / 25 (125) | 958.8 hPa, 38.6N 76.6W | 962.0 hPa, 37.8N 76.6W | 965.8 hPa, 39.0N 75.8W |
-| 48 h | 4.1 / 5.3 (17.2) | 31 / 31 (150) | 958.1 hPa, 42.8N 72.8W | 958.4 hPa, 42.0N 71.2W | 967.0 hPa, 43.4N 70.5W |
+| 12 h | 2.1 / 2.1 (5.5) | 7 / 11 (40) | 994.1 hPa, 28.4N 90.2W | 993.6 hPa, 27.8N 90.7W | 993.6 hPa, 27.8N 89.2W |
+| 24 h | 2.8 / 3.9 (11.6) | 21 / 27 (90) | 980.2 hPa, 31.6N 83.3W | 983.2 hPa, 33.7N 81.9W | 975.9 hPa, 32.9N 82.8W |
+| 36 h | 3.5 / 4.6 (16.1) | 20 / 25 (127) | 954.9 hPa, 39.1N 76.8W | 962.0 hPa, 37.8N 76.6W | 965.1 hPa, 39.0N 75.8W |
+| 48 h | 4.2 / 5.3 (17.2) | 26 / 31 (152) | 955.3 hPa, 42.8N 72.8W | 958.4 hPa, 42.0N 71.2W | 966.8 hPa, 43.4N 70.5W |
 
 Blizzard of 1996, from 12 UTC 6 January 1996:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 2.2 / 2.4 (5.1) | 9 / 13 (56) | 1011.2 hPa, 32.9N 86.2W | 1013.1 hPa, 32.3N 86.8W | 1011.9 hPa, 30.0N 87.3W |
-| 24 h | 2.8 / 4.0 (9.8) | 11 / 16 (96) | 1003.8 hPa, 33.6N 79.7W | 1004.9 hPa, 35.2N 82.0W | 1004.7 hPa, 32.7N 82.4W |
-| 36 h | 3.8 / 5.8 (13.3) | 21 / 27 (119) | 988.9 hPa, 37.1N 75.1W | 992.4 hPa, 36.5N 75.5W | 993.2 hPa, 37.4N 74.9W |
-| 48 h | 4.4 / 5.8 (15.7) | 24 / 32 (123) | 980.8 hPa, 39.0N 72.1W | 987.2 hPa, 38.3N 74.2W | 989.3 hPa, 39.0N 73.1W |
+| 12 h | 2.2 / 2.4 (5.1) | 9 / 13 (57) | 1011.4 hPa, 32.6N 86.3W | 1013.1 hPa, 32.3N 86.8W | 1011.6 hPa, 29.8N 87.8W |
+| 24 h | 2.9 / 4.0 (9.9) | 11 / 16 (97) | 1003.2 hPa, 34.4N 78.8W | 1004.9 hPa, 35.2N 82.0W | 1004.3 hPa, 32.6N 82.0W |
+| 36 h | 3.8 / 5.8 (13.4) | 22 / 27 (120) | 989.1 hPa, 37.5N 74.3W | 992.4 hPa, 36.5N 75.5W | 992.9 hPa, 36.9N 74.7W |
+| 48 h | 4.3 / 5.8 (15.8) | 26 / 32 (125) | 981.4 hPa, 39.0N 73.1W | 987.2 hPa, 38.3N 74.2W | 989.2 hPa, 39.0N 73.1W |
 
 A summer case, from 12 UTC 10 July 1993, during the Midwest floods. There is no single
 storm to follow:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) |
 |------|------|------|
-| 12 h | 1.7 / 1.9 (2.5) | 11 / 11 (24) |
-| 24 h | 1.6 / 2.0 (3.2) | 11 / 14 (34) |
-| 36 h | 1.8 / 2.3 (4.1) | 13 / 16 (40) |
-| 48 h | 1.9 / 2.1 (3.8) | 12 / 18 (49) |
+| 12 h | 1.6 / 1.9 (2.5) | 10 / 11 (23) |
+| 24 h | 1.6 / 2.0 (3.2) | 10 / 14 (35) |
+| 36 h | 1.9 / 2.3 (4.1) | 12 / 16 (40) |
+| 48 h | 2.0 / 2.1 (3.8) | 14 / 18 (49) |
 
 Forecasts from GFS analyses are scored the same way against later GFS analyses. In a
 rehearsal of the live system, seven forecasts started between 12 UTC 30 November and
@@ -738,8 +753,8 @@ forecasts is on the site under "Live track record".
 
 The Jablonowski-Williamson baroclinic wave test develops in both modes (`--ideal wave`),
 more slowly than in the published fine-grid solutions (see the table in the section
-above). With the modern numerics an unperturbed jet stays within 1.4 hPa of its start for six
-days. Such a jet is unstable, so after that small errors begin to grow in it, up to 21 hPa at
+above). With the modern numerics an unperturbed jet stays within 1.3 hPa of its start for six
+days. Such a jet is unstable, so after that small errors begin to grow in it, up to 22 hPa at
 one point on day ten. Ten-day runs with all physics stay stable in both modes, an atmosphere
 at rest over a 3000 m mountain stays at rest in both (surface winds under 0.2 m/s after 48 h),
 and the WebAssembly build agrees with the native one in both, with storm centres within
@@ -989,13 +1004,95 @@ the same machine, and 153 s against 135 s in a browser.
 `tests/check_physics.c` now also checks that the new physics loses no water and no energy, and that
 snow falls, drifts and melts as it should.
 
+### More layers and a closer start, end of December 2026
+
+After the new rain and snow came another step in resolution. Before building it I looked for the
+place where it pays. Each of these was run by itself on the version before, in six of the storms and
+two of the summer cases. The table has the change of the errors, averaged over the four lead times
+(sea-level pressure / 500 mb height / 850 mb temperature), and of the time that a forecast takes:
+
+| | storms | summer | time |
+|------|------|------|------|
+| a fourth grid over the East, 23 km | -0.5 / +0.2 / +0.2% | +0.2 / -1.0 / -0.5% | +55% |
+| the 45 km grid carried far out over the Pacific | 0 / -0.1 / -0.3% | +0.2 / -0.4 / -0.4% | +15% |
+| **24 layers in place of 16** | -2.8 / -5.2 / -4.1% | +3.2 / +2.4 / +1.5% | +42% |
+| 32 layers | -3.5 / -6.4 / -5.2% | +4.7 / +2.0 / +2.5% | +85% |
+| **coasts as sharp as the grid** | -0.7 / -0.2 / -0.4% | -0.5 / 0 / 0% | none |
+
+Points closer together than 45 km no longer make the forecasts better. I tried the 23 km grid once
+more at the end, with all that follows here, in four of the storms and, with starting data at half a
+degree, in four starts from December 2026. The errors changed by 0.7% at most, up or down, and
+neither rain nor snow came out better at the gauges. West Virginia did get more snow from the storm
+of 27 December, 12 mm of water in place of 10, but in the northeast of the state, which already had as
+much as in the GFS. Thinner layers do help, in winter. Four things are new:
+
+* **24 layers.** They are 23 hPa thick at the ground and at the top and 69 hPa in the middle, where
+  the 16 were 35 and 101 hPa thick.
+* **A closer reading of the starting data.** The analyses have their values on pressure levels up to
+  150 mb apart, and at points 1 or 1.5 degrees apart. The model drew straight lines from one to the
+  next. That cuts the top off every ridge, and between two levels it misses how warm the air is. The
+  model's 500 mb heights were off by 10 to 12 m at the start of the storms of 1993 and 1996. Now it
+  draws curves, and between two levels it takes the temperature that goes with their heights, by the
+  hydrostatic equation. That leaves 1.5 m. Part of the gain comes from the charts, which read the
+  heights between two layers in the same way. With the 24 layers this takes another 2% off the errors
+  of the storms, and of the summer cases too.
+* **More levels to start from.** A forecast from the GFS starts from 23 of its levels, where it had
+  13. That is worth 1%. Levels above 50 mb made the forecasts worse, and points half a degree apart
+  in place of one made no difference.
+* **Coasts of its own.** What is land and what is water came from the analysis, on its coarse grid.
+  The model now has it from the GFS's quarter-degree mask, in the same table as the mountains. Land
+  takes its first temperature from the analysis's points on land, and water from those on water.
+
+**What it brings.** Errors before / now, for the 15 storms (against ERA5) and for twelve starts from
+December 2026, every other day from the 2nd (against the GFS analyses). This time they are taken
+against the analyses themselves, not against what the model's own layers hold of them, because it is
+just this that has changed:
+
+| lead | storms: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C | December: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
+|------|------|------|------|------|------|------|
+| 12 h | 1.75 / 1.63 | 11.1 / 10.6 | 1.28 / 1.15 | 1.49 / 1.33 | 10.8 / 10.2 | 1.30 / 1.16 |
+| 24 h | 2.26 / 2.15 | 16.4 / 13.9 | 1.72 / 1.58 | 2.08 / 1.92 | 16.0 / 14.7 | 1.64 / 1.54 |
+| 36 h | 3.11 / 3.01 | 23.0 / 19.9 | 2.15 / 2.03 | 2.74 / 2.61 | 22.3 / 21.2 | 1.91 / 1.82 |
+| 48 h | 3.82 / 3.69 | 28.7 / 26.4 | 2.52 / 2.40 | 3.39 / 3.21 | 28.2 / 25.9 | 2.28 / 2.18 |
+
+* Averaged over the four lead times the errors of the storms are 4% smaller in pressure, 11% in
+  500 mb height and 7% in 850 mb temperature, and better in 14, 13 and 15 of the 15. December gains 7,
+  7 and 6%, in 10, 11 and 12 of the 12 starts.
+* The 16 cases kept aside, from all seasons, which I ran only once, with the finished version, gain
+  less. Their 500 mb heights are 13% better, in 15 of the 16, and the temperatures at 850 mb 2.5%, in
+  12. But the pressure is only 1% better, in 8 of the 16: 3% in winter and autumn, and 1% worse in
+  spring and summer. Pressure is also 1% worse in the four summer cases that these changes were tried
+  on, where the 500 mb heights are 14% better.
+* The live track record shows less of it. It compares a forecast with what the model's own layers hold
+  of the analysis, so what is lost in reading an analysis is lost on both sides and does not count,
+  and the version before lost more. By that measure the December starts gain 3% in pressure and 9% in
+  500 mb height, and nothing in 850 mb temperature.
+* New snow lies in better places. Its correlation with the depths measured in the storms rises from
+  0.67 to 0.72, and within 100 km of the Appalachians from 0.84 to 0.91. But there is 19% more of it
+  than was measured, where it was 12%. In the milder cases kept aside it lies no better than before,
+  and there is 81% too much of it, where it was 66%.
+* Rain at the gauges is as good as before (0.75), and 44% of the reports of sleet and freezing rain
+  in the storms are found, 40% before.
+* The storms are no closer to where they should be, and their lows up to 1 hPa deeper after two
+  days, though they were too deep already (see "Known weaknesses").
+* West Virginia gets about as much snow from the storm of 27 December 2026 as before, 9 mm of water
+  where it got 10 and the GFS had 13. The band of snow fits the GFS's better, though it still lies too
+  far east: the correlation over the Middle Atlantic states rises from 0.65 to 0.72.
+
+A 48-hour forecast takes about 38% longer: 114 s on one 2.1 GHz core, against 82 s for the version
+before on the same machine, and 35 s against 31 s on four. In a browser it is 177 s against 129 s on
+one core. But the page used to run the model on one core only, and on four it now takes 63 s.
+
+`tests/check_physics.c` now also checks that the model reads back an atmosphere that is known exactly,
+that the original mode makes the same start whatever levels an analysis has, and the coasts.
+
 ## Known weaknesses
 
-* Mature storms come out too deep and slightly slow in the modern mode: 4 to 9 hPa deeper
+* Mature storms come out too deep and slightly slow in the modern mode: 4 to 12 hPa deeper
   than the 1.5 degree analysis at 36 to 48 h. The original mode does the same in 1993, by 4
   to 10 hPa, but not in 1996. Part of the gap is the coarse analysis smoothing the centre
   of a tight low. I have not yet checked against station pressures.
-* Rain still falls in bullseyes, though smaller ones: up to 124 mm at one point of the 45 km grid
+* Rain still falls in bullseyes, though smaller ones: up to 143 mm at one point of the 45 km grid
   in the 1993 case in the modern mode, where it was 205 mm before its new rain and snow, and 87 mm
   at one of the 91 km grid in the original. I had put them down to Kuo's scheme. That was wrong for
   the modern mode: of the 205 mm the showers made only 28, and the rest was rain on the scale of
@@ -1004,22 +1101,24 @@ snow falls, drifts and melts as it should.
   the NGM's new physics, in July and August 1986, in which it badly misjudged how unstable the
   air was. There were rain bullseyes in 14 of them, most of 2 inches or more. In the ten-day
   idealised run over water the wettest point of grid A collects 460 mm in the original mode and
-  204 mm in the modern one. In the outer rows of the nests, where the grids meet, single points
-  reach about 800 mm in the original mode and 257 mm in the modern one.
+  154 mm in the modern one. On the nests single points reach about 800 mm in the original mode, in
+  the outer rows where the grids meet, and 332 mm in the modern one.
 * The original mode follows the NGM's documents, but the starting data and the choices
   listed above are this project's own. It shows how a model built to the NGM's description
   behaves, not how the operational NGM would have forecast these cases.
 * Sleet and freezing rain are the weak spot of the precipitation types. Their band is often
   only one or two grid points wide, and the two are often taken for each other. The modern
-  mode found only 5 of the 87 reports of them in the storm of 1993 and 17 of 118 in that of
+  mode found only 5 of the 88 reports of them in the storm of 1993 and 21 of 116 in that of
   1996. The original mode calls sleet too often: at 9% of the reports of snow alone.
 * Steep slopes. Layers that follow the ground make false winds where it is steep, a known
   trait of sigma coordinates. An atmosphere at rest over the real mountains, without
   friction, has winds of 0.9 m/s in the lowest layer after 24 hours in the modern mode
-  (root-mean-square over the 45 km grid), and 8 m/s at the worst place, by the Sierra Nevada. On
+  (root-mean-square over the 45 km grid), and 9 m/s at the worst place, by the Sierra Nevada. On
   the coarser grids they were 1.7 and 15 m/s.
+* There is too much new snow in the modern mode, 19% more than was measured in the 15 storms and 81%
+  more in the milder cases that were kept aside.
 * Northern Mexico and the Southwest get too much rain in summer. In four cases from July and
-  August, the land from 22 to 36N between 100 and 114W got 11.4 mm in 48 hours in the modern
+  August, the land from 22 to 36N between 100 and 114W got 11.0 mm in 48 hours in the modern
   mode, against 5.6 mm in ERA5. It falls in better places than before the new rain and snow
   (10.5 mm then), but there is no less of it. Elsewhere in summer light rain is too frequent: the
   model has 2.5 mm or more in a day 1.7 times as often as the gauges.
@@ -1044,9 +1143,10 @@ snow falls, drifts and melts as it should.
    before it. The physics can be mixed with either set of numerics, so its parts can be tried
    one by one. A ground that dries and gets wet would come next: it may have a part in the summer
    rain that is still too heavy in Mexico.
-2. Find out why mature storms come out too deep, now that the numerics, the terrain, the grids and
-   the way of making rain and snow are ruled out and the NGM's physics has not cured it.
-3. A balancing step for the starting data.
+2. Find out why mature storms come out too deep, now that the numerics, the terrain, the grids, the
+   layers and the way of making rain and snow are ruled out and the NGM's physics has not cured it.
+3. Assimilation: a start into which the model works observations itself, with a step that balances
+   the result.
 4. The classic four-panel chart, station meteograms and model output statistics.
 5. A longer look at the live track record as it grows, by season and by lead time, and
    verification against rain gauges there too.
@@ -1059,25 +1159,26 @@ snow falls, drifts and melts as it should.
                 ngm_lw.c (the original numerics), ngm_phys.c (modern physics), ngm_moist.c (how
                 it makes rain and snow), ngm_phys86.c (original physics), ngm_rad.c (its
                 radiation codes), ngm_ptype.c (precipitation type), ngm_init.c (starting states),
-                ngm_terrain.c (the modern mode's mountains), ngm_diag.c (chart fields), main.c
-                (command line), ngm_wasm.c (browser interface), ngm.h, ngm_rows.h (sums on many
-                points at a time)
+                ngm_terrain.c (the modern mode's mountains and coasts), ngm_diag.c (chart fields),
+                main.c (command line), ngm_wasm.c (browser interface), ngm_threads.c (several
+                processor cores in a browser), ngm.h, ngm_rows.h (sums on many points at a time)
     tests/      check_physics.c and radiation_tables.h: the original physics against
                 published tables, water and energy in the modern rain and snow, the precipitation
-                types and the mountains (make check)
-    web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
+                types, the mountains and coasts, and how an analysis is read (make check)
+    web/        the page: index.html, app.js, worker.js, sw.js, ngm.wasm and ngm-threads.wasm (for
+                several processor cores), basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
                 three-hourly forecasts, their scores and the published site), live_check.py
                 (the look for a forecast that is due), pack_web.py,
                 track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
-                ngm_terrain.c), wasm_test.mjs, lw_table82.py (checks the original numerics
-                against Phillips's table of wave speeds)
+                ngm_terrain.c), wasm_test.mjs (runs the builds for the browser), lw_table82.py
+                (checks the original numerics against Phillips's table of wave speeds)
     cases/      starting data, one folder per case
     server.py   the website's server
     .github/workflows/live-forecast.yml    makes and publishes the live forecasts
     .github/workflows/clock.yml            starts them on time
 
-`make wasm` rebuilds `web/ngm.wasm` and needs clang with the wasm32 target and lld.
+`make wasm` rebuilds the two builds for the browser and needs clang with the wasm32 target and lld.
 
 ## Sources and credits
 

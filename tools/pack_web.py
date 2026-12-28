@@ -3,9 +3,10 @@
 
 Static hosts often refuse unknown binary file types, so the demo ships its
 numbers as JSON: whole numbers, base64 encoded.  The page turns them back into
-the same arrays the server version sends.  A starting analysis is scaled to 16-bit
-integers.  The fields of a chart are rounded to the steps in DRAWN and stored as
-differences between neighbouring points, one byte each, which compresses well.
+the same arrays the server version sends.  The fields of a chart are rounded to the
+steps in DRAWN, those of a starting analysis to the finer ones in pack_analysis(),
+and stored as differences between neighbouring points, one byte each, which
+compresses well.
 
     python3 tools/pack_web.py cases/superstorm93 --id superstorm93 \
         --name "Storm of the Century, from 12 UTC 12 March 1993"
@@ -31,24 +32,8 @@ DRAWN = {"mslp": 0.05, "z500": 0.5, "avor500": 0.1, "thick": 1, "z700": 0.5, "rh
 TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these, so analyses are packed without
 
 
-def quantize(slabs):
-    """slabs: list of float32 arrays -> packed dict (int16, -32768 means missing)."""
-    table, parts = [], []
-    for a in slabs:
-        a = np.asarray(a, dtype=np.float64).ravel()
-        ok = np.isfinite(a)
-        lo = float(a[ok].min()) if ok.any() else 0.0
-        hi = float(a[ok].max()) if ok.any() else 0.0
-        mid = 0.5 * (lo + hi)
-        scale = (hi - lo) / 65000.0 if hi > lo else 1.0
-        q = np.full(a.shape, -32768, dtype=np.int16)
-        q[ok] = np.clip(np.rint((a[ok] - mid) / scale), -32500, 32500).astype(np.int16)
-        table.append([int(a.size), mid, scale])
-        parts.append(q.astype("<i2").tobytes())
-    return {"slabs": table, "data": base64.b64encode(b"".join(parts)).decode("ascii")}
-
-
 def pack_analysis(src, dst):
+    """A starting analysis as JSON, rounded about as finely as the GFS files give it."""
     with open(src, "rb") as f:
         raw = f.read()
     if raw[:6] != b"NGMA1\n":
@@ -59,14 +44,18 @@ def pack_analysis(src, dst):
     vals = np.frombuffer(raw, dtype="<f4", offset=66)
     plev = vals[:nlev]
     n2 = nlat * nlon
-    body = vals[nlev:nlev + (5 * nlev + 4) * n2].reshape(5 * nlev + 4, n2)
+    body = vals[nlev:nlev + (5 * nlev + 4) * n2].reshape(5 * nlev + 4, nlat, nlon)
+    if not np.isfinite(body).all():
+        sys.exit(src + " has values that are not numbers")
+    moist = [float("%.1e" % max(1e-9, np.percentile(q, 99) / 1000)) for q in body[4 * nlev:5 * nlev]]
+    steps = [0.05] * nlev + [0.02] * nlev + [0.05] * 2 * nlev + moist + [0.1, 0.01, 0.02, 0.01]
     out = {
-        "format": "ngm-analysis-q16",
+        "format": "ngm-analysis-d8",
         "nlat": nlat, "nlon": nlon, "nlev": nlev,
         "lat0": lat0, "dlat": dlat, "lon0": lon0, "dlon": dlon,
         "date": list(date), "plev": [float(p) for p in plev],
     }
-    out.update(quantize(list(body)))
+    out.update(pack_fields(body, steps))
     with open(dst, "w") as f:
         json.dump(out, f, separators=(",", ":"))
 
