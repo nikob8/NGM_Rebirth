@@ -296,10 +296,10 @@ static double sym_weight(const NgmAnalysis *A, double lat)
 /* Wind along the grid axes in every layer, at a place where the surface pressure is ps.
  * The same steps as for the mass points in ngm_init_analysis; used by the original
  * numerics to read the analysis directly at the staggered wind points. */
-static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, const int *ord, const double *lnp,
+static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, int nl, const int *ord, const double *lnp,
                           double lat, double lon, double ps, double *ug, double *vg)
 {
-    const int nz = M->nz, nl = A->nlev;
+    const int nz = M->nz;
     const size_t an2 = (size_t)A->nlat * A->nlon;
     double uc[64], vc[64];
     LLW w, wm;
@@ -420,14 +420,24 @@ static void settle_top(const NgmModel *M, double ps, double lntop, double tmean,
     }
 }
 
+/* The thirteen levels that all analyses had until the end of December 2026.  Later ones from the GFS have more, which only
+ * the modern mode's 24 layers read: the original mode's forecasts stay as they were. */
+static int is_standard(float p)
+{
+    static const float level[13] = { 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 };
+    for (int i = 0; i < 13; i++) if (fabs(p - level[i]) < 0.5) return 1;
+    return 0;
+}
+
 int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
 {
-    const int nz = M->nz, nl = A->nlev;
+    const int nz = M->nz;
     const int close = nz > 16;       /* the modern mode's 24 layers get more out of the analysis than 16 ever did */
-    if (nl < 3 || nl > 64) return -1;
-    /* order the levels from the top down */
-    int ord[64];
-    for (int i = 0; i < nl; i++) ord[i] = i;
+    if (A->nlev < 3 || A->nlev > 64) return -1;
+    /* the levels to read, and their order from the top down */
+    int ord[64], nl = 0;
+    for (int i = 0; i < A->nlev; i++) if (is_standard(A->plev[i])) ord[nl++] = i;
+    if (close || nl < 13) for (nl = 0; nl < A->nlev; nl++) ord[nl] = nl;
     for (int i = 0; i < nl; i++)
         for (int j = i + 1; j < nl; j++)
             if (A->plev[ord[j]] < A->plev[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
@@ -605,7 +615,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                         double x, y, lat, lon;
                         ngm_staggered_xy(g, which, i, j, &x, &y);
                         ngm_xy_to_latlon(M, x, y, &lat, &lon);
-                        analysis_wind(M, A, ord, lnp, lat, lon, 0.5 * (g->ps[ij] + g->ps[ij + other]), ug, vg);
+                        analysis_wind(M, A, nl, ord, lnp, lat, lon, 0.5 * (g->ps[ij] + g->ps[ij + other]), ug, vg);
                         for (int k = 0; k < nz; k++) {
                             if (which) g->vd[k * n2 + ij] = vg[k];
                             else g->ud[k * n2 + ij] = ug[k];

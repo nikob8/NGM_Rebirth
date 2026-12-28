@@ -1308,7 +1308,7 @@ function renderScores() {
   $('scorefoot').textContent = 'Root-mean-square error on the ' + (g.dx / 1000).toFixed(0) + ' km grid north of 20°N, against the ' + analysisName() +
     ' analysis on the same grid. "No change" is the error of assuming the starting weather simply stays put.' +
     (c && c.live && c.pending ? ' Later lead times are scored as their hours pass.' : '') +
-    (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM that makes the 500 mb error read too high, by roughly 10 m.' : '');
+    (S.stdA ? ' These analyses were prepared for the grids and layers of the Updated NGM; against a forecast from the Original NGM the 500 mb error can be off by up to about 4 m.' : '');
   /* storms are looked for on the finest grid */
   const fi = m.grids.length - 1, fine = m.grids[fi];
   const low = (F, near) => {
@@ -1435,10 +1435,12 @@ async function fetchAnalysis(url) {
   const r = await fetchOk(url);
   if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
   const j = await r.json();
-  const total = j.slabs.reduce((sum, x) => sum + x[0], 0);
-  const f = new Float32Array(j.nlev + total);
-  j.plev.forEach((v, i) => { f[i] = v; });
-  unpackQ16(j, f, j.nlev);
+  let values;
+  if (j.format === 'ngm-analysis-d8') values = unpackD8(j);
+  else unpackQ16(j, values = new Float32Array(j.slabs.reduce((sum, x) => sum + x[0], 0)), 0);      /* the cases in demo/ */
+  const f = new Float32Array(j.nlev + values.length);
+  f.set(j.plev);
+  f.set(values, j.nlev);
   const buf = new ArrayBuffer(66 + f.byteLength), dv = new DataView(buf);
   for (let i = 0; i < 6; i++) dv.setUint8(i, 'NGMA1\n'.charCodeAt(i));
   [j.nlat, j.nlon, j.nlev].forEach((v, i) => dv.setInt32(6 + 4 * i, v, true));

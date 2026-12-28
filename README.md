@@ -87,7 +87,7 @@ To add a case to the static copy:
 `pack_web.py` packs the verifying analyses twice, once as each set of numerics holds
 them, because the original numerics have their own layers and grids. For a case
 without the second set, the page compares an original-numerics forecast with the modern
-set and says so under the scores: its 500 mb error then reads about 10 m too high.
+set and says so under the scores: its 500 mb error can then be off by up to about 4 m.
 
 ## Other dates
 
@@ -107,11 +107,11 @@ end of 2021, at 00, 06, 12 and 18 UTC.
     ./ngm --case cases/today --out runs/today --hours 48
 
 This reads the newest GFS analysis, which NOAA publishes every six hours about three and
-a half hours after its nominal time, on a 1 degree grid and the same 13 pressure levels
-as the ERA5 cases. Only the fields the model needs are downloaded, about 5 MB. A time
-such as `2026-12-01T12` works in place of `latest` (the archive goes back to 2021), and
-`--hours 48` also fetches the later analyses to score a past forecast against. The case
-shows up in the website's list like any other.
+a half hours after its nominal time, on a 1 degree grid and 23 pressure levels. The original
+mode reads 13 of these, the ones that the ERA5 cases have. Only the fields the model needs are
+downloaded, about 9 MB. A time such as `2026-12-01T12` works in place of `latest` (the archive
+goes back to 2021), and `--hours 48` also fetches the later analyses to score a past forecast
+against. The case shows up in the website's list like any other.
 
 The model covers the whole northern hemisphere, with a wall at the equator, so it needs
 nothing from outside during the run. Only the starting state comes from GFS; the
@@ -154,9 +154,9 @@ average error at each lead time over every forecast scored so far. Only those fr
 UTC analyses count there and in the plot, so that the record goes on as it began, and all three
 models in it start from the same data. Such a forecast is stored once and never recomputed: the
 record shows what the model said at the time, whatever is changed in the model later. The modern
-mode got higher mountains, finer grids and then a new way of making rain and snow at the end of
-December 2026 (see "Upgrades to the modern mode"), so its errors from before and after that do not
-come from the same model.
+mode got higher mountains, finer grids, a new way of making rain and snow and then more layers and a
+closer start, all at the end of December 2026 (see "Upgrades to the modern mode"), so its errors from
+before and after that do not come from the same model.
 
 The plot under the map follows the error of both modes over time, with that of the GFS for
 comparison. The page calls the modes Original NGM and Updated NGM; the second is the modern
@@ -611,13 +611,13 @@ wave. The tables are in the next section. In short:
 
   | run | day 8 | day 9 | day 10 |
   |------|------|------|------|
-  | modern | 973.6 | 952.0 | 940.7 |
+  | modern | 973.1 | 950.3 | 940.1 |
   | original | 980.9 | 959.5 | 944.6 |
   | original, grid A smoothed too (`--smooth-outer 1`) | 999.2 | 998.8 | 997.8 |
   | original, grid A alone (`--layout 0`) | 986.8 | 971.3 | 947.6 |
-  | modern, on the grids of 1985 (`--layout 2`) | 987.0 | 981.9 | 968.8 |
-  | modern, grid A of 1985 alone (`--layout 0`) | 987.7 | 978.4 | 966.2 |
-  | the same, filter a quarter as strong (`--k4 0.001`) | 978.9 | 964.3 | 944.4 |
+  | modern, on the grids of 1985 (`--layout 2`) | 986.5 | 981.5 | 968.5 |
+  | modern, grid A of 1985 alone (`--layout 0`) | 987.4 | 977.8 | 965.2 |
+  | the same, filter a quarter as strong (`--k4 0.001`) | 978.3 | 963.9 | 943.5 |
 
   The published solutions on fine grids deepen fast (Jablonowski and Williamson, 2006, draw
   their day-9 chart on a scale that starts at 940 hPa, and note that coarse grids miss the
@@ -750,8 +750,8 @@ forecasts is on the site under "Live track record".
 
 The Jablonowski-Williamson baroclinic wave test develops in both modes (`--ideal wave`),
 more slowly than in the published fine-grid solutions (see the table in the section
-above). With the modern numerics an unperturbed jet stays within 1.4 hPa of its start for six
-days. Such a jet is unstable, so after that small errors begin to grow in it, up to 21 hPa at
+above). With the modern numerics an unperturbed jet stays within 1.3 hPa of its start for six
+days. Such a jet is unstable, so after that small errors begin to grow in it, up to 22 hPa at
 one point on day ten. Ten-day runs with all physics stay stable in both modes, an atmosphere
 at rest over a 3000 m mountain stays at rest in both (surface winds under 0.2 m/s after 48 h),
 and the WebAssembly build agrees with the native one in both, with storm centres within

@@ -511,6 +511,33 @@ static void check_start(void)
     verdict(pressure < 0.02 && temperature < 0.05 && height < 1);
     free(z500);
     ngm_destroy(M);
+
+    puts("The original mode, from that analysis and from one with ten more levels");
+    enum { MORE = 23 };
+    static const float plev2[MORE] = { 50, 70, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 925, 950, 975, 1000 };
+    static float z2[MORE * N], t2[MORE * N], u2[MORE * N], none2[MORE * N], u[NLEV * N];
+    for (int n = 0; n < MORE * N; n++) {
+        t2[n] = T0 * pow(plev2[n / N] / p0, x);
+        z2[n] = (T0 - t2[n]) / lapse;
+        u2[n] = 0.001 * plev2[n / N] * (1000 - plev2[n / N]) / 10;
+    }
+    for (int n = 0; n < NLEV * N; n++) u[n] = 0.001 * plev[n / N] * (1000 - plev[n / N]) / 10;
+    const NgmAnalysis two[2] = { { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, u, none, none, none, none, ground, none },
+                                 { NLAT, NLON, MORE, -90, 10, 0, 10, plev2, z2, t2, u2, none2, none2, none, none, ground, none } };
+    ngm_default_config(&cfg, NGM_LAYOUT_1985);
+    ngm_set_numerics(&cfg, NGM_NUM_ORIGINAL);
+    NgmModel *O[2];
+    int same = 1;
+    for (int i = 0; i < 2; i++) if (!(O[i] = ngm_create(&cfg)) || ngm_init_analysis(O[i], &two[i])) { puts("  no model"); failures++; return; }
+    for (int gi = 0; gi < O[0]->ngrids; gi++) {
+        const NgmGrid *a = &O[0]->g[gi], *b = &O[1]->g[gi];
+        const size_t n2 = (size_t)a->nx * a->ny * sizeof(real);
+        same &= !memcmp(a->ps, b->ps, n2) && !memcmp(a->th, b->th, n2 * O[0]->nz) && !memcmp(a->u, b->u, n2 * O[0]->nz) && !memcmp(a->ud, b->ud, n2 * O[0]->nz);
+    }
+    printf("  %s", same ? "the same to the last digit" : "not the same");
+    verdict(same);
+    ngm_destroy(O[0]);
+    ngm_destroy(O[1]);
 }
 
 int main(void)
