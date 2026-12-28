@@ -272,6 +272,16 @@ lets it read its starting data as it did then.
 of a difference between the modes comes from the physics. `--terrain mean` or
 `--terrain smooth` does the same for the mountains (see "Upgrades to the modern mode").
 
+`--obs FILE` lets the modern mode assimilate the pressure that airports measured (see "Pressure from
+the airports"). `tools/fetch_obs.py` gets the reports for a case:
+
+    python3 tools/fetch_gfs.py 2026-12-20T00 --out cases/dec20
+    python3 tools/fetch_obs.py cases/dec20 --hold-back 0.2       # keep a fifth of the airports for checking
+    ./ngm --case cases/dec20 --out runs/dec20 --obs cases/dec20/obs.csv
+
+`--spread`, `--insert`, `--errors`, `--obs-wind` and `--fade` change how it is done. The fit to every
+airport before and after goes to `obs_fit.csv`.
+
 The output directory must exist. Output is `meta.json`, one `f_HHH.bin` frame per output
 time (19 chart fields on every grid, float32; the last three are the parts of the
 precipitation that fell as snow, sleet and freezing rain), `a_HHH.bin` with the verifying
@@ -316,7 +326,9 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 * Starting data. The NGM started from the Regional Analysis and Forecast System. This
   code starts from ERA5, a modern reanalysis, or from today's GFS analysis, so it begins
   from a better picture of the atmosphere than the operational model had. There is no
-  initialization (balancing) step.
+  initialization (balancing) step. The NGM's own analysis was a regional optimum interpolation of
+  the observations. This code can do that for the pressure at airports, if you ask for it (see
+  "Pressure from the airports").
 * The modern mode's grids are twice as fine as those of 1985, with points 45 km apart over
   North America, and it has 24 layers where the NGM had 16 (see "Upgrades to the modern mode").
 * Grid sizes and positions are approximate, because I could not find the exact
@@ -1159,17 +1171,20 @@ that the original mode makes the same start whatever levels an analysis has, and
                 ngm_lw.c (the original numerics), ngm_phys.c (modern physics), ngm_moist.c (how
                 it makes rain and snow), ngm_phys86.c (original physics), ngm_rad.c (its
                 radiation codes), ngm_ptype.c (precipitation type), ngm_init.c (starting states),
-                ngm_terrain.c (the modern mode's mountains and coasts), ngm_diag.c (chart fields),
-                main.c (command line), ngm_wasm.c (browser interface), ngm_threads.c (several
-                processor cores in a browser), ngm.h, ngm_rows.h (sums on many points at a time)
+                ngm_terrain.c (the modern mode's mountains and coasts), ngm_assim.c (assimilates
+                the pressure at airports), ngm_diag.c (chart fields), main.c (command line),
+                ngm_wasm.c (browser interface), ngm_threads.c (several processor cores in a
+                browser), ngm.h, ngm_rows.h (sums on many points at a time)
     tests/      check_physics.c and radiation_tables.h: the original physics against
                 published tables, water and energy in the modern rain and snow, the precipitation
-                types, the mountains and coasts, and how an analysis is read (make check)
+                types, the mountains and coasts, how an analysis is read, and the assimilation
+                (make check)
     web/        the page: index.html, app.js, worker.js, sw.js, ngm.wasm and ngm-threads.wasm (for
                 several processor cores), basemap.json, demo/
-    tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
-                three-hourly forecasts, their scores and the published site), live_check.py
-                (the look for a forecast that is due), pack_web.py,
+    tools/      fetch_era5.py and fetch_gfs.py (starting data), fetch_obs.py (pressure at
+                airports), station_offsets.py and .csv (what they usually differ from the model
+                by), live_forecast.py (the three-hourly forecasts, their scores and the published
+                site), live_check.py (the look for a forecast that is due), pack_web.py,
                 track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
                 ngm_terrain.c), wasm_test.mjs (runs the builds for the browser), lw_table82.py
                 (checks the original numerics against Phillips's table of wave speeds)
