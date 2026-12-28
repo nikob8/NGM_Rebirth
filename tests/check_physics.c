@@ -1,8 +1,8 @@
 /*
  * check_physics.c - the original package against published numbers, and what it must conserve;
- *                   what the modern package must conserve as it makes rain and snow; the types
- *                   of precipitation in textbook columns of air; the mountains; the start from an
- *                   analysis; the assimilation of station pressures
+ *                   what the modern package must conserve as it makes rain and snow, and how
+ *                   mountains hold up its wind; the types of precipitation in textbook columns of
+ *                   air; the mountains; the start from an analysis; the assimilation of station pressures
  *
  *   make check
  *
@@ -311,6 +311,55 @@ static void check_moist(void)
 /* ------------------------------------------------------------------ */
 /* precipitation type                                                  */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* mountains within a grid square                                      */
+/* ------------------------------------------------------------------ */
+
+/* A steady wind over mountains, in stable air of the same temperature all the way up.  Waves take from the whole column
+ * what they press on the ground with; air that is too slow to climb the mountains is held back below their tops. */
+static void check_drag(void)
+{
+    puts("\nWind of 10 m/s over mountains within a grid square of the modern physics; formula in brackets");
+    NgmConfig cfg;
+    ngm_default_config(&cfg, 0);
+    NgmModel *M = ngm_create(&cfg);
+    NgmGrid *g = &M->g[0];
+    const int at[1] = { 0 }, nz = M->nz;
+    const double dt = 60, T = 270, N = NGM_G / sqrt(NGM_CP * T), rho = 1.0e5 / (NGM_RD * T);
+    static const double tops[3] = { 0, 200, 1000 };
+    for (int m = 0; m < 3; m++) {
+        Row z[NZ], t[NZ], q[NZ], ex[NZ], u[NZ], v[NZ], ps = { 1.0e5f };
+        for (int k = 0; k < nz; k++) {
+            t[k][0] = T;
+            q[k][0] = 0;
+            ex[k][0] = M->ck[k];
+            z[k][0] = -NGM_RD * T / NGM_G * log(M->sigf[k]);
+            u[k][0] = 8;
+            v[k][0] = 6;
+        }
+        g->hills[0] = tops[m];
+        ngm_mountain_drag(M, g, at, 1, dt, ps, z, t, q, ex, u, v);
+        const double climbs = 0.5 * 10 / N, over = tops[m] < climbs ? tops[m] : climbs;
+        double lost = 0, above = 0, turned = 0;
+        for (int k = 0; k < nz; k++) {
+            const double less = (10 - (0.8 * u[k][0] + 0.6 * v[k][0])) * M->dsig[k] * 1.0e5 / NGM_G / dt;
+            lost += less;
+            if (z[k][0] > tops[m]) above += less;
+            turned = most(turned, fabs(0.6 * u[k][0] - 0.8 * v[k][0]));
+        }
+        const double waves = 6e-5 * rho * N * 10 * over * over;
+        if (m < 2) {
+            printf("  %4.0f m high: drag of %.3f Pa [%.3f]", tops[m], lost, waves);
+            verdict(fabs(lost - waves) < 0.02 * waves + 1e-6 && turned < 1e-5);
+        } else {
+            printf("  %4.0f m high, where it can climb %.0f m: %.2f Pa, %.2f of them by waves; %.1f m/s are left near the ground", tops[m], climbs, lost,
+                   waves, hypot(u[nz - 1][0], v[nz - 1][0]));
+            verdict(lost > 1.5 * waves && above < waves && u[nz - 1][0] > 0 && turned < 1e-5);
+        }
+    }
+    ngm_destroy(M);
+}
 
 static void check_types(void)
 {
@@ -813,8 +862,9 @@ static void check_quiet_start(void)
     M->unsettled = 1;
     const NgmGrid *g = &M->g[0];
     const size_t n2 = (size_t)g->nx * g->ny;
-    double fallen = 0, least = 0, dry = 1;
+    double fallen = 0, least = 0, dry = 1, air[2] = { 0, 0 };
     int even = 1;
+    for (size_t ij = 0; ij < n2; ij++) if (!g->isghost[ij]) air[0] += g->ps[ij] / g->map2[ij];
     for (int n = 1; n <= 36; n++) {
         ngm_step(M);
         double sum = 0;
@@ -826,7 +876,51 @@ static void check_quiet_start(void)
     }
     printf("  a moist wave with the filter: the rain never gets less, the clock runs evenly, no negative moisture");
     verdict(fallen > 0 && least >= 0 && even && dry >= 0 && !M->blown && !M->quiet);
+    for (size_t ij = 0; ij < n2; ij++) if (!g->isghost[ij]) air[1] += g->ps[ij] / g->map2[ij];
+    printf("  and the air of the hemisphere is all still there: %+.0e of it", air[1] / air[0] - 1);
+    verdict(fabs(air[1] / air[0] - 1) < 1e-6);
     ngm_destroy(M);
+}
+
+static void check_tropics(void)
+{
+    puts("Holding the tropics steady (once an hour a sixth of the way back, by the same amount everywhere)");
+    NgmModel *M[2] = { 0 };
+    for (int hold = 0; hold < 2; hold++) {
+        NgmConfig c;
+        ngm_default_config(&c, NGM_LAYOUT_1991);
+        c.hold_mean = hold;
+        M[hold] = ngm_create(&c);
+        if (!M[hold]) { puts("  no model"); failures++; return; }
+        ngm_init_baroclinic(M[hold], 1, 20.0, 40.0, 3.0);
+        ngm_step(M[hold]);
+        for (int gi = 0; gi < M[hold]->ngrids; gi++) {  /* the tropics get 6 C warmer, up to 40N */
+            NgmGrid *g = &M[hold]->g[gi];
+            const size_t n2 = (size_t)g->nx * g->ny;
+            for (size_t ij = 0; ij < n2; ij++)
+                if (g->lat[ij] < 40) for (int k = 0; k < M[hold]->nz; k++) g->th[k * n2 + ij] += 6;
+        }
+        while (M[hold]->time < 3600 - 1) ngm_step(M[hold]);
+    }
+    const NgmGrid *a = &M[0]->g[0], *b = &M[1]->g[0];
+    const size_t n2 = (size_t)a->nx * a->ny;
+    double least = 1e9, most = -1e9, north = 0, air = 0, all = 0;
+    for (int j = 3; j < a->ny - 3; j++)
+        for (int i = 3; i < a->nx - 3; i++) {
+            const size_t ij = (size_t)j * a->nx + i, o = 10 * n2 + ij;
+            if (a->isghost[ij]) continue;
+            const double d = b->th[o] * pow(b->ps[ij] / NGM_P0, NGM_KAPPA) - a->th[o] * pow(a->ps[ij] / NGM_P0, NGM_KAPPA);
+            if (a->lat[ij] < 15) { least = fmin(least, d); most = fmax(most, d); }
+            if (a->lat[ij] > 30) north = fmax(north, fabs(b->th[o] - a->th[o]));
+            air += (b->ps[ij] - a->ps[ij]) / a->map2[ij];
+            all += a->ps[ij] / a->map2[ij];
+        }
+    printf("  a tropical belt 6 C too warm, layer 11: %.2f to %.2f C after an hour [-1.0], north of 30N %.3f [0]", least, most, north);
+    verdict(least > -1.1 && most < -0.9 && most - least < 0.02 && north < 0.002);
+    printf("  and the air of the hemisphere is all still there: %+.0e of it", air / all);
+    verdict(fabs(air / all) < 1e-6);
+    ngm_destroy(M[0]);
+    ngm_destroy(M[1]);
 }
 
 int main(void)
@@ -837,12 +931,14 @@ int main(void)
     check_mixed_layer();
     check_conservation();
     check_moist();
+    check_drag();
     check_types();
     check_terrain();
     check_start();
     check_assimilation();
     check_filter();
     check_quiet_start();
+    check_tropics();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

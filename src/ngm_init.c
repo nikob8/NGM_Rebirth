@@ -358,6 +358,24 @@ static double mean_height(double x, double y, double dx, double *land)
     return sum / wsum;
 }
 
+/* How rough the land in a grid square of width dx is, from the table whose grid is the most like this one: returns the
+ * roughness length that its plants make (m), 0 if the table has no land there.  *hills is how high the mountains within the
+ * square stand above its mean ground (m), twice the spread of the heights there, as in Lott and Miller (1997). */
+static double roughness(double x, double y, double dx, float *hills)
+{
+    const NgmRoughness *t = ngm_roughness;
+    while (t < ngm_roughness + NGM_NROUGHNESS - 1 && t[1].dx > 0.75 * dx) t++;
+    for (;; t--) {                      /* a coarser one where it does not reach */
+        const int i = (int)floor(x / t->dx - t->i0 + 0.5), j = (int)floor(y / t->dx - t->j0 + 0.5);
+        if (i >= 0 && j >= 0 && i < t->nx && j < t->ny) {
+            const int at = j * (t->nx + 1) + i, step = t->rough[at] - 'a', plants = t->cover[at] - 'a';
+            *hills = step ? (float)(2.0 * 20.0 * pow(1.2, step - 1)) : 0.0f;
+            return plants ? 0.005 * pow(1.3, plants - 1) : 0.0;
+        }
+        if (t == ngm_roughness) { *hills = 0; return 0.0; }
+    }
+}
+
 /* A field of the analysis at a place on land, or on water, from the points of the analysis that are of the same
  * kind: those of the four around the place, or else the nearest within `far` grid lengths of these.  A mean of
  * all four would put water of 0 C off a frozen coast, and warm the coast.  If there are none it returns `other`. */
@@ -590,13 +608,28 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 else if (water && ts < 271.35) g->ice[ij] = 1.0;
             }
             double land = g->land[ij], ice = g->ice[ij];
+            /* ERA5 files can have the temperature of the water under sea ice, just below freezing, and on land that has
+             * lakes or a coast in the same square.  In the cold such a surface is about as cold as the air. */
+            if (g->hills && (land > 0.5 || (ice > 0.5 && ts > 271.0)) && ts < 273.2 && ts > tair + 3.0) ts = tair;
             g->tg[ij] = g->tdeep[ij] = ts;
             int snowy = (land > 0.5 && ts < 271.0) || ice > 0.5;
             g->alb[ij] = land > 0.5 ? (snowy ? 0.55 : 0.18) : (ice > 0.5 ? 0.60 : 0.07);
             g->wet[ij] = land > 0.5 ? (snowy ? 0.8 : 0.35) : 1.0;
             if (M->cfg.package == NGM_PKG_MODERN && land > 0.5 && !snowy) g->wet[ij] = soil_wetness(M, g, ij);
-            /* effective roughness of a 90-360 km grid square: vegetation plus unresolved hills */
-            g->z0[ij] = land > 0.5 ? 1.0 + 2.0 * (zs > 1000.0 ? 1.0 : zs / 1000.0) : (ice > 0.5 ? 0.01 : 1e-4);
+            /* effective roughness of the grid square: its plants and its hills.  The modern package has a map of both, and most
+             * of the hills' share is a drag of its own there (ngm_drag.c). */
+            if (land <= 0.5) g->z0[ij] = ice > 0.5 ? 0.01 : 1e-4;
+            else g->z0[ij] = 1.0 + 2.0 * (zs > 1000.0 ? 1.0 : zs / 1000.0);
+            if (g->hills) {
+                const double plants = roughness(g->x0 + (double)(ij % g->nx) * g->dx, g->y0 + (double)(ij / g->nx) * g->dx, g->dx, &g->hills[ij]);
+                if (land > 0.5) {
+                    const double length = plants > 0 ? plants : 0.1;
+                    g->z0[ij] = length + 0.001 * fmin(g->hills[ij], 1000.0);
+                    /* snow is bright on open land, but not under trees, and bare ground is brighter than plants */
+                    const double open = fmin(fmax(log(0.8 / length) / log(8.0), 0), 1), bare = fmin(fmax(log(0.1 / length) / log(8.0), 0), 1);
+                    g->alb[ij] = snowy ? 0.30 + 0.40 * open : 0.18 + 0.12 * bare;
+                }
+            }
         }
         if (gi == 0) {
             real *sf[] = { g->land, g->ice, g->tg, g->tdeep, g->alb, g->wet, g->z0 };

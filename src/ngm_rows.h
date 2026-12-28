@@ -54,6 +54,9 @@ static inline float saturated(float h, float t, float p)
 static inline float least(float a, float b) { return a < b ? a : b; }
 static inline float most(float a, float b) { return a > b ? a : b; }
 
+/* ngm_drag.c: the drag of the mountains within the grid squares of n columns, at the grid points at[], on u and v */
+void ngm_mountain_drag(const NgmModel *M, const NgmGrid *g, const int *at, int n, float dt, const float *ps,
+                       Row *z, Row *T, Row *q, Row *ex, Row *u, Row *v);
 /* ngm_moist.c: each works on n columns, and changes their T and q */
 void ngm_convection(const NgmModel *M, int n, float dt, const float *ps, Row *z, Row *T, Row *q, Row *sat, float *rain);
 void ngm_rain_and_snow(const NgmModel *M, NgmGrid *g, const int *at, int n, const float *ps, Row *T, Row *q, float *rain, float *snow);

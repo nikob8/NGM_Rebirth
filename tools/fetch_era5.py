@@ -167,8 +167,9 @@ def main():
         sst = st.at_time("sea_surface_temperature", ti).T[keep]
         t2m = st.at_time("2m_temperature", ti).T[keep]
         ice = st.at_time("sea_ice_cover", ti).T[keep]
-        tsfc = np.where(np.isfinite(sst), sst, t2m)
         ice = np.where(np.isfinite(ice), ice, 0.0)
+        # the water's temperature on open water only: ERA5 has one under sea ice too, and on land with some water nearby
+        tsfc = np.where(np.isfinite(sst) & (lsm < 0.5) & (ice < 0.5), sst, t2m)
         name = "analysis_%03d.ngma" % h
         write_ngma(os.path.join(a.out, name), when, lat_k, lon, lev, f3, [zs, lsm, tsfc, ice])
         files.append({"hour": h, "file": name, "valid": when.strftime("%Y-%m-%dT%H:00Z")})
