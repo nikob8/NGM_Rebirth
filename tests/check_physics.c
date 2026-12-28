@@ -467,6 +467,52 @@ static void check_terrain(void)
     for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
 }
 
+/* ------------------------------------------------------------------ */
+/* the start                                                           */
+/* ------------------------------------------------------------------ */
+
+/* How closely the modern mode reads an analysis.  This one is of an atmosphere at rest that gets 6.5 degrees colder with
+ * every kilometre.  It has thirteen levels, and the model must find the pressure at the height of its mountains, the
+ * temperature of its layers, and with these the height of the 500 mb level. */
+static void check_start(void)
+{
+    puts("\nReading an analysis of 13 levels, in air that gets 6.5 C colder per km: the largest errors on the 45 km grid");
+    enum { NLAT = 19, NLON = 36, NLEV = 13, N = NLAT * NLON };
+    static const float plev[NLEV] = { 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 };
+    static float z[NLEV * N], t[NLEV * N], none[NLEV * N], ground[N];
+    const double lapse = 0.0065, T0 = 288, p0 = 1013.25, x = NGM_RD * lapse / NGM_G;
+    for (int n = 0; n < NLEV * N; n++) {
+        t[n] = T0 * pow(plev[n / N] / p0, x);
+        z[n] = (T0 - t[n]) / lapse;
+    }
+    for (int n = 0; n < N; n++) ground[n] = T0;
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, none, none, none, none, none, ground, none };
+    NgmConfig cfg;
+    ngm_default_config(&cfg, NGM_LAYOUT_FINE);
+    NgmModel *M = ngm_create(&cfg);
+    if (!M || ngm_init_analysis(M, &A)) { puts("  no model"); failures++; return; }
+    const NgmGrid *g = &M->g[2];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    float *z500 = malloc(n2 * sizeof(float));
+    double pressure = 0, temperature = 0, height = 0;
+    ngm_diag(M, 2, NGM_F_Z500, z500);
+    for (size_t ij = 0; ij < n2; ij++) {
+        const int i = ij % g->nx, j = ij / g->nx, edge = NGM_NBAND;      /* its outer rows come from the coarser grid */
+        if (i < edge || j < edge || i >= g->nx - edge || j >= g->ny - edge) continue;
+        const double ps = g->ps[ij], sk = pow(ps / NGM_P0, NGM_KAPPA);
+        pressure = fmax(pressure, fabs(0.01 * ps - p0 * pow(1 - lapse * g->phis[ij] / NGM_G / T0, 1 / x)));
+        height = fmax(height, fabs(z500[ij] - (T0 - T0 * pow(500 / p0, x)) / lapse));
+        for (int k = 0; k < M->nz; k++) {
+            const double p = 0.01 * M->sigf[k] * ps;
+            if (p > 100) temperature = fmax(temperature, fabs(g->th[k * n2 + ij] * M->ck[k] * sk - T0 * pow(p / p0, x)));
+        }
+    }
+    printf("  pressure at the ground %.2f hPa, temperature of the layers below 100 mb %.2f C, 500 mb height %.1f m", pressure, temperature, height);
+    verdict(pressure < 0.02 && temperature < 0.05 && height < 1);
+    free(z500);
+    ngm_destroy(M);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -477,6 +523,7 @@ int main(void)
     check_moist();
     check_types();
     check_terrain();
+    check_start();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

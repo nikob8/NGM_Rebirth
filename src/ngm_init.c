@@ -233,6 +233,54 @@ static inline double ll_get(const float *f, int nlon, const LLW *w)
            w->wy * ((1 - w->wx) * f[w->j1 * nlon + w->i0] + w->wx * f[w->j1 * nlon + w->i1]);
 }
 
+/* The same between four by four points, with polynomials of the third degree.  A straight line from point to point
+ * cuts the top off every ridge and fills every trough.  `within` keeps the value between those of the four points
+ * around, for moisture, which can change so much from one point to the next that the polynomials overshoot. */
+static double ll_cubic(const NgmAnalysis *A, const float *f, const LLW *w, int within)
+{
+    if (w->j0 < 1 || w->j0 > A->nlat - 3) return ll_get(f, A->nlon, w);
+    const double x = w->wx, y = w->wy;
+    const double cx[4] = { -x * (x - 1) * (x - 2) / 6, (x + 1) * (x - 1) * (x - 2) / 2, -(x + 1) * x * (x - 2) / 2, (x + 1) * x * (x - 1) / 6 };
+    const double cy[4] = { -y * (y - 1) * (y - 2) / 6, (y + 1) * (y - 1) * (y - 2) / 2, -(y + 1) * y * (y - 2) / 2, (y + 1) * y * (y - 1) / 6 };
+    double sum = 0, lo = 1e30, hi = -1e30;
+    for (int b = 0; b < 4; b++)
+        for (int a = 0; a < 4; a++) {
+            const double v = f[(size_t)(w->j0 + b - 1) * A->nlon + (w->i0 + a - 1 + A->nlon) % A->nlon];
+            sum += cy[b] * cx[a] * v;
+            if (a == 0 || a == 3 || b == 0 || b == 3) continue;
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+        }
+    return !within ? sum : sum < lo ? lo : sum > hi ? hi : sum;
+}
+
+static inline double field_at(const NgmAnalysis *A, const float *f, const LLW *w, int close, int within)
+{
+    return close ? ll_cubic(A, f, w, within) : ll_get(f, A->nlon, w);
+}
+
+/* Between two levels of the analysis, which are up to 150 mb apart, the virtual temperature is not that of a straight
+ * line in ln p.  But the heights of the two say how warm the air between them is on average, by the hydrostatic
+ * equation.  So it is taken from the parabola that has this mean, `more` degrees above that of the straight line, a
+ * part x of the way down from level l-1 to level l.  Against ten more levels of a GFS analysis the straight line is
+ * wrong by 0.6 to 1.2 degrees above the ground, and the parabola by 0.2 to 0.7. */
+static double between(const double *tv, int l, double x, double more)
+{
+    return tv[l - 1] + x * (tv[l] - tv[l - 1]) + 6.0 * more * x * (1.0 - x);
+}
+
+/* the part of the way from level l-1 to level l where the height is z, if the air between them has these temperatures */
+static double way_down(const double *lnp, const double *zc, const double *tv, int l, double more, double z)
+{
+    const double r = NGM_RD * (lnp[l] - lnp[l - 1]) / NGM_G;
+    double x = (zc[l - 1] - z) / (zc[l - 1] - zc[l]);
+    for (int n = 0; n < 3; n++) {
+        const double is = zc[l - 1] - r * x * (tv[l - 1] + x * (0.5 * (tv[l] - tv[l - 1]) + more * (3.0 - 2.0 * x)));
+        x += (is - z) / (r * between(tv, l, x, more));
+    }
+    return x;
+}
+
 /* The model has a wall at the equator with a symmetry condition, so the starting fields
  * are made symmetric there: weight 1 at the equator falling to 0 at 20N, as the NGM did.
  * Returns the weight given to the symmetric part; 0 if the analysis lacks the mirror row. */
@@ -375,6 +423,7 @@ static void settle_top(const NgmModel *M, double ps, double lntop, double tmean,
 int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
 {
     const int nz = M->nz, nl = A->nlev;
+    const int close = nz > 16;       /* the modern mode's 24 layers get more out of the analysis than 16 ever did */
     if (nl < 3 || nl > 64) return -1;
     /* order the levels from the top down */
     int ord[64];
@@ -382,7 +431,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
     for (int i = 0; i < nl; i++)
         for (int j = i + 1; j < nl; j++)
             if (A->plev[ord[j]] < A->plev[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
-    double lnp[64], zc[64], tc[64], uc[64], vc[64], qc[64];
+    double lnp[64], zc[64], tc[64], uc[64], vc[64], qc[64], tv[64], more[64];
     for (int l = 0; l < nl; l++) lnp[l] = log(A->plev[ord[l]] * 100.0);
     const size_t an2 = (size_t)A->nlat * A->nlon;
     double tmean = 0, wsum = 0;      /* mean temperature of the northern hemisphere at the highest level */
@@ -444,24 +493,29 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
             ll_weights(A, -lat, lon, &wm);
             for (int l = 0; l < nl; l++) {
                 size_t o = (size_t)ord[l] * an2;
-                zc[l] = ll_get(A->z + o, A->nlon, &w);
-                tc[l] = ll_get(A->t + o, A->nlon, &w);
-                uc[l] = ll_get(A->u + o, A->nlon, &w);
-                vc[l] = ll_get(A->v + o, A->nlon, &w);
-                qc[l] = ll_get(A->q + o, A->nlon, &w);
+                zc[l] = field_at(A, A->z + o, &w, close, 0);
+                tc[l] = field_at(A, A->t + o, &w, close, 0);
+                uc[l] = field_at(A, A->u + o, &w, close, 0);
+                vc[l] = field_at(A, A->v + o, &w, close, 0);
+                qc[l] = field_at(A, A->q + o, &w, close, 1);
                 if (ws > 0) {
-                    zc[l] += ws * 0.5 * (ll_get(A->z + o, A->nlon, &wm) - zc[l]);
-                    tc[l] += ws * 0.5 * (ll_get(A->t + o, A->nlon, &wm) - tc[l]);
-                    uc[l] += ws * 0.5 * (ll_get(A->u + o, A->nlon, &wm) - uc[l]);
-                    qc[l] += ws * 0.5 * (ll_get(A->q + o, A->nlon, &wm) - qc[l]);
-                    vc[l] -= ws * 0.5 * (ll_get(A->v + o, A->nlon, &wm) + vc[l]);   /* odd */
+                    zc[l] += ws * 0.5 * (field_at(A, A->z + o, &wm, close, 0) - zc[l]);
+                    tc[l] += ws * 0.5 * (field_at(A, A->t + o, &wm, close, 0) - tc[l]);
+                    uc[l] += ws * 0.5 * (field_at(A, A->u + o, &wm, close, 0) - uc[l]);
+                    qc[l] += ws * 0.5 * (field_at(A, A->q + o, &wm, close, 1) - qc[l]);
+                    vc[l] -= ws * 0.5 * (field_at(A, A->v + o, &wm, close, 0) + vc[l]);   /* odd */
                 }
+            }
+            for (int l = 0; close && l < nl; l++) {
+                tv[l] = tc[l] * (1.0 + 0.608 * qc[l]);
+                if (l) more[l] = NGM_G * (zc[l - 1] - zc[l]) / (NGM_RD * (lnp[l] - lnp[l - 1])) - 0.5 * (tv[l - 1] + tv[l]);
             }
             /* surface pressure: where the analysed height equals the model terrain */
             double zs = g->phis[ij] / NGM_G, lps;
+            const double ground = ll_get(A->zs, A->nlon, &w);
             if (zs <= zc[nl - 1]) {
                 /* below the lowest analysed level: extrapolate with a standard lapse rate */
-                double T1 = tc[nl - 1], dz = zc[nl - 1] - zs;
+                double T1 = close ? tv[nl - 1] : tc[nl - 1], dz = zc[nl - 1] - zs;
                 double Tm = T1 + 0.5 * 0.0065 * dz;
                 lps = lnp[nl - 1] + NGM_G * dz / (NGM_RD * Tm);
             } else {
@@ -469,6 +523,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 while (l > 1 && zc[l - 1] < zs) l--;
                 /* between levels l-1 (above) and l (below): linear in ln p */
                 double f = (zs - zc[l]) / (zc[l - 1] - zc[l]);
+                if (close) f = 1.0 - way_down(lnp, zc, tv, l, more[l], zs);
                 lps = lnp[l] + f * (lnp[l - 1] - lnp[l]);
             }
             double ps = exp(lps);
@@ -493,6 +548,12 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                     ue = uc[l - 1] + f * (uc[l] - uc[l - 1]);
                     vn = vc[l - 1] + f * (vc[l] - vc[l - 1]);
                     qv = qc[l - 1] + f * (qc[l] - qc[l - 1]);
+                    if (close) {
+                        /* below the analysis's own ground heights and temperatures are made up, and may not fit together */
+                        double above = (zc[l - 1] + f * (zc[l] - zc[l - 1]) - ground + 100.0) / 200.0;
+                        above = above < 0 ? 0 : above > 1 ? 1 : above;
+                        T = between(tv, l, f, above * more[l]) / (1.0 + 0.608 * qv);
+                    }
                 }
                 if (qv < 1e-7) qv = 1e-7;
                 double qs = ngm_qsat(T, M->sigf[k] * ps);

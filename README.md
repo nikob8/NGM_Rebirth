@@ -6,8 +6,8 @@ implementation of the same kind of model, written from the published description
 not a port of the original Fortran, apart from the radiation codes that NASA published,
 and it will not reproduce the original's numbers.
 
-* about 5,400 lines of C, and a table of mountain heights, with no dependencies beyond the C
-  library
+* about 5,700 lines of C, and a table of mountain heights and coasts, with no dependencies
+  beyond the C library
 * two modes to choose between: a modern one, which is the default and what the live
   forecasts use, and the original, with the NGM's own numerics and its own physics,
   written from the reports that describe them and set up like the operational model of
@@ -70,7 +70,16 @@ The same `web/` folder also works as a plain static site with no server at all: 
 then runs the model inside the browser tab from `web/ngm.wasm`, using the cases packed in
 `web/demo/`. For that the browser has to know WebAssembly's vector instructions, which Chrome
 does since version 91, Firefox since 89 and Safari since 16.4; an older one gets a message that
-says so. Copy the folder to any static host. To add a case to the static copy:
+says so. Copy the folder to any static host.
+
+There the model runs on as many processor cores as the browser offers, up to eight, and gives the
+same forecast to the last digit whatever their number. Browsers let the threads of a page share
+their memory only if the page comes with two special headers, which GitHub Pages cannot send. So
+the page adds them itself, through a small service worker (`web/sw.js`): on the first visit it
+sets that up and loads once more. That needs https or localhost. Elsewhere, or if it fails, the
+model runs on one core.
+
+To add a case to the static copy:
 
     python3 tools/pack_web.py cases/superstorm93 --id superstorm93 \
         --name "Storm of the Century" --watch=24,48,-98,-62
@@ -254,6 +263,9 @@ mode runs on. 0 and 1 are the outermost and the outer two of those three. 3 is t
 set-up used from August 1991, 182 and 91 km (about 46 s for 48 h on one core in the modern
 mode).
 
+`--layers 16` gives the modern mode the 16 layers that it had until the end of December 2026, and
+lets it read its starting data as it did then.
+
 `--numerics original` runs the NGM's own numerics and physics in place of the modern ones
 (see "The two modes" below); the website has the same choice under "Model version".
 `--package modern` or `--package original` chooses the physics by itself, which shows how much
@@ -270,8 +282,8 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 
 * hydrostatic primitive equations in sigma coordinates, with surface pressure,
   potential temperature, wind and specific humidity as the forecast variables
-* 16 layers, thin near the ground and near the top (with the original numerics, the
-  operational model's own sixteen thicknesses)
+* layers that follow the ground, thin near it and near the top: with the original numerics the
+  operational model's own sixteen, in the modern mode 24
 * polar stereographic grids true at 60N with 105W pointing down; a hemispheric grid A
   (363 km), grid B (182 km) and grid C (91 km) over North America, each nested 2:1 with
   the time step halved, and with two-way interaction (the fine grid gets its boundary from
@@ -306,7 +318,7 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
   from a better picture of the atmosphere than the operational model had. There is no
   initialization (balancing) step.
 * The modern mode's grids are twice as fine as those of 1985, with points 45 km apart over
-  North America (see "Upgrades to the modern mode").
+  North America, and it has 24 layers where the NGM had 16 (see "Upgrades to the modern mode").
 * Grid sizes and positions are approximate, because I could not find the exact
   operational grid corners. The nested grids sit 726 km east of a placement centred on
   105W, so that East Coast storms stay inside the fine grid.
@@ -322,8 +334,8 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 
 The modes differ in their numerics, which is how the equations are stepped forward on the
 grid, and in their physics: radiation, the exchange with the ground, mixing, convection
-and rain. The modern mode also has finer grids and higher mountains. The starting data are the
-same. The website calls the modern mode "Updated NGM" and the original mode "Original NGM".
+and rain. The modern mode also has finer grids, more layers and higher mountains. The starting
+data are the same. The website calls the modern mode "Updated NGM" and the original mode "Original NGM".
 
 **Modern** (`--numerics modern`, the default, and what the live forecasts use): all
 variables at the same points, fourth-order centred differences, three-stage Runge-Kutta
@@ -1059,25 +1071,26 @@ snow falls, drifts and melts as it should.
                 ngm_lw.c (the original numerics), ngm_phys.c (modern physics), ngm_moist.c (how
                 it makes rain and snow), ngm_phys86.c (original physics), ngm_rad.c (its
                 radiation codes), ngm_ptype.c (precipitation type), ngm_init.c (starting states),
-                ngm_terrain.c (the modern mode's mountains), ngm_diag.c (chart fields), main.c
-                (command line), ngm_wasm.c (browser interface), ngm.h, ngm_rows.h (sums on many
-                points at a time)
+                ngm_terrain.c (the modern mode's mountains and coasts), ngm_diag.c (chart fields),
+                main.c (command line), ngm_wasm.c (browser interface), ngm_threads.c (several
+                processor cores in a browser), ngm.h, ngm_rows.h (sums on many points at a time)
     tests/      check_physics.c and radiation_tables.h: the original physics against
                 published tables, water and energy in the modern rain and snow, the precipitation
-                types and the mountains (make check)
-    web/        the page: index.html, app.js, worker.js, ngm.wasm, basemap.json, demo/
+                types, the mountains and coasts, and how an analysis is read (make check)
+    web/        the page: index.html, app.js, worker.js, sw.js, ngm.wasm and ngm-threads.wasm (for
+                several processor cores), basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), live_forecast.py (the
                 three-hourly forecasts, their scores and the published site), live_check.py
                 (the look for a forecast that is due), pack_web.py,
                 track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
-                ngm_terrain.c), wasm_test.mjs, lw_table82.py (checks the original numerics
-                against Phillips's table of wave speeds)
+                ngm_terrain.c), wasm_test.mjs (runs the builds for the browser), lw_table82.py
+                (checks the original numerics against Phillips's table of wave speeds)
     cases/      starting data, one folder per case
     server.py   the website's server
     .github/workflows/live-forecast.yml    makes and publishes the live forecasts
     .github/workflows/clock.yml            starts them on time
 
-`make wasm` rebuilds `web/ngm.wasm` and needs clang with the wasm32 target and lld.
+`make wasm` rebuilds the two builds for the browser and needs clang with the wasm32 target and lld.
 
 ## Sources and credits
 
