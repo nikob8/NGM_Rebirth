@@ -492,6 +492,7 @@ static void check_start(void)
     ngm_default_config(&cfg, NGM_LAYOUT_FINE);
     NgmModel *M = ngm_create(&cfg);
     if (!M || ngm_init_analysis(M, &A)) { puts("  no model"); failures++; return; }
+    const int filter = M->unsettled;
     const NgmGrid *g = &M->g[2];
     const size_t n2 = (size_t)g->nx * g->ny;
     float *z500 = malloc(n2 * sizeof(float));
@@ -537,6 +538,8 @@ static void check_start(void)
     }
     printf("  %s", same ? "the same to the last digit" : "not the same");
     verdict(same);
+    printf("  the digital filter follows the start of the modern mode and not that of the original");
+    verdict(filter && !O[0]->unsettled && !O[1]->unsettled);
     ngm_destroy(O[0]);
     ngm_destroy(O[1]);
 }
@@ -675,6 +678,157 @@ static void check_assimilation(void)
     ngm_destroy(M);
 }
 
+/* the mean change of the surface pressure from step to step over the next hour, on the inner grid, in hPa an hour */
+static double swings(NgmModel *M)
+{
+    const NgmGrid *g = &M->g[M->ngrids - 1];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    real *before = malloc(n2 * sizeof(real));
+    double sum = 0;
+    int n = 0;
+    for (const double end = M->time + 3600 - 1; M->time < end; n++) {
+        memcpy(before, g->ps, n2 * sizeof(real));
+        ngm_step(M);
+        double s = 0;
+        for (size_t ij = 0; ij < n2; ij++) s += (g->ps[ij] - before[ij]) * (g->ps[ij] - before[ij]);
+        sum += sqrt(s / n2) * 0.01 * 3600 / M->g[0].dt;
+    }
+    free(before);
+    return sum / n;
+}
+
+/* A step of a model that only swings: all that is averaged goes up and down with a period of `swing` seconds and is at its
+ * highest three hours after the start.  Of what is not averaged, the rain and the ground are given the time. */
+static double swing;
+static void set_swing(NgmModel *M)
+{
+    const double c = cos(2 * NGM_PI * (M->time - 10800) / swing);
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) { g->ps[ij] = 1e5 + 1e3 * c; g->prec[ij] = g->tg[ij] = M->time; }
+        for (size_t o = 0; o < n2 * M->nz; o++) {
+            g->u[o] = 10 + c; g->v[o] = 20 + c; g->th[o] = 300 + c; g->q[o] = 0.01 + 0.001 * c;
+            if (g->qi) g->qi[o] = 0.002 + 0.001 * c;
+        }
+    }
+}
+
+static void swinging_step(NgmModel *M)
+{
+    M->time += M->g[0].dt;
+    M->nstep++;
+    for (int gi = 0; gi < M->ngrids; gi++) M->g[gi].time = M->time;
+    set_swing(M);
+}
+
+/* what the filter lets through, against the sum that ngm_quiet.c gives for it */
+static void check_filter(void)
+{
+    puts("\nThe digital filter over 6 hours: what is left of a swing");
+    static const double hours[] = { 2, 4, 6, 12, 24 };
+    for (int n = 0; n < 5; n++) {
+        NgmModel *M = still_air(0);
+        if (!M) { puts("  no model"); failures++; return; }
+        const NgmGrid *g = &M->g[M->ngrids - 1];
+        const int half = (int)(10800 / M->g[0].dt + 0.5);
+        const size_t ij = (size_t)(g->ny / 2) * g->nx + g->nx / 2, o = 5 * (size_t)g->nx * g->ny + ij;
+        double sum = 0, total = 0;
+        for (int k = -half; k <= half; k++) {
+            const double a = NGM_PI * k / half, b = NGM_PI * k / (half + 1), w = k ? sin(a) / a * sin(b) / b : 1;
+            sum += w * cos(2 * NGM_PI * k * M->g[0].dt / (3600 * hours[n]));
+            total += w;
+        }
+        swing = 3600 * hours[n];
+        set_swing(M);
+        ngm_quiet_begin(M);
+        for (int k = 0; k < half; k++) if (M->quiet) ngm_quiet_step(M, swinging_step);
+        const double is = sum / total, left[] = { (g->ps[ij] - 1e5) / 1e3, g->u[o] - 10, g->v[o] - 20, g->th[o] - 300, (g->q[o] - 0.01) / 0.001,
+                                                  g->qi ? (g->qi[o] - 0.002) / 0.001 : is };
+        double off = 0;
+        for (int k = 0; k < 6; k++) off = fmax(off, fabs(left[k] - is));
+        const int back = M->time == 10800 && g->time == 10800 && M->nstep == half && g->tg[ij] == 10800 && g->prec[ij] == 10800 && !M->quiet;
+        printf("  of %2.0f hours: %5.3f [%5.3f] in pressure, wind, temperature and moisture; the clock, the ground and the rain are at 3 h", hours[n], left[0], is);
+        verdict(off < 1e-3 && back);
+        ngm_destroy(M);
+    }
+}
+
+static void check_quiet_start(void)
+{
+    puts("\nThe digital filter over the first six hours, in air at rest with a bump of 2 hPa in the pressure");
+    NgmAssim a;
+    ngm_assim_defaults(&a);
+    a.err_guess = 1.0; a.err_obs = 1e-3; a.err_height = 0; a.hours = 0;
+    double rough[2], left[2], when = 0;
+    for (int wind = 0; wind < 2; wind++) {
+        double swing[2] = { 0 };
+        for (int filter = 0; filter < 2; filter++) {
+            NgmModel *M = still_air(0);
+            if (!M) { puts("  no model"); failures++; return; }
+            NgmObs o;
+            station(M, &o, 40, -95, -2);
+            a.wind = wind;
+            ngm_assimilate(M, &a, &o, 1);
+            M->unsettled = filter;
+            while (M->time < 3 * 3600.0 - 1) ngm_step(M);
+            when = M->time;
+            if (filter) left[wind] = moved(M, &o, -2) / -2;
+            swing[filter] = swings(M);
+            ngm_destroy(M);
+        }
+        if (!wind) { rough[0] = swing[0]; rough[1] = swing[1]; }
+    }
+    printf("  without wind the bump runs off as waves: after 3 hours %.3f hPa/h, with the filter %.3f", rough[0], rough[1]);
+    verdict(rough[1] < 0.35 * rough[0]);
+    printf("  with the wind that balances it, it stays: %.0f%% are left, at %.0f s [10800]", 100 * left[1], when);
+    verdict(left[1] > 0.9 && left[1] < 1.1 && fabs(when - 10800) < 1);
+
+    /* a correction of the very start goes in at once, and later ones are fed in without holding the filter up */
+    NgmModel *M = still_air(0);
+    if (!M) { puts("  no model"); failures++; return; }
+    NgmObs o;
+    station(M, &o, 40, -95, -2);
+    a.wind = 1; a.hours = 3;
+    M->unsettled = 1;
+    ngm_assimilate(M, &a, &o, 1);
+    const double at_once = moved(M, &o, -2);
+    for (int hour = 1; hour < 3; hour++) {
+        while (M->time < hour * 3600.0 - 1) ngm_step(M);
+        NgmObs again = o;
+        again.use = NGM_OBS_USE;
+        ngm_assimilate(M, &a, &again, 1);
+    }
+    while (M->time < 3 * 3600.0 - 1) ngm_step(M);
+    printf("  the first of three hourly reports goes in at once: %.2f [-2.00], and after 3 hours the filter has done its work", at_once);
+    verdict(fabs(at_once + 2) < 0.1 && !M->quiet && !M->unsettled);
+    ngm_destroy(M);
+
+    /* rain that has fallen stays fallen, and the clock goes on step by step */
+    NgmConfig cfg;
+    ngm_default_config(&cfg, NGM_LAYOUT_1991);
+    M = ngm_create(&cfg);
+    if (!M) { puts("  no model"); failures++; return; }
+    ngm_init_baroclinic(M, 1, 20.0, 40.0, 3.0);
+    M->unsettled = 1;
+    const NgmGrid *g = &M->g[0];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    double fallen = 0, least = 0, dry = 1;
+    int even = 1;
+    for (int n = 1; n <= 36; n++) {
+        ngm_step(M);
+        double sum = 0;
+        for (size_t ij = 0; ij < n2; ij++) sum += g->prec[ij];
+        if (sum - fallen < least) least = sum - fallen;
+        fallen = sum;
+        even &= fabs(M->time - n * g->dt) < 1e-6 && fabs(g->time - M->time) < 1e-6;
+        for (size_t o = 0; o < n2 * M->nz; o++) if (g->q[o] < dry) dry = g->q[o];
+    }
+    printf("  a moist wave with the filter: the rain never gets less, the clock runs evenly, no negative moisture");
+    verdict(fallen > 0 && least >= 0 && even && dry >= 0 && !M->blown && !M->quiet);
+    ngm_destroy(M);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -687,6 +841,8 @@ int main(void)
     check_terrain();
     check_start();
     check_assimilation();
+    check_filter();
+    check_quiet_start();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }

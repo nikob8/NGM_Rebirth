@@ -19,7 +19,8 @@
  * Everything is done in ln p.  A correction of the surface pressure alone would not last.  The air would flow off
  * within hours as gravity waves, because over a few hundred kilometres the pressure adjusts to the wind and not
  * the wind to the pressure.  So the wind that balances the correction is added with it, at all heights, and all of
- * it can be fed in little by little.
+ * it can be fed in little by little.  A correction of the very start goes in at once where the digital filter of
+ * ngm_quiet.c is about to follow, which does that job better.
  */
 #include "ngm.h"
 
@@ -349,13 +350,14 @@ int ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n)
                                   - c2 * (lnp[ij + 2] - lnp[ij - 2] - up * log(ps[2] / ps[-2])));
                 }
         }
-        if (a->hours > 0) {
+        if (a->hours > 0 && !M->unsettled) {
             inc->rate = 1.0 / (3600.0 * a->hours);
             inc->until = M->time + 3600.0 * a->hours;
         } else {
             inc->until = 0;
             for (int gi = 0; gi < M->ngrids; gi++) add(M, &M->g[gi], 1.0);
             ngm_sync_grids(M);
+            if (M->quiet && m > 0) { ngm_quiet_free(M); M->unsettled = 1; }     /* the filter starts over with the corrected state */
         }
     }
     free(at); free(v); free(d); free(r); free(w); free(off);

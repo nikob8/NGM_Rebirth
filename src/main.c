@@ -203,11 +203,14 @@ static void usage(void)
          "                   3 as in 1979; 0 = never)\n"
          "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
          "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
+         "  --quiet-start H  modern: hours over which a digital filter calms the start from an analysis\n"
+         "                   (default 6, at most 24; 0 = none)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --obs FILE       modern: assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
          "                   and write how well the model fits them to obs_fit.csv\n"
          "  --spread KM      distance at which a station's correction is half as large (default 400)\n"
-         "  --insert H       hours over which the correction is fed in (default 3; 0 = at once)\n"
+         "  --insert H       hours over which the correction is fed in (default 3; 0 = at once,\n"
+         "                   as it always is at hour 0 when the filter of --quiet-start follows)\n"
          "  --errors G,O     standard errors of the first guess and of a station, hPa (default 0.4,0.25)\n"
          "  --obs-wind X     how much of the wind that balances the correction is added with it (default 1;\n"
          "                   0 = none)\n"
@@ -222,7 +225,7 @@ int main(int argc, char **argv)
     const char *casedir = 0, *ideal = 0, *out = "runs/latest", *obsfile = 0;
     NgmAssim as;
     ngm_assim_defaults(&as);
-    double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
+    double quiet_start = -1, hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
     int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
@@ -271,11 +274,13 @@ int main(int argc, char **argv)
             if (sscanf(v, "%lf,%lf", &as.err_guess, &as.err_obs) != 2) { usage(); return 2; }
             i++;
         }
+        else if (!strcmp(a, "--quiet-start")) { quiet_start = atof(v); i++; }
         else if (!strcmp(a, "--physics")) { physics = atoi(v); i++; }
         else { usage(); return 2; }
     }
     if (!casedir && !ideal) ideal = "moist";
     if (hours < 0 || hours > 24 * 30 || every <= 0) { fprintf(stderr, "bad --hours or --every\n"); return 2; }
+    if (quiet_start != -1 && !(quiet_start >= 0 && quiet_start <= 24)) { fprintf(stderr, "bad --quiet-start: 0 to 24 hours\n"); return 2; }
 
     if (obsfile && (numerics != NGM_NUM_MODERN || !(as.spread >= 5e4 && as.spread <= 3e6) || !(as.hours >= 0) || !(as.err_guess > 0) || !(as.err_obs > 0) || !(as.wind >= 0) || !(as.fade >= 0))) {
         fprintf(stderr, "--obs goes with the modern numerics only; --spread must be 50 to 3000 km, and the errors more than 0\n");
@@ -307,6 +312,7 @@ int main(int argc, char **argv)
     if (dt > 0) c.dt0 = dt;
     if (k4 >= 0) c.k4 = k4;
     if (rhcrit > 0) c.rhcrit = rhcrit;
+    if (quiet_start >= 0) c.quiet = 3600.0 * quiet_start;
     if (physics >= 0) c.physics = physics;
 
     char path[1024];
@@ -407,8 +413,8 @@ int main(int argc, char **argv)
         }
         int hr = (int)(o * every + 0.5);
         if (M->blown) {
-            write_status(out, "failed", hr, hours, now() - t0, "the integration became unstable");
-            fprintf(stderr, "integration became unstable near hour %d\n", hr);
+            write_status(out, "failed", M->time / 3600, hours, now() - t0, "the integration became unstable");
+            fprintf(stderr, "integration became unstable near hour %.0f\n", M->time / 3600);
             return 3;
         }
         if (!verify_only) write_frame(M, out, "f", hr);

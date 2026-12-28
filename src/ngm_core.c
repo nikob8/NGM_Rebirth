@@ -126,6 +126,7 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
     c->terrain = c->numerics == NGM_NUM_ORIGINAL ? NGM_TERRAIN_SMOOTH : NGM_TERRAIN_MEAN;
+    c->quiet = c->numerics == NGM_NUM_ORIGINAL ? 0.0 : 21600.0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -379,6 +380,7 @@ void ngm_destroy(NgmModel *M)
     }
     ngm_rk_free(M);
     ngm_assim_free(M);
+    ngm_quiet_free(M);
     free(M);
 #else
     (void)M;
@@ -684,7 +686,7 @@ static void advance(NgmModel *M, int gi)
     if (g->parent < 0 && g->nchild) equator_bc(M, g);
 }
 
-void ngm_step(NgmModel *M)
+static void plain_step(NgmModel *M)
 {
     const int hold = M->cfg.package == NGM_PKG_ORIGINAL && M->cfg.hold_mean && (M->cfg.physics & NGM_PHYS_RADIATION);
     if (hold && M->nstep == 0) ngm_hold_mean(M);      /* note the mean at the start */
@@ -700,6 +702,13 @@ void ngm_step(NgmModel *M)
         for (int ij = 0; ij < n2; ij += 7)
             if (!(g->ps[ij] > 2.0e4 && g->ps[ij] < 1.2e5)) { M->blown = 1; break; }
     }
+}
+
+void ngm_step(NgmModel *M)
+{
+    if (M->unsettled) { M->unsettled = 0; ngm_quiet_begin(M); }
+    if (M->quiet) ngm_quiet_step(M, plain_step);
+    else plain_step(M);
 }
 
 double ngm_qsat(double T, double p)
