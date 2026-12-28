@@ -1098,6 +1098,87 @@ one core. But the page used to run the model on one core only, and on four it no
 `tests/check_physics.c` now also checks that the model reads back an atmosphere that is known exactly,
 that the original mode makes the same start whatever levels an analysis has, and the coasts.
 
+## Pressure from the airports
+
+Everything so far starts from an analysis that somebody else made. With `--obs` the modern mode does
+the last step itself: it takes the pressure that some 2,200 airports report and corrects its own
+state with it. The method is optimum interpolation, as in the NGM's own analysis:
+
+    x_a = x_b + K (y - H x_b)        K = B H' (H B H' + R)^-1
+
+x_b is the model's state, y the reports, and H reads the model's pressure at the height of an
+airport. B says how large the model's errors are and how alike they are at two places, and R does
+the same for the stations. `src/ngm_assim.c` solves it for all airports at once, in the logarithm of
+pressure.
+
+* **One station first.** With a single airport K is a fraction: the model's error variance over the
+  sum of the two. If the model is usually off by 1.5 hPa and the barometer by 0.4, the airport gets
+  93% of the say, and the correction fades away with distance.
+* **How far.** The correction is half as large 400 km from the airport (`--spread`). That is a
+  compromise. Pairs of airports in November 2026 say 500 km for errors of the GFS's short forecasts
+  and more for those of this model's own. For filling in an airport that was left out, about 200 to
+  260 km is best, by 2 to 3%.
+* **How high.** The pressure surfaces are moved by less and less higher up, as sigma squared
+  (`--fade`), and the temperature goes with them by the hydrostatic equation. That is how the errors
+  of the GFS's short forecasts look. Those of this model's own 12-hour forecasts reach higher; for
+  them `--fade 0.6` fits better.
+* **The wind.** Over a few hundred kilometres the pressure adjusts to the wind and not the wind to
+  the pressure. In a test in air at rest, 36% of a correction of the pressure alone is left after
+  three hours. With the geostrophic wind added it is 97%.
+* **Little by little.** The correction is fed in over three hours (`--insert`). I had expected this
+  to matter, but in ten forecasts from November it made no difference to put it in at once.
+* **What an airport usually says.** Reports differ from the model by a fixed amount from place to
+  place: heights are not known exactly, altimeter settings are rounded down, and the GFS itself is a
+  little low. `tools/fetch_obs.py` takes off the usual difference of each airport, from 48 starts in
+  November 2026. An airport that disagrees with its neighbours by more than four standard errors is
+  left out, which happens to 5 to 12 of them.
+
+**What it is worth.** Two tests with starts from December 2026. A fifth of the airports, some 560,
+were kept from the model for checking. The strength of the wind was chosen on forecasts from
+November.
+
+First, 14 forecasts in which the model lives off its own forecast for 12 hours and then gets one set
+of reports (`--errors 1.1,0.3 --fade 0.6`). Beside it is a new start from the GFS analysis at that
+hour, which knows everything that satellites, balloons and aircraft saw. The errors are against the
+GFS analyses on the 91 km grid:
+
+| hours after the reports | sea-level pressure, hPa: no new data | airports | new start | 500 mb height, m: no new data | airports | new start |
+|------|------|------|------|------|------|------|
+| 6 h | 2.11 | 1.79 | 1.32 | 13.5 | 12.2 | 8.9 |
+| 12 h | 2.36 | 2.07 | 1.67 | 15.4 | 14.1 | 11.3 |
+| 24 h | 3.25 | 3.04 | 2.28 | 24.8 | 23.4 | 15.9 |
+| 36 h | 3.88 | 3.73 | 3.16 | 29.8 | 29.0 | 24.2 |
+
+* Barometers on the ground alone give about 40% of what a whole new analysis gives for the pressure
+  in the first 12 hours, and 30% at 500 mb. NOAA's [Twentieth Century
+  Reanalysis](https://experts.umn.edu/en/publications/the-twentieth-century-reanalysis-project/)
+  rests on the same idea: it takes in no other reports than those of surface pressure. All 14
+  forecasts are better in pressure up to 18 hours after the reports.
+* Without the wind the gain is much smaller: in ten forecasts from November the pressure got 8%
+  better after 12 hours, and 17% with it.
+* Reports at four times, every three hours, did no better than those at the last time alone.
+
+Second, what the live forecasts would get from it: 20 starts between two analyses, which begin from
+the GFS's own 3-hour forecast, with the reports of the starting hour.
+
+* It brings nothing. At the start the airports that were kept aside fit better, 0.35 hPa in place of
+  0.57. But against the GFS analyses the forecasts are within 1.2% of what they were, from 3 to 45
+  hours, some better and some worse. At the airports kept aside the errors from 3 to 24 hours are
+  0.8% smaller as measured, which is no more than chance. With the usual differences taken off they
+  are 3.9% smaller, in 17 of the 20 starts, but most of that is a shift of the whole country by 0.2
+  hPa. Ten starts from November were 1% worse by either count, which is chance too.
+* The reason is the first three hours. The difference from the airports doubles in them, from 0.5 to
+  1.0 hPa, while the model settles down after its start, and what it was wrong by at the start has
+  little to do with what it is wrong by afterwards (correlation 0.2 to 0.35). A better pressure at
+  the start is lost in that.
+
+So the live forecasts do not use it. The next step would be a quieter start, for instance with a
+digital filter.
+
+Neither yardstick is quite independent: the GFS analyses have seen the same airports.
+`tests/check_physics.c` checks the formulas for one and two stations, that a correction lasts, also
+on a mountainside, that all of it is fed in and no more, and that a wrong barometer is left out.
+
 ## Known weaknesses
 
 * Mature storms come out too deep and slightly slow in the modern mode: 4 to 12 hPa deeper
@@ -1157,8 +1238,8 @@ that the original mode makes the same start whatever levels an analysis has, and
    rain that is still too heavy in Mexico.
 2. Find out why mature storms come out too deep, now that the numerics, the terrain, the grids, the
    layers and the way of making rain and snow are ruled out and the NGM's physics has not cured it.
-3. Assimilation: a start into which the model works observations itself, with a step that balances
-   the result.
+3. Assimilation: the pressure at airports is a first step (see "Pressure from the airports"). A
+   quieter start comes next, and then wind and temperature from balloons.
 4. The classic four-panel chart, station meteograms and model output statistics.
 5. A longer look at the live track record as it grows, by season and by lead time, and
    verification against rain gauges there too.
@@ -1277,6 +1358,10 @@ that the original mode makes the same start whatever levels an analysis has, and
   method to determine precipitation types. Weather and Forecasting, 15, 583-592.
   [Birk and others, 2021](https://repository.library.noaa.gov/view/noaa/60066), Weather and
   Forecasting, 36, 425-438.
+* Pressure at airports: METAR reports from the archive of the
+  [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) at Iowa State University. That the
+  NGM's analysis was a regional optimum interpolation comes from NWS Central Region Technical Attachment
+  [86-4](https://repository.library.noaa.gov/view/noaa/33729/noaa_33729_DS1.pdf).
 * Weather station reports: NOAA's Integrated Surface Database (public domain), read from the
   NOAA Open Data Dissemination archive on Amazon S3.
 * Starting data: ERA5 (Hersbach et al., 2020), Copernicus Climate Change Service, read
