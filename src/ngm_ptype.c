@@ -1,10 +1,11 @@
 /*
  * ngm_ptype.c - rain, snow, sleet or freezing rain
  *
- * Neither physics package knows ice: what falls in them is an amount of water.  This file
- * works out what it falls as, from the air above the ground, by the rule that NMC wrote for
- * its mesoscale Eta model in 1993 and revised in 1994 (Baldwin and Contorno 1993; Baldwin,
- * Treadon and Contorno 1994), with the steps and numbers of subroutine CALWXT in NCEP's
+ * In the original physics what falls is an amount of water.  The modern physics makes snow and
+ * melts it, but knows neither sleet nor freezing rain, and its showers are an amount of water
+ * too.  This file works out what falls as what, from the air above the ground, by the rule that
+ * NMC wrote for its mesoscale Eta model in 1993 and revised in 1994 (Baldwin and Contorno 1993;
+ * Baldwin, Treadon and Contorno 1994), with the steps and numbers of subroutine CALWXT in NCEP's
  * post-processor.  It only watches: the forecast does not depend on it.
  *
  * The rule follows the precipitation down through the air it falls through:
@@ -44,11 +45,17 @@ static double depth(double T, double q, double below, double above)
 }
 
 /* The type of what falls through a column with these temperatures and humidities (layers from
- * the top).  The areas are in degrees times metres. */
-int ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q)
+ * the top).  With snows, it is known to start as snow, and step 1 is left out.  The areas are in
+ * degrees times metres. */
+static int type_of(const NgmModel *M, double ps, const double *T, const double *q, int snows)
 {
     const int kb = M->nz - 1;
     const double ground = T[kb], *sf = M->sigf, *sh = M->sigh;
+
+    /* no thaw anywhere: the most common case is told quickly */
+    int cold_all = 1;
+    for (int k = kb; k >= 0 && sf[k] * ps >= 5.0e4 && cold_all; k--) cold_all = T[k] <= FREEZING - 4.0;
+    if (cold_all) return NGM_SNOW;
 
     /* The coldest, the warmest and the highest moist layer between 70 mb above the ground and
      * 500 mb.  Moist is a dew point within 2 degrees of the temperature, or within 4 or 6
@@ -63,7 +70,7 @@ int ngm_precip_type(const NgmModel *M, double ps, const double *T, const double 
             cloud = k;
         }
     }
-    if (coldest > FREEZING - 4.0) return ground <= FREEZING ? NGM_FREEZING_RAIN : NGM_RAIN;
+    if (!snows && coldest > FREEZING - 4.0) return ground <= FREEZING ? NGM_FREEZING_RAIN : NGM_RAIN;
 
     /* how much warmer than -4 C the wet bulb is, added up from the ground to the cloud's top */
     double melting = 0;
@@ -93,6 +100,8 @@ int ngm_precip_type(const NgmModel *M, double ps, const double *T, const double 
     return ground < FREEZING ? NGM_FREEZING_RAIN : NGM_RAIN;
 }
 
+int ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q) { return type_of(M, ps, T, q, 0); }
+
 /* add what fell on one point during one step (kg/m2) to its totals */
 void ngm_add_precip(const NgmModel *M, NgmGrid *g, size_t ij, double rain, double conv, const double *T, const double *q)
 {
@@ -102,4 +111,18 @@ void ngm_add_precip(const NgmModel *M, NgmGrid *g, size_t ij, double rain, doubl
     g->precc[ij] += conv;
     const int type = ngm_precip_type(M, g->ps[ij], T, q);
     if (type != NGM_RAIN) g->frozen[type][ij] += all;
+}
+
+/* The same for physics that brings snow to the ground.  The rule decides on that too, but for two things that the
+ * physics knows better: what arrives as snow has started as snow, and it has not melted on its way. */
+void ngm_add_rain_and_snow(const NgmModel *M, NgmGrid *g, size_t ij, double rain, double snow, double conv, const double *T, const double *q)
+{
+    const double all = rain + snow + conv;
+    if (all <= 0) return;
+    g->prec[ij] += all;
+    g->precc[ij] += conv;
+    if (all < 1e-6) { g->frozen[NGM_SNOW][ij] += snow; return; }        /* not worth the trouble */
+    const int water = type_of(M, g->ps[ij], T, q, 0), flakes = snow > 0 && water >= NGM_FREEZING_RAIN ? type_of(M, g->ps[ij], T, q, 1) : water;
+    if (water != NGM_RAIN) g->frozen[water][ij] += rain + conv;
+    g->frozen[flakes == NGM_SLEET ? NGM_SLEET : NGM_SNOW][ij] += snow;
 }

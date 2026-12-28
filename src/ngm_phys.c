@@ -5,9 +5,8 @@
  *   vertical mixing        K-theory, Richardson-number dependent, capped
  *   ground temperature     surface energy balance with a diurnal cycle
  *   radiation              simple solar and longwave with diagnosed cloud
- *   moist convection       Kuo scheme driven by column moisture convergence
- *   grid-scale rain        condensation above a relative-humidity criterion,
- *                          with evaporation of falling rain
+ *   convection, clouds,    adjustment to observed profiles; ice, melting and
+ *   rain and snow          evaporation on the way down (ngm_moist.c)
  *   dry convective adjustment
  *
  * The columns are worked on in bunches, layer by layer, so that the processor can do several of them at once.
@@ -15,55 +14,7 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("no-trapping-math")      /* without this, it leaves loops with conditions in them as they are */
 #endif
-#include "ngm.h"
-
-#define NZ NGM_NZMAX
-#define BUNCH 64                    /* columns done together */
-typedef float Row[BUNCH];           /* one number for each of them */
-
-#if defined(__clang__)
-#define EACH _Pragma("clang loop vectorize(assume_safety)") for (int i = 0; i < n; i++)
-#elif defined(__GNUC__)
-#define EACH _Pragma("GCC ivdep") for (int i = 0; i < n; i++)
-#else
-#define EACH for (int i = 0; i < n; i++)
-#endif
-
-/* exp, ln and the saturation humidity of ngm_qsat() in single precision, written out for the same reason */
-static inline float exp1(float x)
-{
-    float two = x * 1.44269504f + 12582912.0f;       /* so large that only a whole number, n, fits into its last bits */
-    const float n = two - 12582912.0f, r = (x - n * 0.693359375f) + n * 2.12194440e-4f;
-    unsigned bits;
-    __builtin_memcpy(&bits, &two, sizeof bits);
-    bits = (bits << 23) + (127u << 23);
-    __builtin_memcpy(&two, &bits, sizeof two);                 /* 2 to the power n */
-    return two * (1 + r * (1 + r * (0.5f + r * (1.6666665e-1f + r * (4.1666646e-2f + r * (8.3339286e-3f + r * 1.3980956e-3f))))));
-}
-static inline float log1(float x)
-{
-    int bits;
-    __builtin_memcpy(&bits, &x, sizeof bits);
-    const int e = (bits - 0x3f3504f3) >> 23;
-    bits -= e * (1 << 23);
-    __builtin_memcpy(&x, &bits, sizeof x);
-    const float t = (x - 1) / (x + 1), s = t * t;
-    return 0.69314718f * (float)e + 2 * t * (1 + s * (3.3333333e-1f + s * (2.0000022e-1f + s * (1.4284e-1f + s * 1.1767e-1f))));
-}
-static inline float qsat1(float T, float p)
-{
-    float es = 611.2f * exp1(17.67f * (T - 273.15f) / (T - 29.65f));
-    es = es > 0.5f * p ? 0.5f * p : es;
-    return (float)NGM_EPS * es / (p - (float)(1.0 - NGM_EPS) * es);
-}
-/* the temperature of saturated air of moist static energy h (less its geopotential): one step of Newton's method from t */
-static inline float saturated(float h, float t, float p)
-{
-    const float s = (float)NGM_LV * qsat1(t, p);
-    return t - ((float)NGM_CP * t + s - h) / ((float)NGM_CP + s * (float)(NGM_LV / NGM_RV) / (t * t));
-}
-static inline float least(float a, float b) { return a < b ? a : b; }
-static inline float most(float a, float b) { return a > b ? a : b; }
+#include "ngm_rows.h"
 
 static int day_of_year(int y, int m, int d)
 {
@@ -79,104 +30,22 @@ typedef struct {
     float lnr[NZ];                  /* ln of the pressure ratio between the middles of a layer and the one below it */
 } Today;
 
-/* Kuo convection in n columns, from the moisture tot (kg m-2) that each has gathered in this step.  before[] is the
- * humidity without it.  Works on T and q, and leaves the rain (kg m-2) in rain[], which is zero without convection. */
-static void kuo(const NgmModel *M, int n, const float *restrict ps, const float *restrict tot, Row *restrict before,
-                Row *restrict z, Row *restrict T, Row *restrict q, float *restrict rain)
-{
-    const int nz = M->nz, kb = nz - 1;
-    const float G = (float)NGM_G, CP = (float)NGM_CP, LV = (float)NGM_LV, LCP = LV / CP;
-    Row tc[NZ], in[NZ], hmax, src, pl, base, top, open, sh, sq, rhs, ws, bq;
-#define P(k) ((float)M->sigf[k] * ps[i])
-
-    /* the air that rises is the layer of the largest moist static energy near the ground */
-    EACH { hmax[i] = -1e30f; src[i] = 0; pl[i] = 0; }
-    Row Ts, qs, ps1;
-    for (int k = kb; k >= 0 && M->sigf[k] > 0.80; k--) {
-        const float level = (float)k;
-        EACH {
-            const float t = T[k][i], w = q[k][i], h = CP * t + G * z[k][i] + LV * w, p = P(k);
-            const int best = h > hmax[i];
-            hmax[i] = best ? h : hmax[i];
-            src[i] = best ? level : src[i];
-            Ts[i] = best ? t : Ts[i];
-            qs[i] = best ? w : qs[i];
-            ps1[i] = best ? p : ps1[i];
-        }
-    }
-    /* cloud base by Bolton (1980) */
-    EACH {
-        const float rh = least(most(qs[i] / qsat1(Ts[i], ps1[i]), 0.05f), 1);
-        const float tl = 1 / (1 / (Ts[i] - 55) - log1(rh) * (1.0f / 2840)) + 55;
-        pl[i] = ps1[i] * exp1((float)(1.0 / NGM_KAPPA) * log1(tl / Ts[i]));
-        base[i] = top[i] = -1;
-        open[i] = 1;
-        sh[i] = sq[i] = rhs[i] = ws[i] = 0;
-    }
-    /* up along the moist adiabat, for as long as the rising air is lighter than its surroundings */
-    int kmin = nz;
-    for (int k = kb - 1; k >= 1; k--) {
-        const float level = (float)k;
-        EACH {
-            const float p = P(k), target = hmax[i] - G * z[k][i];
-            const float t = saturated(target, saturated(target, saturated(target, T[k][i], p), p), p);
-            const int reached = (open[i] > 0) & (level < src[i]) & (p <= pl[i]);
-            const int light = reached & (t * (1 + 0.608f * qsat1(t, p)) > T[k][i] * (1 + 0.608f * q[k][i]));
-            const float b = (light & (base[i] < 0)) ? level : base[i];
-            tc[k][i] = t;
-            in[k][i] = light ? 1.0f : 0.0f;
-            base[i] = b;
-            top[i] = light ? level : top[i];
-            /* stop at the top of the cloud, or where there is too much inhibition above its base */
-            open[i] = reached & !light & ((b >= 0) | (pl[i] - p > 1.5e4f)) ? 0 : open[i];
-        }
-        kmin = k;
-        int c = 0;
-        while (c < n && open[c] <= 0) c++;
-        if (c == n) break;
-    }
-    /* heat and moisture go where the cloud is warmer and the air is drier */
-    for (int k = kmin; k < kb; k++) EACH {
-        const float dp = (float)M->dsig[k] * ps[i], s = qsat1(T[k][i], P(k)), r = least(q[k][i] / s, 1), w = in[k][i] * dp;
-        rhs[i] += r * w; ws[i] += w;
-        sh[i] += most(tc[k][i] - T[k][i], 0) * w;
-        sq[i] += s * (1 - r) * w;
-    }
-    EACH {
-        const float deep = base[i] >= 0 ? (float)M->sigf[(int)most(base[i], 0)] - (float)M->sigf[(int)most(top[i], 0)] : 0;
-        const int go = deep * ps[i] > 2.5e4f && sh[i] > 0;
-        open[i] = go ? 1.0f : 0.0f;
-        bq[i] = go && sq[i] > 0 ? least(most(2 * (1 - rhs[i] / ws[i]), 0), 1) : 0;        /* share that moistens (Anthes 1977) */
-        rain[i] = go ? (1 - bq[i]) * tot[i] : 0;
-    }
-    for (int k = 0; k < nz; k++) {
-        const int may = k >= kmin && k < kb;
-        EACH {
-            const float s = qsat1(T[k][i], P(k)), w = may ? open[i] * in[may ? k : kmin][i] * tot[i] * G : 0;
-            const float dry = s * (1 - least(q[k][i] / s, 1)), warm = most(tc[may ? k : kmin][i] - T[k][i], 0);
-            q[k][i] = open[i] > 0 ? before[k][i] + (bq[i] > 0 ? bq[i] * w * dry / sq[i] : 0) : q[k][i];
-            T[k][i] += open[i] > 0 ? LCP * (1 - bq[i]) * w * warm / sh[i] : 0;
-        }
-    }
-#undef P
-}
-
 /* one step in the n columns at the grid points at[] */
 static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, int n)
 {
     const int nz = M->nz, kb = nz - 1, phys = M->cfg.physics;
     const size_t n2 = (size_t)g->nx * g->ny;
     const float dt = (float)g->dtp, rdt = 1 / dt, G = (float)NGM_G, RD = (float)NGM_RD, CP = (float)NGM_CP, LV = (float)NGM_LV;
-    const float LCP = LV / CP;
-    Row T[NZ], q[NZ], u[NZ], v[NZ], z[NZ], ex[NZ];
-    Row ps, sk, tg, cl, cm, ch, sunlit, skylit, rain, conv;
+    const int rest = dt < 300 ? 2 : 1;                  /* convection takes its time: every 400 s will do */
+    Row T[NZ], q[NZ], u[NZ], v[NZ], z[NZ], ex[NZ], sat[NZ];
+    Row ps, sk, tg, cl, cm, ch, sunlit, skylit, rain, snow, conv;
 
     EACH {
         const double p = g->ps[at[i]];
         ps[i] = (float)p;
         sk[i] = (float)near_exp(NGM_KAPPA * near_log(p * (1.0 / NGM_P0)));
         tg[i] = (float)g->tg[at[i]];
-        cl[i] = cm[i] = ch[i] = sunlit[i] = skylit[i] = rain[i] = conv[i] = 0;
+        cl[i] = cm[i] = ch[i] = sunlit[i] = skylit[i] = rain[i] = snow[i] = conv[i] = 0;
     }
     for (int k = 0; k < nz; k++) {
         const size_t o = (size_t)k * n2;
@@ -201,12 +70,13 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
     for (int k = kb - 1; k >= 0; k--) EACH z[k][i] = z[k + 1][i] + RD * 0.5f * (TV(k) + TV(k + 1)) / G * D->lnr[k];
 
     /* ---- cloud diagnosed from relative humidity ---- */
-    for (int k = 1; k < nz; k++) {
-        if (sf[k] < 0.15f || sf[k] > 0.97f) continue;
+    for (int k = 0; k < nz; k++) {
+        EACH sat[k][i] = qsat1(T[k][i], P(k));
+        if (k < 1 || sf[k] < 0.15f || sf[k] > 0.97f) continue;
         const float r0 = sf[k] > 0.7f ? 0.80f : (sf[k] > 0.4f ? 0.65f : 0.60f), w = 1 / (1 - r0);
         float *c = sf[k] > 0.7f ? cl : (sf[k] > 0.4f ? cm : ch);
         EACH {
-            const float x = least(most((q[k][i] / qsat1(T[k][i], P(k)) - r0) * w, 0), 1);
+            const float x = least(most((q[k][i] / sat[k][i] - r0) * w, 0), 1);
             c[i] = most(c[i], x * x);
         }
     }
@@ -324,46 +194,11 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
         }
     }
 
-    /* ---- Kuo convection ---- */
-    if (phys & NGM_PHYS_KUO) {
-        Row mt;
-        EACH mt[i] = 0;
-        for (int k = 0; k < nz; k++) {
-            const real *q0 = g->q0 + (size_t)k * n2, *ps0 = g->ps0;
-            const double w = M->dsig[k];
-            EACH mt[i] += (float)(w * (g->ps[at[i]] * q[k][i] - ps0[at[i]] * q0[at[i]]));
-        }
-        /* the columns that gather enough of it (kg m-2 s-1), put together */
-        int which[BUNCH], m = 0;
-        for (int i = 0; i < n; i++) if (mt[i] * rdt / G > 2.0e-5f) which[m++] = i;
-        if (m) {
-            Row Tc[NZ], qc[NZ], zc[NZ], before[NZ], pc, tot, fell;
-            for (int c = 0; c < m; c++) { pc[c] = ps[which[c]]; tot[c] = mt[which[c]] / G; }
-            for (int k = 0; k < nz; k++) for (int c = 0; c < m; c++) {
-                const int i = which[c], ij = at[i];
-                Tc[k][c] = T[k][i]; qc[k][c] = q[k][i]; zc[k][c] = z[k][i];
-                before[k][c] = (float)(g->q0[(size_t)k * n2 + ij] * g->ps0[ij] / g->ps[ij]);
-            }
-            kuo(M, m, pc, tot, before, zc, Tc, qc, fell);
-            for (int c = 0; c < m; c++) conv[which[c]] = fell[c];
-            for (int k = 0; k < nz; k++) for (int c = 0; c < m; c++) { T[k][which[c]] = Tc[k][c]; q[k][which[c]] = qc[k][c]; }
-        }
-    }
+    /* ---- clouds, rain and snow (ngm_moist.c) ---- */
+    if ((phys & NGM_PHYS_KUO) && (long)((g->time + 0.5 * g->dt) / g->dtp) % rest == rest - 1) ngm_convection(M, n, dt * rest, ps, z, T, q, sat, conv);
+    if (phys & NGM_PHYS_LSCOND) ngm_rain_and_snow(M, g, at, n, ps, T, q, rain, snow);
 
-    /* ---- grid-scale condensation, with evaporation of the falling rain ---- */
-    if (phys & NGM_PHYS_LSCOND) {
-        const float evf = (float)(1.0 - exp(-g->dtp / 7200.0)), rhc = (float)M->cfg.rhcrit;
-        for (int k = 2; k < nz; k++) EACH {
-            const float thr = rhc * qsat1(T[k][i], P(k)), over = q[k][i] - thr, mass = ds[k] * ps[i] / G;
-            const float w = 1 / (1 + (float)(NGM_LV / NGM_CP * (NGM_LV / NGM_RV)) * thr / (T[k][i] * T[k][i]));
-            const float dq = over > 0 ? over * w : -least(-evf * over * w, rain[i] / mass);
-            q[k][i] -= dq;
-            T[k][i] += LCP * dq;
-            rain[i] = most(rain[i] + dq * mass, 0);
-        }
-    }
-
-    /* ---- dry convective adjustment ---- */
+    /* ---- dry convective adjustment, which carries moisture along ---- */
     if (phys & NGM_PHYS_DRYADJ) {
         for (int it = 0; it < 3; it++) {
             int changed = 0;
@@ -371,9 +206,12 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
                 const float wu = (float)(M->ck[k] * M->dsig[k]), wl = (float)(M->ck[k + 1] * M->dsig[k + 1]), w = 1 / (wu + wl);
                 EACH {
                     const float tu = T[k][i] / ex[k][i], tl = T[k + 1][i] / ex[k + 1][i], tm = (tu * wu + tl * wl) * w;
+                    const float qm = (q[k][i] * ds[k] + q[k + 1][i] * ds[k + 1]) / (ds[k] + ds[k + 1]);
                     const int bad = tu < tl - 1e-3f;
                     T[k][i] = bad ? tm * ex[k][i] : T[k][i];
                     T[k + 1][i] = bad ? tm * ex[k + 1][i] : T[k + 1][i];
+                    q[k][i] = bad ? qm : q[k][i];
+                    q[k + 1][i] = bad ? qm : q[k + 1][i];
                     changed += bad;
                 }
             }
@@ -393,10 +231,10 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
         }
     }
     for (int i = 0; i < n; i++) {
-        if (rain[i] + conv[i] <= 0) continue;
+        if (rain[i] + snow[i] + conv[i] <= 0) continue;
         double Tc[NZ], qc[NZ];
         for (int k = 0; k < nz; k++) { Tc[k] = T[k][i]; qc[k] = q[k][i]; }
-        ngm_add_precip(M, g, at[i], rain[i], conv[i], Tc, qc);
+        ngm_add_rain_and_snow(M, g, at[i], rain[i], snow[i], conv[i], Tc, qc);
     }
 }
 

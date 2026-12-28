@@ -127,7 +127,7 @@ static void usage(void)
          "  --smooth H       original: hours between passes of the NGM smoothing (default 0.5 as in 1988;\n"
          "                   3 as in 1979; 0 = never)\n"
          "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
-         "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.90)\n"
+         "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
          "  --quiet          no progress lines\n");
