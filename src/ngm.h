@@ -155,10 +155,12 @@ typedef struct {
     float *fm, *fm2, *fcor, *fmx, *fmy;   /* modern: mapf, map2, cor, dmdx and dmdy in single precision */
     float *fsun, *fsunc, *fsuns;          /* modern package: sine of the latitude; its cosine times that and the sine of the longitude */
     int *col, ncol;                       /* the points whose physics this grid does itself */
+    float *sdot;                          /* with qi: sigma-dot times surface pressure at the interfaces in the last step (Pa/s) */
 
     /* prognostic variables */
     real *ps;                    /* surface pressure (Pa), [ny*nx]               */
     real *u, *v, *th, *q;        /* [nz*ny*nx]; k = 0 is the top layer            */
+    real *qi;                    /* modern numerics with the modern package: snow on its way down (kg/kg), else 0 */
 
     /* work space */
     real *ps0, *q0;              /* surface pressure and moisture before the step  */
@@ -216,6 +218,7 @@ typedef struct {
 typedef struct {
     NgmConfig cfg;
     int nz, ngrids;
+    int nf;                     /* fields that the grids hand to each other: 5 with qi, else 4 */
     double sigh[NGM_NZMAX + 1], dsig[NGM_NZMAX], sigf[NGM_NZMAX];
     double ck[NGM_NZMAX], sg1[NGM_NZMAX];
     double ckh[NGM_NZMAX + 1];  /* sigma^kappa at the interfaces                 */
@@ -312,6 +315,7 @@ int    ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int da
 /* physics */
 void   ngm_physics(NgmModel *M, NgmGrid *g);     /* one step of the package chosen in the configuration */
 void   ngm_phys_setup(NgmModel *M);              /* the modern package, once every grid exists */
+void   ngm_drift(const NgmModel *M, NgmGrid *g); /* the wind carries falling snow along */
 void   ngm_physics86(NgmModel *M, NgmGrid *g);   /* the original package */
 void   ngm_hold_mean(NgmModel *M);               /* its hourly correction of the mean temperature */
 
@@ -327,6 +331,7 @@ extern const NgmTerrain ngm_terrain[NGM_NTERRAIN];      /* the coarser one first
 /* precipitation type (ngm_ptype.c), for both packages */
 int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */
 void   ngm_add_precip(const NgmModel *M, NgmGrid *g, size_t ij, double rain, double conv, const double *T, const double *q);
+void   ngm_add_rain_and_snow(const NgmModel *M, NgmGrid *g, size_t ij, double rain, double snow, double conv, const double *T, const double *q);
 
 /* the parts of the original package that work on one column (layers from the top, SI units) */
 int    ngm_mixed_layer(const NgmModel *M, double *th, double *q, double h, double e, double w);

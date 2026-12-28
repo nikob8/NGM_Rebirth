@@ -138,7 +138,7 @@ const VERSIONS = {
     about: 'modern numerics and updated physics, both this project\'s own',
     layout: 4,            /* the grids it runs on unless told otherwise (ngm.h) */
     numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
-    physics: 'updated: this project\'s own, for the same processes as the NGM\'s, with simpler radiation',
+    physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, and simpler radiation',
   },
   original: {
     id: 'original', name: 'Original NGM',

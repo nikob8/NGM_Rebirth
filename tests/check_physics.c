@@ -1,13 +1,14 @@
 /*
  * check_physics.c - the original package against published numbers, and what it must conserve;
- *                   the types of precipitation in textbook columns of air
+ *                   what the modern package must conserve as it makes rain and snow; the types
+ *                   of precipitation in textbook columns of air; the mountains
  *
  *   make check
  *
  * Prints each result with the published one in brackets and fails if any is out of range.
  */
 #include <stdio.h>
-#include "ngm.h"
+#include "ngm_rows.h"
 #include "radiation_tables.h"
 
 static int failures;
@@ -177,6 +178,136 @@ static void check_conservation(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* rain and snow of the modern package                                 */
+/* ------------------------------------------------------------------ */
+
+/* one column on the first point of the first grid */
+typedef struct { Row z[NZ], T[NZ], q[NZ], sat[NZ], ps, rain, snow; } Air;
+
+static void moist_column(const NgmModel *M, Air *a, double ground, double exponent, double low, double high)
+{
+    const int nz = M->nz;
+    a->ps[0] = 1.0e5f;
+    for (int k = nz - 1; k >= 0; k--) {
+        double T = ground * pow(M->sigf[k], exponent);
+        if (T < 205.0) T = 205.0;
+        a->T[k][0] = T;
+        a->sat[k][0] = ngm_qsat(T, M->sigf[k] * 1.0e5);
+        a->q[k][0] = (M->sigf[k] > 0.8 ? low : high) * a->sat[k][0];
+        a->z[k][0] = k == nz - 1 ? -NGM_RD * T / NGM_G * log(M->sigf[k])
+                                 : a->z[k + 1][0] + NGM_RD / NGM_G * 0.5 * (T + a->T[k + 1][0]) * log(M->sigf[k + 1] / M->sigf[k]);
+    }
+}
+
+/* water, and energy with vapour as its zero, of the air in kg/m2 and J/m2 */
+static void contents(const NgmModel *M, const NgmGrid *g, const Air *a, double *water, double *energy)
+{
+    const size_t n2 = (size_t)g->nx * g->ny;
+    *water = *energy = 0;
+    for (int k = 0; k < M->nz; k++) {
+        const double m = M->dsig[k] * a->ps[0] / NGM_G, ice = g->qi[k * n2];
+        *water += m * (a->q[k][0] + ice);
+        *energy += m * (NGM_CP * a->T[k][0] + NGM_LV * a->q[k][0] - 3.34e5 * ice);
+    }
+}
+
+static void check_moist(void)
+{
+    puts("\nRain and snow of the modern package: what goes missing of the water (mm) and of the energy (as mm of rain)");
+    static Air a;
+    NgmConfig cfg;
+    ngm_default_config(&cfg, 0);
+    NgmModel *M = ngm_create(&cfg);
+    NgmGrid *g = &M->g[0];
+    const int at = 0;
+    double w0, h0, w, h;
+
+    static const struct { const char *air; double ground, low, high; int rains; } c[] = {
+        { "showers, moist tropical air", 301, 0.85, 0.75, 1 }, { "dry air above the cloud base", 301, 0.85, 0.15, 0 }, { "cool, stable air", 280, 0.80, 0.60, 0 } };
+    for (int i = 0; i < 3; i++) {
+        moist_column(M, &a, c[i].ground, i < 2 ? 0.20 : 0.15, c[i].low, c[i].high);
+        contents(M, g, &a, &w0, &h0);
+        a.rain[0] = 0;
+        ngm_convection(M, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
+        contents(M, g, &a, &w, &h);
+        const double lost = w0 - w - a.rain[0], heat = (h - h0) / NGM_LV;
+        printf("  %-30s %.2f mm;  water %+.4f, energy %+.4f", c[i].air, a.rain[0], lost, heat);
+        verdict((a.rain[0] > 0) == c[i].rains && fabs(lost) < 0.002 && fabs(heat) < 0.002);
+    }
+
+    const size_t n2 = (size_t)g->nx * g->ny;
+    static const struct { const char *air; double ground, low, high, snow[2], soon[2]; } s[] = {
+        { "snowstorm",              268, 1.05, 1.10, { 0.99, 1.01 }, { 0.1, 0.4 } },
+        { "snow that melts",        283, 1.05, 1.10, { 0.00, 0.01 }, { 0.2, 0.6 } },
+        { "snow into dry cold air", 268, 0.50, 1.10, { 0.99, 1.01 }, { 0.0, 0.1 } } };
+    g->dtp = 400;
+    for (int i = 0; i < 3; i++) {
+        moist_column(M, &a, s[i].ground, 0.19, s[i].low, s[i].high);
+        for (int k = 0; k < M->nz; k++) g->qi[k * n2] = 0;
+        contents(M, g, &a, &w0, &h0);
+        double rain = 0, snow = 0, first = 0;
+        for (int n = 0; n < 6 * 9; n++) {               /* six hours */
+            ngm_rain_and_snow(M, g, &at, 1, a.ps, a.T, a.q, a.rain, a.snow);
+            rain += a.rain[0]; snow += a.snow[0];
+            if (n == 2) first = rain + snow;            /* after 20 minutes */
+        }
+        contents(M, g, &a, &w, &h);
+        const double lost = w0 - w - rain - snow, heat = (h - 3.34e5 * snow - h0) / NGM_LV, share = snow / (rain + snow);
+        first /= rain + snow;
+        printf("  %-30s %.1f mm, %.0f%% of it snow, %.0f%% within 20 minutes;  water %+.4f, energy %+.4f",
+               s[i].air, rain + snow, 100 * share, 100 * first, lost, heat);
+        verdict(rain + snow > 0 && share >= s[i].snow[0] && share <= s[i].snow[1] &&
+                first >= s[i].soon[0] && first <= s[i].soon[1] && fabs(lost) < 0.005 && fabs(heat) < 0.01);
+    }
+
+    /* Light snow, made at the same rate in one of the upper layers.  How much of it a layer just above freezing melts must
+     * not depend on the time step, air that rises must hold it up, and air that sinks take it down. */
+    double part[4], aloft[4];
+    for (int n = 0; n < 4; n++) {
+        g->dtp = n == 1 ? 400 : 50;
+        for (int k = 0; k < M->nz; k++) { g->qi[k * n2] = 0; g->sdot[k * n2] = n < 2 ? 0 : n == 2 ? -2 : 2; }       /* Pa/s */
+        for (double t = 0; t < 6 * 3600; t += g->dtp) {
+            moist_column(M, &a, 275.5, 0.19, 0.94, 0.94);                       /* the same air at every step, */
+            for (int k = 0; k < M->nz; k++) if (a.T[k][0] < 273.15f) a.q[k][0] *= exp1(0.0098f * (a.T[k][0] - 273.15f));    /* no cloud */
+            g->qi[5 * n2] += 2e-7 * g->dtp;
+            ngm_rain_and_snow(M, g, &at, 1, a.ps, a.T, a.q, a.rain, a.snow);
+        }
+        part[n] = a.snow[0] / (a.rain[0] + a.snow[0]);
+        aloft[n] = 0;
+        for (int k = 0; k < M->nz; k++) aloft[n] += g->qi[k * n2] * M->dsig[k] * a.ps[0] / NGM_G;
+    }
+    printf("  light snow, +1 C at the ground: %.0f%% of it gets there with steps of 50 s, %.0f%% with steps of 400 s", 100 * part[0], 100 * part[1]);
+    verdict(part[0] > 0.2 && part[0] < 0.8 && fabs(part[0] - part[1]) < 0.03);
+    printf("  how much of it is on its way: %.2f mm in still air, %.2f where the air rises, %.2f where it sinks", aloft[0], aloft[2], aloft[3]);
+    verdict(aloft[2] > 1.1 * aloft[0] && aloft[2] < 1.6 * aloft[0] && aloft[3] < 0.9 * aloft[0] && aloft[3] > 0.6 * aloft[0]);
+
+    /* a patch of snow in the air, 1500 km across, in a wind of 20 m/s from the south-west */
+    double sum[2] = { 0 }, x[2] = { 0 }, y[2] = { 0 }, scale = 0, least = 1;
+    const int k = 6, nx = g->nx, ny = g->ny, steps = 27;
+    memset(g->qi, 0, M->nz * n2 * sizeof *g->qi);
+    for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+        const size_t ij = k * n2 + (size_t)j * nx + i;
+        const double d = hypot(i - nx / 3, j - ny / 3) / 2;
+        g->u[ij] = g->v[ij] = 20 / sqrt(2);
+        g->qi[ij] = d < 1 ? 1e-4 * (1 + cos(NGM_PI * d)) : 0;
+    }
+    g->dtp = 800;
+    for (int n = 0; n < 2; n++) {
+        for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+            const double c = g->qi[k * n2 + (size_t)j * nx + i];
+            sum[n] += c; x[n] += c * i; y[n] += c * j; least = c < least ? c : least;
+            scale += c * g->fm[(size_t)j * nx + i];
+        }
+        x[n] /= sum[n]; y[n] /= sum[n];
+        if (!n) for (int t = 0; t < steps; t++) ngm_drift(M, g);
+    }
+    const double way = 20 / sqrt(2) * steps * g->dtp / g->dx * scale / (sum[0] + sum[1]);
+    printf("  snow in a wind of 20 m/s: %.2f points east and %.2f north in 6 h (%.2f);  %.1f%% of it is left", x[1] - x[0], y[1] - y[0], way, 100 * sum[1] / sum[0]);
+    verdict(fabs(x[1] - x[0] - way) < 0.1 && fabs(y[1] - y[0] - way) < 0.1 && least >= 0 && fabs(sum[1] / sum[0] - 1) < 0.05);
+    ngm_destroy(M);
+}
+
+/* ------------------------------------------------------------------ */
 /* precipitation type                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -186,14 +317,14 @@ static void check_types(void)
     static const char *const name[] = { "snow", "sleet", "freezing rain", "rain" };
     static const double p[] = { 1000, 925, 850, 700, 500, 300 };
     /* the air is saturated between the two pressures (mb) and has 30% humidity elsewhere */
-    static const struct { const char *air; double t[6], base, top; int type; } c[] = {
-        { "cold all the way down",             { -4, -6, -8, -14, -30, -50 }, 1000, 0, NGM_SNOW },
-        { "warm near the ground",              { 8, 5, 2, -6, -22, -45 }, 1000, 0, NGM_RAIN },
-        { "warm air over shallow cold air",    { -3, 1, 5, -1, -18, -45 }, 1000, 0, NGM_FREEZING_RAIN },
-        { "warm air over deep cold air",       { -10, -7, 2, -3, -20, -45 }, 1000, 0, NGM_SLEET },
-        { "low cloud too warm for ice, frost", { -2, -3, -3, -1, -20, -50 }, 1000, 800, NGM_FREEZING_RAIN },
-        { "just above freezing, moist",        { 3, 0, -4, -12, -28, -50 }, 1000, 0, NGM_RAIN },
-        { "just above freezing, dry",          { 3, 0, -4, -12, -28, -50 }, 880, 0, NGM_SNOW },
+    static const struct { const char *air; double t[6], base, top; int type, own; } c[] = {          /* own: of the model's own snow */
+        { "cold all the way down",             { -4, -6, -8, -14, -30, -50 }, 1000, 0, NGM_SNOW, NGM_SNOW },
+        { "warm near the ground",              { 8, 5, 2, -6, -22, -45 }, 1000, 0, NGM_RAIN, NGM_SNOW },
+        { "warm air over shallow cold air",    { -3, 1, 5, -1, -18, -45 }, 1000, 0, NGM_FREEZING_RAIN, NGM_SNOW },
+        { "warm air over deep cold air",       { -10, -7, 2, -3, -20, -45 }, 1000, 0, NGM_SLEET, NGM_SLEET },
+        { "low cloud too warm for ice, frost", { -2, -3, -3, -1, -20, -50 }, 1000, 800, NGM_FREEZING_RAIN, NGM_SNOW },
+        { "just above freezing, moist",        { 3, 0, -4, -12, -28, -50 }, 1000, 0, NGM_RAIN, NGM_SNOW },
+        { "just above freezing, dry",          { 3, 0, -4, -12, -28, -50 }, 880, 0, NGM_SNOW, NGM_SNOW },
     };
     NgmModel *M[2];
     for (int n = 0; n < 2; n++) {
@@ -202,6 +333,7 @@ static void check_types(void)
         ngm_set_numerics(&cfg, n ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN);
         M[n] = ngm_create(&cfg);
     }
+    int amounts = 1;
     for (size_t i = 0; i < sizeof c / sizeof *c; i++) {
         int type[2];
         for (int n = 0; n < 2; n++) {
@@ -214,6 +346,16 @@ static void check_types(void)
                 q[k] = (at < c[i].base && at > c[i].top ? 1.0 : 0.3) * ngm_qsat(T[k], 100.0 * at);
             }
             type[n] = ngm_precip_type(M[n], 1.0e5, T, q);
+            if (n) continue;
+            /* 3 mm of rain, 1 mm of showers and 2 mm of snow in the modern physics */
+            NgmGrid *g = &M[0]->g[0];
+            double want[4] = { 0 };
+            want[c[i].type] += 4; want[c[i].own] += 2;
+            g->ps[0] = 1.0e5; g->prec[0] = g->precc[0] = 0;
+            for (int l = 0; l < 3; l++) g->frozen[l][0] = 0;
+            ngm_add_rain_and_snow(M[0], g, 0, 3, 2, 1, T, q);
+            for (int l = 0; l < 3; l++) amounts &= fabs(g->frozen[l][0] - want[l]) < 1e-9;
+            amounts &= fabs(g->prec[0] - 6) < 1e-9 && fabs(g->precc[0] - 1) < 1e-9;
         }
         printf("  %-34s", c[i].air);
         for (int l = 0; l < 6; l++) printf("%4.0f", c[i].t[l]);
@@ -221,6 +363,8 @@ static void check_types(void)
         if (type[1] != type[0]) printf(" / %s", name[type[1]]);
         verdict(type[0] == c[i].type && type[1] == c[i].type);
     }
+    printf("  the model's own snow stays snow, or becomes sleet, in all of these, and the amounts add up");
+    verdict(amounts);
     for (int n = 0; n < 2; n++) ngm_destroy(M[n]);
 }
 
@@ -305,6 +449,7 @@ int main(void)
     check_sunlight();
     check_mixed_layer();
     check_conservation();
+    check_moist();
     check_types();
     check_terrain();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
