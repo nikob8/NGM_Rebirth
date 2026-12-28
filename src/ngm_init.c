@@ -624,6 +624,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
         }
     }
     ngm_sync_grids(M);
+    M->unsettled = ngm_quiet_half(M) > 0;
     return 0;
 }
 

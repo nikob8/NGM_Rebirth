@@ -132,6 +132,7 @@ typedef struct {
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
     int    package;    /* NGM_PKG_MODERN or NGM_PKG_ORIGINAL; ngm_set_numerics picks the one that belongs to the numerics */
+    double quiet;      /* modern: seconds over which a digital filter calms the start from an analysis (21600), 0 = none */
     double rhcrit;     /* modern package: saturation criterion for grid-scale condensation */
     double rad_every;  /* original package: seconds between radiation calculations */
     int    hold_mean;  /* original package: 1 holds the hemispheric mean potential temperature of each
@@ -231,6 +232,9 @@ typedef struct {
     NgmGrid g[NGM_MAXGRIDS];
     struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
     struct NgmIncrement *inc;   /* the correction that observations have asked for (ngm_assim.c), else 0 */
+    struct NgmQuiet *quiet;     /* the digital filter while it is at work (ngm_quiet.c), else 0 */
+    int    unsettled;           /* the filter is to begin with the next step: after ngm_init_analysis, and after ngm_assimilate if that
+                                 * has changed the state at once with the filter at work */
 } NgmModel;
 
 /* pressure measured at stations, for ngm_assimilate */
@@ -252,7 +256,7 @@ typedef struct {
     double err_guess, err_obs;  /* standard errors of the first guess and of a station       */
     double err_height;          /* and what a station's adds for every metre between its height and the model's ground */
     double reject;              /* stations further off what their neighbours say than this many standard errors are left out */
-    double hours;               /* the correction is fed in evenly over this time; 0: at once */
+    double hours;               /* the correction is fed in evenly over this time; 0, or before a filter that is to begin: at once */
     double wind;                /* how much of the wind that balances it goes with it: 1 all, 0 none */
     double fade;                /* how fast it fades with height: as sigma to this power      */
 } NgmAssim;
@@ -375,6 +379,12 @@ void   ngm_rad_longwave(int n, const double *pi, const double *p, const double *
                         const double *o3, const double *cld, double Ts, double co2, double *up, double *dn);
 double ngm_rad_solar(int n, const double *pi, const double *T, const double *q, const double *ozone, const double *tau,
                      double cover, double w0, double s0, double mu, double adir, double adif, double *absd);
+
+/* a quieter start (ngm_quiet.c) */
+int    ngm_quiet_half(const NgmModel *M);
+void   ngm_quiet_begin(NgmModel *M);
+void   ngm_quiet_step(NgmModel *M, void (*step)(NgmModel *));
+void   ngm_quiet_free(NgmModel *M);
 
 /* observations (ngm_assim.c) */
 void   ngm_assim_defaults(NgmAssim *a);

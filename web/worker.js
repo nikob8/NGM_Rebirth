@@ -108,7 +108,7 @@ self.onmessage = async (e) => {
     self.postMessage({ type: 'frame', kind: 'f', hour: 0, buffer: buf }, [buf]);
     const steps = Math.round(every / dt), nout = Math.round(m.hours / m.every);
     for (let o = 1; o <= nout; o++) {
-      if (w.ngm_w_step(steps)) throw new Error('the integration became unstable near hour ' + o * m.every);
+      if (w.ngm_w_step(steps)) throw new Error('the integration became unstable near hour ' + Math.round(w.ngm_w_time() / 3600));
       buf = frame(model, 0, meta, all);
       self.postMessage({ type: 'frame', kind: 'f', hour: o * m.every, buffer: buf, seconds: (performance.now() - t0) / 1000 }, [buf]);
     }
