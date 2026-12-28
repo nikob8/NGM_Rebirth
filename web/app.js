@@ -59,7 +59,7 @@ const PRODUCTS = [
   {
     id: 'ptype', tab: 'Precip type',
     title: 'Precipitation type, freezing lines and sea-level pressure',
-    types: [0.25, 1, 4, 10],      /* mm between two charts at which the shades begin */
+    types: [[1, [0.1, 0.4, 1.5, 4]], [3, [0.25, 1, 4, 10]]],      /* mm at which the shades begin, for what fell in one hour and in three or more */
     lines: [
       { field: 'mslp', every: 4, color: INK2, width: 0.9, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
       { field: 'tsfc', levels: [0], color: INK, width: 2, label: true, key: '0 °C in the lowest layer', unit: '°C' },
@@ -253,9 +253,10 @@ function fieldOn(name, source, hour) {
 /* What fell since the chart before, split by type: the types, and for every grid one array (mm)
  * for each of them.  A forecast stored before the model told the types apart has the sum only. */
 function typedPrecip() {
-  const F = S.frames.f.get(S.hour), back = (currentCase() || {}).every || 3;
+  const F = S.frames.f.get(S.hour);
   if (S.source !== 'f' || !F) return null;
-  const prev = S.frames.f.get(S.hour - back), list = F[0].snow ? TYPES : UNTYPED;
+  const before = Math.max(-1, ...[...S.frames.f.keys()].filter((h) => h < S.hour)), back = before < 0 ? S.hour : S.hour - before;
+  const prev = S.frames.f.get(before), list = F[0].snow ? TYPES : UNTYPED;
   const grids = F.map((g, gi) => {
     const fell = (name) => {
       const out = Float32Array.from(g[name]), p = prev && prev[gi][name];
@@ -268,7 +269,8 @@ function typedPrecip() {
     for (const part of rest) for (let i = 0; i < all.length; i++) all[i] -= part[i];
     return [all, ...rest];      /* what is none of the three is rain */
   });
-  return { list, grids, past: prev ? 'in the past ' + back + ' h' : 'since the start' };
+  const [, breaks] = PRODUCTS.find((p) => p.types).types.filter(([h]) => h <= Math.max(1, back)).pop();
+  return { list, grids, breaks, past: prev ? 'in the past ' + (back === 1 ? 'hour' : back + ' h') : 'since the start' };
 }
 
 /* ------------------------------------------------------------------ */
@@ -478,7 +480,7 @@ const NUDGES = [0, -3, 3, -6, 6].flatMap((dx) => [0, -3, 3, -6, 6].map((dy) => [
 
 /* Fill the map with the type that most of the precipitation fell as, shaded by how much fell.
  * Returns the places of the symbols; they are drawn later, on top of the borders. */
-function fillTypes(ctx, W, H, breaks) {
+function fillTypes(ctx, W, H) {
   const T = typedPrecip(), places = [];
   if (!T) return places;
   const s = sampler(W, H, 1), img = ctx.createImageData(s.nx, s.ny), d = img.data, n = T.list.length;
@@ -495,7 +497,7 @@ function fillTypes(ctx, W, H, breaks) {
       sum += part[t];
       if (part[t] > part[most]) most = t;
     }
-    const c = classOf(sum, breaks);
+    const c = classOf(sum, T.breaks);
     if (!c) continue;
     kind[k] = most; shade[k] = c - 1;
     const col = cols[most][c - 1];
@@ -591,7 +593,7 @@ function draw() {
     paint(ctx, img);
   }
 
-  const symbols = P.types ? fillTypes(ctx, W, H, P.types) : [];
+  const symbols = P.types ? fillTypes(ctx, W, H) : [];
 
   /* political lines, coast and graticule: recessive hairlines */
   if (S.proj) {
@@ -748,7 +750,7 @@ function el(tag, cls, text) {
 }
 
 /* the key to the colours and symbols of the precipitation types */
-function typeLegend(box, breaks) {
+function typeLegend(box) {
   const T = typedPrecip();
   if (!T) return;
   box.appendChild(el('div', '', T.list === UNTYPED ? 'Precipitation ' + T.past + ' (mm of water). This forecast was stored before the model told the types apart. ' +
@@ -768,7 +770,7 @@ function typeLegend(box, breaks) {
     t.colors.forEach((c, i) => {
       const s = el('span'), b = el('i');
       b.style.background = c;
-      s.append(b, el('span', '', String(breaks[i])));
+      s.append(b, el('span', '', String(T.breaks[i])));
       sw.appendChild(s);
     });
     item.append(name, sw);
@@ -784,7 +786,7 @@ function renderLegend() {
   if (S.source === 'a' && (P.types || (spec && spec.field === 'precip12'))) {
     box.appendChild(el('div', 'scale', 'The analysis carries no precipitation; switch to Forecast to see it.'));
   } else if (P.types && S.source === 'f') {
-    typeLegend(box, P.types);
+    typeLegend(box);
   } else if (spec) {
     const row = el('div', 'scale');
     let label = spec.label + ' (' + spec.unit + ')';
@@ -833,9 +835,10 @@ function refresh() {
   $('ctitle').textContent = S.source === 'd' ? P.diff.label : P.title;
   /* an analysis shows what happened, and neither version of the model has made it */
   const tag = $('version'), by = versionOf(S.meta);
+  const lead = (S.source === 'a' && S.hour === 0 && (currentCase() || {}).lead) || 0;      /* started between two analyses */
   tag.className = 'version ' + (S.source === 'a' ? 'analysis' : by.id);
-  tag.textContent = !hours.length ? '' : (S.source === 'a' ? analysisName() + ' analysis' : by.name);
-  const what = S.source === 'a' ? 'what happened' : (S.source === 'd' ? 'error of the ' + S.hour + ' h forecast' : (S.hour === 0 ? 'starting state' : S.hour + ' h forecast'));
+  tag.textContent = !hours.length ? '' : (S.source === 'a' ? analysisName() + (lead ? ' ' + lead + ' h forecast' : ' analysis') : by.name);
+  const what = S.source === 'a' ? (lead ? 'starting state' : 'what happened') : (S.source === 'd' ? 'error of the ' + S.hour + ' h forecast' : (S.hour === 0 ? 'starting state' : S.hour + ' h forecast'));
   $('valid').textContent = hours.length ? what + ', valid ' + validText(S.hour) : '';
   for (const b of $('products').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.product));
   for (const b of $('views').children) b.setAttribute('aria-pressed', String(b.dataset.v === S.view));
@@ -873,7 +876,7 @@ function renderTime(hours) {
   box.textContent = '';
   const apart = [3, 6, 12, 24, 48].find((h) => last / h <= 8);      /* at most nine numbers, to fit a phone */
   for (let h = 0; h <= last; h += S.every) {
-    const mark = el('i', hours.includes(h) ? 'on' : '', h % apart ? '' : (h ? '+' + h : '0'));
+    const mark = el('i', (hours.includes(h) ? 'on' : '') + (h % 3 ? ' between' : ''), h % apart ? '' : (h ? '+' + h : '0'));
     mark.style.left = 100 * h / last + '%';
     box.appendChild(mark);
   }
@@ -893,15 +896,21 @@ function play(on) {
   S.playing = on;
   $('playtext').textContent = on ? 'Pause' : 'Play';
   $('playicon').setAttribute('d', on ? 'M1 0h3.5v12H1zM7.5 0H11v12H7.5z' : 'M1.5 0v12L12 6z');
-  clearInterval(S.timer);
+  clearTimeout(S.timer);
   if (!on) return;
   S.follow = false;
-  S.timer = setInterval(() => {
-    const hours = hoursFor(S.source);
-    if (hours.length < 2) return;
-    S.hour = hours[(hours.indexOf(S.hour) + 1) % hours.length];
-    refresh();
-  }, 650);
+  /* a chart stays for as long as the step to the next one is wide: 48 hours of hourly or three-hourly charts take about 11 s */
+  const after = () => { const hours = hoursFor(S.source); return hours[(hours.indexOf(S.hour) + 1) % hours.length]; };
+  const pace = () => { const step = after() - S.hour; return step > 0 ? Math.max(215, Math.min(650, 215 * step)) : 650; };
+  const next = () => {
+    const t0 = performance.now();
+    if (hoursFor(S.source).length > 1) {
+      S.hour = after();
+      refresh();
+    }
+    S.timer = setTimeout(next, Math.max(30, pace() - (performance.now() - t0)));
+  };
+  S.timer = setTimeout(next, pace());
 }
 
 /* under the settings: what the chosen version is, and whether the forecast on screen is from it */
@@ -927,7 +936,7 @@ function renderFacts() {
     ['Layers', '16, sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],
-    ['Runs', S.stored ? 'twice a day on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
+    ['Runs', S.stored ? 'every 3 hours on GitHub, compiled C' : (S.mode === 'server' ? 'on this server, compiled C' : 'in this browser tab, WebAssembly')],
   ].filter(Boolean);
   const c = currentCase();
   if (S.stored && c && c.made) rows.push(['Computed', stamp(new Date(c.made), true)]);
@@ -967,7 +976,7 @@ function renderRecord() {
   const starts = [...new Set(rows.map((r) => r.start))].sort();
   $('recordnote').textContent = 'Average error of the ' + (starts.length === 1 ? 'one live forecast' : starts.length + ' live forecasts') +
     ' started from ' + stamp(new Date(starts[0])) + (starts.length > 1 ? ' to ' + stamp(new Date(starts[starts.length - 1])) : '') +
-    ', each scored against the GFS analysis once its hours had passed. Forecasts scored so far: ' +
+    ', each scored against the GFS analysis once its hours had passed. Only those from the 00 and 12 UTC analyses count here. Forecasts scored so far: ' +
     leads.map((lead) => at(lead).length + ' at +' + lead + ' h').join(', ') + '.' +
     (both.length ? ' The plot under the map shows how they compare over time.' : '');
 }
@@ -1141,7 +1150,7 @@ function renderCompare() {
   const late = new Set(pairs.filter((p) => p.original.hindcast).map((p) => p.start));
   const live = pairs.map((p) => p.start).filter((t) => !late.has(t)).sort()[0];
   $('cmpnote').textContent = 'Lower is better. ' + (CMP.lead ? '' : 'The error of a forecast here is its average over the lead times from +' + leads[0] + ' to +' + leads[leads.length - 1] + ' h. ') +
-    'Both NGM versions start from the same GFS analyses and are scored against the later ones over the same area: North America and the seas around it north of 20°N, on a 91 km grid.' +
+    'Both NGM versions start from the same GFS analyses, those for 00 and 12 UTC, and are scored against the later ones over the same area: North America and the seas around it north of 20°N, on a 91 km grid.' +
     (CMP.shown.includes('gfs') ? ' The GFS is the National Weather Service\'s global model of today. Its own forecasts from the same times are scored in the same way. The analyses are its own too, which favours it a little.' : '') +
     (CMP.finer ? ' The Updated NGM has run on finer grids since ' + stamp(new Date(CMP.finer)) + ', with 45 km between points over North America in place of 91 km.' : '') +
     (late.size ? ' The Original NGM\'s forecasts' + (live ? ' from before ' + stamp(new Date(live)) : '') + ' were computed afterwards, from the analyses of the time.' : '');
@@ -1269,7 +1278,9 @@ function renderScores() {
     $('scorenote').hidden = false;
     const c0 = currentCase();
     if (c0 && c0.live && !Object.keys(c0.verification || {}).length) {
-      $('scorenote').textContent = 'This forecast is for hours that have not happened yet. Its first score appears about 16 hours after the start, once the analysis for +12 h is out, and the rest follow every 12 hours.';
+      const lead = c0.leads[0];
+      $('scorenote').textContent = 'This forecast is for hours that have not happened yet. Its first score appears about ' + (lead + 4) + ' hours after the start, once the analysis for +' + lead + ' h is out' +
+        (c0.recorded ? ', and the rest follow every 12 hours.' : '. It stays here for one day, so its later hours are not scored.');
     } else {
       $('scorenote').textContent = S.frames.a.size ? 'Scores appear as the forecast reaches each verifying time.' : (S.frames.f.size ? 'This case has no verifying analyses, so there is nothing to score against.' : 'Run a forecast to compare it with what happened.');
     }
@@ -1412,6 +1423,14 @@ async function fetchFrame(url) {
 }
 
 /* a starting analysis, in the layout the model reads (see tools/fetch_era5.py) */
+const OUTDATED = 'Could not load this forecast. Newer ones may be out since you opened the page: reload it to see them.';
+
+/* the time that a starting analysis is for, as Date.UTC takes it */
+function startOf(analysis) {
+  const dv = new DataView(analysis), [y, m, d, h] = [0, 1, 2, 3].map((i) => dv.getInt32(50 + 4 * i, true));
+  return [y, m - 1, d, h];
+}
+
 async function fetchAnalysis(url) {
   const r = await fetchOk(url);
   if (!/\.json(\?|$)/.test(url)) return r.arrayBuffer();
@@ -1443,8 +1462,15 @@ function setMeta(meta) {
 function gotFrame(kind, hour, frame) {
   S.frames[kind].set(hour, parseFrame(S.meta, frame));
   if (kind === 'f' && S.follow && S.source === 'f') S.hour = hour;
-  renderScores();
-  refresh();
+  showFrame(kind, hour);
+}
+
+/* a new chart has come in: draw again only what it changes */
+function showFrame(kind, hour) {
+  if (kind === 'a' || hour === 0 || S.frames.a.has(hour)) renderScores();
+  /* the map shows what fell in the hours before it, twelve at most, so it takes earlier charts as well */
+  if (kind === 'a' || S.frames.f.size < 2 || (hour <= S.hour && hour >= S.hour - 12)) refresh();
+  else renderTime(hoursFor(S.source));
 }
 
 function currentCase() { return S.cases.find((c) => c.id === S.caseId); }
@@ -1499,7 +1525,7 @@ async function showCase() {
     }
   } catch (err) {
     if (my !== S.loadId) return;
-    setMsg('Could not load the starting state.', true);
+    setMsg(c && c.live ? OUTDATED : 'Could not load the starting state.', true);
     renderScores();
     refresh();
     return;
@@ -1516,8 +1542,9 @@ async function loadStored(c, my) {
   const lead = Math.max(0, Math.min(last, (Date.now() - S.start.getTime()) / 3600e3));
   const first = hours.reduce((best, h) => (Math.abs(h - lead) < Math.abs(best - lead) ? h : best), hours[0]);
   const current = Date.now() - S.start.getTime() < (last + 1.5) * 3600e3;
-  /* its neighbours come next: what fell between two charts takes both of them */
-  const queue = hours.slice().sort((a, b) => Math.abs(a - first) - Math.abs(b - first));
+  /* next come those it is compared with for what fell since then, one chart in three over the whole forecast, and the rest */
+  const turn = (h) => (h === first ? 0 : h === first - S.every || h === first - 12 ? 1 : h % 3 ? 3 : 2);
+  const queue = hours.slice().sort((a, b) => turn(a) - turn(b) || Math.abs(a - first) - Math.abs(b - first));
   const total = queue.length;
   let n = 0, missing = 0;
   const live = () => my === S.loadId && S.stored;
@@ -1531,18 +1558,20 @@ async function loadStored(c, my) {
     n++;
     setBar(n / total);
     if (n < total) setMsg('Loading the forecast: ' + n + ' of ' + total + ' charts');
-    renderScores();
-    refresh();
+    if (frame) showFrame('f', h);
   };
   const rest = async () => { while (queue.length && live()) await one(); };
   S.stored = true;
   renderFacts();
   await one();                                   /* the chart to open on comes first, so it shows quickly */
-  await Promise.all([rest(), rest(), rest()]);
+  await Promise.all([rest(), rest(), rest(), rest(), rest(), rest()]);
   if (!live()) return;
+  renderScores();
+  refresh();
   const made = versionOf(S.meta).name + ', computed' + (c.made ? ' ' + stamp(new Date(c.made), true) : '');
-  const from = ' from the ' + String(S.start.getUTCHours()).padStart(2, '0') + ' UTC GFS analysis.';
-  if (!S.frames.f.size) { setMsg('Could not load this forecast.', true); return; }
+  const cycle = String(new Date(S.start.getTime() - c.lead * 3600e3).getUTCHours()).padStart(2, '0');
+  const from = c.lead ? ' from the ' + cycle + ' UTC GFS\'s forecast for +' + c.lead + ' h.' : ' from the ' + cycle + ' UTC GFS analysis.';
+  if (!S.frames.f.size) { setMsg(c.live ? OUTDATED : 'Could not load this forecast.', true); return; }
   setMsg(made + from + (current && first > 0 ? ' Showing the chart nearest to now.' : '') + (missing ? ' ' + missing + ' charts could not be loaded.' : ''));
   setBar(1);
   loadVerification(c, c.hours);
@@ -1593,6 +1622,8 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
     }
   } catch (err) { fail('Could not load the starting analysis.'); return; }
   if (!S.running) return;
+  /* the file is replaced with every new forecast, and the page may have been open for longer */
+  if (c.live && Date.UTC(...startOf(analysis)) !== Date.parse(c.start)) { fail(OUTDATED); return; }
   const w = new Worker('worker.js');
   S.worker = w;
   w.onerror = () => fail('The model could not start in this browser.');
@@ -1716,19 +1747,22 @@ async function loadLive() {
   } catch (err) { return []; }
   fetch('live/record.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null))
     .then((j) => { S.record = j; renderRecord(); }).catch(() => {});
-  const leads = idx.leads || [12, 24, 36, 48];
   return (idx.runs || []).map((r, i) => {
-    const base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
-    for (const h of r.frames) frames[h] = base + 'f_' + String(h).padStart(3, '0') + '.json';
+    const leads = r.leads || idx.leads || [12, 24, 36, 48], base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
+    const recorded = new Date(r.start).getUTCHours() % 12 === 0;      /* it goes into the track record */
+    const v = '?v=' + Date.parse(r.made);      /* a forecast from 00 or 12 UTC may be made twice, under the same name */
+    for (const h of r.frames) frames[h] = base + 'f_' + String(h).padStart(3, '0') + '.json' + v;
     for (const [h, path] of Object.entries(r.verification || {})) verification[h] = 'live/' + path;
     return {
       id: 'live-' + r.id, live: true,
       name: (i === 0 ? 'Latest forecast, from ' : 'Earlier forecast, from ') + stamp(new Date(r.start)),
       start: r.start, hours: r.hours, lengths: [r.hours], every: r.every, made: r.made,
-      stored: { meta: base + 'meta.json', frames },
-      preview: { meta: base + 'meta.json', frame: 'live/' + r.start_analysis },
-      verification, pending: leads.filter((h) => !(h in verification)).length,
-      analysis: r.analysis ? 'live/' + r.analysis + '?v=' + r.id : null,
+      stored: { meta: base + 'meta.json' + v, frames },
+      preview: { meta: base + 'meta.json' + v, frame: 'live/' + r.start_analysis },
+      lead: r.lead || 0,      /* hours from the GFS analysis to the start: 0, or 3 or 6 for a start from the GFS's own forecast */
+      /* the others go after a day, before most of their scores are due */
+      verification, leads, recorded, pending: leads.filter((h) => !(h in verification) && (recorded || h <= 18)).length,
+      analysis: r.analysis ? 'live/' + r.analysis + v : null,
     };
   });
 }

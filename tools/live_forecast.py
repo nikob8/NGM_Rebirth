@@ -12,20 +12,23 @@ works the same on your own machine:
 
 Each time it is run it
 
-  1. finds the newest GFS analysis (00 or 12 UTC) and, if there is no forecast from it
-     yet, downloads it, runs the 48 hour forecast and stores the charts;
-  2. runs the original NGM from the same analysis, so that the two versions can be
-     compared, and from any earlier start in the track record that it has not been run
+  1. makes the forecasts that are due.  There is one every three hours, from 00, 03, 06 UTC
+     and so on, for 48 hours.  It starts from the GFS analysis for that time where there is
+     one already, and otherwise from the GFS's own forecast for it, 3 or 6 hours ahead.
+     Those from 00 and 12 UTC are made again once the analysis is out;
+  2. runs the original NGM from the analyses for 00 and 12 UTC, so that the two versions can
+     be compared, and from any earlier start in the track record that it has not been run
      from yet;
-  3. scores every stored forecast whose hours have now passed against the GFS analyses
-     for those times, and adds the scores to the track record, with those of the GFS's
-     own forecasts from the same starts beside them;
-  4. drops forecasts older than the last few (their scores stay in the record);
+  3. compares every stored forecast with the GFS analyses for the hours that have passed.
+     The scores of those from 00 and 12 UTC, the start times of the NGM, go into the track
+     record, with those of the GFS's own forecasts from the same starts beside them;
+  4. drops all but the last few forecasts (the scores stay in the record), and of the older
+     ones among these the charts between the three-hourly ones;
   5. with --site, puts the web page and the stored data together into one folder that
      any static host can serve.
 
-A forecast is stored once and never recomputed, so the track record is a record of what
-the model said at the time.  The forecasts on the page are the modern mode's, which the
+A forecast from an analysis is stored once and never recomputed, so the track record is a
+record of what the model said at the time.  The forecasts on the page are the modern mode's, which the
 page calls the Updated NGM.  Of the original mode's only the scores are published.
 
 The data folder holds
@@ -33,11 +36,19 @@ The data folder holds
     record.json               the track record, one entry per forecast and lead time: "scores"
                               for the modern mode, "original" for the original NGM, "gfs" for
                               the GFS itself
-    runs/<start>/             meta.json and one chart frame per three hours
+    runs/<start>/             a forecast from 00 or 12 UTC: meta.json and a chart for every third hour
     runs/<start>/original/    the original NGM's forecast from the same start: the scored
                               fields at the scored lead times
     analyses/<time>-<grid>.json   GFS analyses on the model's grids, to start from and score against
-    start/analysis.json       the newest starting analysis, so the page can rerun it in the browser
+    analyses/<time>f<hours>-<grid>.json   the same for a GFS forecast that a forecast here started from
+    brief/                    what is kept for a day at most, and can be done without: the hourly charts
+                              between those above, the forecasts from the other starts as a whole, and
+                              start/analysis.json, the newest starting analysis, so the page can rerun
+                              it in the browser
+The site has all charts of a forecast together, in live/runs/<start>/.  `brief` is apart because the
+scheduled job keeps the rest on a branch of the repository, where GitHub may never clear away what
+has been replaced, and `brief` in a cache.  If the cache is lost, the forecasts of the past 12 hours
+from the other starts are made again, and those from 00 and 12 UTC keep a chart for every third hour.
 """
 import argparse
 import base64
@@ -61,8 +72,10 @@ from pack_web import TYPES, drawn, pack_analysis, pack_frame, unpack_fields     
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOURS = 48                  # forecast length
-EVERY = 3                   # hours between stored charts
-CYCLE = 12                  # hours between forecasts: 00 and 12 UTC, as the NGM ran
+EVERY = 1                   # hours between stored charts
+THINNED = 3                 # the same for all but the newest HOURLY forecasts
+HOURLY = 4
+CYCLE = 12                  # hours between the forecasts that are scored: 00 and 12 UTC, as the NGM ran
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
 SCORE_DX = 80e3             # scores are taken on the finest grid that is no finer than this (m): the 91 km one
@@ -74,6 +87,16 @@ UTC = dt.timezone.utc
 
 def rid(when):
     return when.strftime("%Y%m%d%H")
+
+
+def is_scored(run):
+    """Whether a stored forecast goes into the track record: from 00 or 12 UTC, and from the analysis."""
+    return from_rid(run["id"]).hour % CYCLE == 0 and not run.get("lead")
+
+
+def verified_at(start):
+    """The lead times at which a forecast can be compared with an analysis for 00 or 12 UTC."""
+    return [h for h in range(1, HOURS + 1) if (start.hour + h) % CYCLE == 0]
 
 
 def iso(when):
@@ -178,16 +201,22 @@ class Live:
     def __init__(self, data, work, exe, quiet=False, catch_up=20):
         self.data, self.work, self.exe, self.quiet = data, work, exe, quiet
         self.until = time.monotonic() + 60 * catch_up       # no more catching up on earlier starts after this
-        for d in ("runs", "analyses", "start"):
+        if os.path.isdir(os.path.join(data, "start")):       # where it was until the end of December 2026
+            os.makedirs(os.path.join(data, "brief"), exist_ok=True)
+            shutil.rmtree(os.path.join(data, "brief", "start"), ignore_errors=True)
+            shutil.move(os.path.join(data, "start"), os.path.join(data, "brief", "start"))
+        for d in ("runs", "analyses", "brief/start"):
             os.makedirs(os.path.join(data, d), exist_ok=True)
+        self.start_analysis = os.path.join(data, "brief", "start", "analysis.json")
         self.index = read_json(os.path.join(data, "index.json")) or {"runs": []}
         self.record = read_json(os.path.join(data, "record.json")) or {"scores": []}
         for name in ("original", "gfs"):
             self.record.setdefault(name, [])
         self.changed = False
         self.notes = []
-        self.ngma = {}          # analyses downloaded during this session: time -> path
+        self.ngma = {}          # GFS data downloaded during this session: (time, lead) -> path
         self.on_original = {}   # the same on the original NGM's grids: time -> what on_grids() returns
+        self.reconcile()
 
     def say(self, text):
         self.notes.append(text)
@@ -198,26 +227,51 @@ class Live:
     def run(self, rid_):
         return next((r for r in self.index["runs"] if r["id"] == rid_), None)
 
-    def analysis_name(self, when, key):
-        return "analyses/%s-%s.json" % (rid(when), key)
+    def brief_dir(self, run):
+        return os.path.join(self.data, "brief", run["id"] + ("f%03d" % run["lead"] if run.get("lead") else ""))
 
-    def analysis_path(self, when, key):
-        return os.path.join(self.data, "analyses", "%s-%s.json" % (rid(when), key))
+    def run_dir(self, run):
+        return os.path.join(self.data, "runs", run["id"]) if is_scored(run) else self.brief_dir(run)
 
-    def download(self, when):
-        """The GFS analysis for one time as an .ngma file (kept for the session)."""
-        if when not in self.ngma:
-            d = os.path.join(self.work, "gfs_" + rid(when))
+    def chart(self, run, hour):
+        return os.path.join(self.brief_dir(run) if hour % THINNED else self.run_dir(run), "f_%03d.json" % hour)
+
+    def reconcile(self):
+        """Take out of the list what is gone from the disk because `brief` was lost."""
+        kept = []
+        for r in self.index["runs"]:
+            there = [h for h in r["frames"] if os.path.exists(self.chart(r, h))]
+            if there != r["frames"]:
+                self.changed = True
+                r["every"], r["frames"] = THINNED, [h for h in r["frames"] if h % THINNED == 0]
+                if not set(r["frames"]) <= set(there):
+                    self.say("The forecast from %s is no longer stored" % from_rid(r["id"]).strftime("%H UTC %d %b %Y"))
+                    continue
+            kept.append(r)
+        self.index["runs"] = kept
+
+    def analysis_name(self, when, key, lead=0):
+        cycle = rid(when - dt.timedelta(hours=lead))
+        return "analyses/%s%s-%s.json" % (cycle, "f%03d" % lead if lead else "", key)
+
+    def analysis_path(self, when, key, lead=0):
+        return os.path.join(self.data, self.analysis_name(when, key, lead))
+
+    def download(self, when, lead=0):
+        """The GFS analysis for one time as an .ngma file (kept for the session), or with `lead` the
+        GFS's forecast for it from that many hours before."""
+        if (when, lead) not in self.ngma:
+            d = os.path.join(self.work, "gfs_%s_%d" % (rid(when), lead))
             os.makedirs(d, exist_ok=True)
-            fetch_gfs.fetch_analysis(when, os.path.join(d, "analysis_000.ngma"), quiet=self.quiet)
-            self.ngma[when] = d
-        return self.ngma[when]
+            fetch_gfs.fetch_analysis(when, os.path.join(d, "analysis_000.ngma"), quiet=self.quiet, lead=lead)
+            self.ngma[when, lead] = d
+        return self.ngma[when, lead]
 
-    def model(self, case, out, hours, numerics="modern", layout=None):
+    def model(self, case, out, hours, numerics="modern", layout=None, every=THINNED):
         os.makedirs(out, exist_ok=True)
         grids = [] if layout is None else ["--layout", str(layout)]      # those of the version, unless told otherwise
         try:
-            p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(EVERY),
+            p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(every),
                                 "--numerics", numerics, "--quiet"] + grids,
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
         except subprocess.TimeoutExpired as e:
@@ -272,8 +326,8 @@ class Live:
                     return True
         return False
 
-    def store_analysis(self, when, src, meta, key):
-        path = self.analysis_path(when, key)
+    def store_analysis(self, when, src, meta, key, lead=0):
+        path = self.analysis_path(when, key, lead)
         pack_frame(src, path, meta, drawn(meta, TYPES)["fields"])
         j = read_json(path)
         j["grid"] = key
@@ -282,45 +336,57 @@ class Live:
         self.changed = True
 
     # -- steps -------------------------------------------------------------
-    def forecast(self, when):
-        """Run and store the forecast that starts at `when`, unless it is already stored."""
-        if self.run(rid(when)):
-            return False
-        case = self.download(when)
-        out = os.path.join(self.work, "run_" + rid(when))
-        meta, status = self.model(case, out, HOURS)
-        meta["title"] = "Live forecast from the GFS analysis of " + when.strftime("%H UTC %d %b %Y")
+    def forecasts(self, todo):
+        """Make and store the forecasts in the list, pairs of the start and the hours between it and the
+        GFS analysis that its data come from.  Returns how many could be made."""
+        leads = dict(todo)
+        made = self.in_batches("Forecast", [when for when, _ in todo], lambda when: self.compute(when, leads[when]))
+        for when, case, out, meta, status in made:
+            self.store(when, leads[when], case, out, meta, status)
+        return len(made)
+
+    def compute(self, when, lead):
+        case, out = self.download(when, lead), os.path.join(self.work, "run_" + rid(when))
+        return (when, case, out) + self.model(case, out, HOURS, every=EVERY)
+
+    def store(self, when, lead, case, out, meta, status):
+        source = "GFS analysis of " + when.strftime("%H UTC %d %b %Y") if not lead \
+            else "GFS's %d h forecast for %s" % (lead, when.strftime("%H UTC %d %b %Y"))
+        meta["title"] = "Live forecast from the " + source
         meta["start"] = iso(when)
-        dst = os.path.join(self.data, "runs", rid(when))
-        os.makedirs(dst, exist_ok=True)
+        run = {"id": rid(when), "lead": lead}
+        for d in (self.run_dir(run), self.brief_dir(run)):
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(d)
         frames, stored = list(range(0, HOURS + 1, EVERY)), drawn(meta)
         for h in frames:
-            pack_frame(os.path.join(out, "f_%03d.bin" % h), os.path.join(dst, "f_%03d.json" % h), meta)
-        write_json(os.path.join(dst, "meta.json"), stored, indent=1)
+            pack_frame(os.path.join(out, "f_%03d.bin" % h), self.chart(run, h), meta)
+        write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
-        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)
+        self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)
+        shutil.rmtree(out)
         entry = {
-            "id": rid(when), "start": iso(when), "hours": HOURS, "every": EVERY, "frames": frames,
+            "id": rid(when), "start": iso(when), "lead": lead, "hours": HOURS, "every": EVERY, "frames": frames,
             "made": iso(dt.datetime.now(UTC)), "seconds": round(float(status.get("wall", 0)), 1),
-            "grid": key, "start_analysis": self.analysis_name(when, key), "verification": {},
+            "grid": key, "start_analysis": self.analysis_name(when, key, lead), "leads": verified_at(when), "verification": {},
         }
-        self.index["runs"] = sorted(self.index["runs"] + [entry], key=lambda r: r["id"], reverse=True)
+        others = [r for r in self.index["runs"] if r["id"] != rid(when)]
+        self.index["runs"] = sorted(others + [entry], key=lambda r: r["id"], reverse=True)      # in place of one from a GFS forecast
         if self.index["runs"][0]["id"] == rid(when):
             # the newest start is also published in the form the model reads, for runs in the browser
-            pack_analysis(os.path.join(case, "analysis_000.ngma"), os.path.join(self.data, "start", "analysis.json"))
+            pack_analysis(os.path.join(case, "analysis_000.ngma"), self.start_analysis)
         self.changed = True
-        self.say("Forecast from %s: computed in %.0f s" % (when.strftime("%H UTC %d %b %Y"), entry["seconds"]))
-        return True
+        self.say("Forecast from the %s: computed in %.0f s" % (source, entry["seconds"]))
 
     def verify(self, now):
         """Score stored forecasts against the analyses for the hours that have passed."""
         done = {(s["start"], s["lead"]) for s in self.record["scores"]}
         for r in sorted(self.index["runs"], key=lambda r: r["id"]):
             start = from_rid(r["id"])
-            meta = read_json(os.path.join(self.data, "runs", r["id"], "meta.json"))
+            meta = read_json(os.path.join(self.run_dir(r), "meta.json"))
             if not meta:
                 continue
-            for lead in LEADS:
+            for lead in verified_at(start):
                 valid = start + dt.timedelta(hours=lead)
                 # an analysis appears about three and a half hours after its time
                 if str(lead) in r["verification"] or valid + dt.timedelta(hours=3) > now:
@@ -329,9 +395,9 @@ class Live:
                     continue
                 r["verification"][str(lead)] = self.analysis_name(valid, r["grid"])
                 self.changed = True
-                if (r["start"], lead) in done:
+                if (r["start"], lead) in done or not is_scored(r):
                     continue
-                f = read_frame(os.path.join(self.data, "runs", r["id"], "f_%03d.json" % lead), meta)
+                f = read_frame(self.chart(r, lead), meta)
                 a = read_frame(self.analysis_path(valid, r["grid"]), meta)
                 a0 = read_frame(self.analysis_path(start, r["grid"]), meta)
                 if not (f and a and a0):
@@ -371,7 +437,7 @@ class Live:
     def originals(self):
         """Run the original NGM from every start that still lacks it, the newest first.  That is one
         start in an ordinary pass; earlier ones are caught up on."""
-        have, want = {}, {r["start"]: set(LEADS) for r in self.index["runs"]}
+        have, want = {}, {r["start"]: set(LEADS) for r in self.index["runs"] if is_scored(r)}
         for s in self.record["original"]:
             have.setdefault(s["start"], set()).add(s["lead"])
         for s in self.record["scores"]:
@@ -458,24 +524,30 @@ class Live:
             self.record["gfs"] = sorted(self.record["gfs"] + new, key=lambda s: (s["start"], s["lead"]))
             self.say("GFS: %d new score%s" % (len(new), "" if len(new) == 1 else "s"))
 
-    def prune(self, keep, now):
-        """Keep the newest forecasts; older ones go once scored (or once too old to be scored)."""
+    def prune(self, keep, scored, now):
+        """Keep the newest forecasts, and of those that go into the track record some more: older ones go
+        once scored (or once too old to be scored).  Only the newest keep a chart for every hour."""
         runs, kept = self.index["runs"], []
+        record = [r["id"] for r in runs if is_scored(r)]
         for i, r in enumerate(runs):
             full = all(str(lead) in r["verification"] for lead in LEADS)
             stale = now - from_rid(r["id"]) > dt.timedelta(days=7)
-            if i < keep or not (full or stale):
+            if i < keep or r["id"] in record[:scored] or (r["id"] in record and not (full or stale)):
                 kept.append(r)
-            else:
-                shutil.rmtree(os.path.join(self.data, "runs", r["id"]), ignore_errors=True)
-                self.changed = True
+                if i >= HOURLY and r["every"] < THINNED:
+                    for h in [h for h in r["frames"] if h % THINNED]:
+                        os.remove(self.chart(r, h))
+                    r["every"], r["frames"] = THINNED, [h for h in r["frames"] if h % THINNED == 0]
+                    self.changed = True
         self.index["runs"] = kept
         # nothing stays on disk that the index does not point to
-        ids = {r["id"] for r in kept}
-        for name in os.listdir(os.path.join(self.data, "runs")):
-            if name not in ids:
-                shutil.rmtree(os.path.join(self.data, "runs", name), ignore_errors=True)
-                self.changed = True
+        used = {self.run_dir(r) for r in kept} | {self.brief_dir(r) for r in kept if r["every"] < THINNED}
+        for part in ("runs", "brief"):
+            for name in os.listdir(os.path.join(self.data, part)):
+                path = os.path.join(self.data, part, name)
+                if path not in used and name != "start":
+                    shutil.rmtree(path, ignore_errors=True)
+                    self.changed = True
         used = {os.path.basename(v) for r in kept for v in list(r["verification"].values()) + [r["start_analysis"]]}
         for name in os.listdir(os.path.join(self.data, "analyses")):
             if name not in used:
@@ -486,8 +558,8 @@ class Live:
         newest = self.index["runs"][0] if self.index["runs"] else None
         for r in self.index["runs"]:
             r.pop("analysis", None)
-        if newest and os.path.exists(os.path.join(self.data, "start", "analysis.json")):
-            j = read_json(os.path.join(self.data, "start", "analysis.json")) or {}
+        if newest and os.path.exists(self.start_analysis):
+            j = read_json(self.start_analysis) or {}
             if j.get("date") == [int(newest["id"][0:4]), int(newest["id"][4:6]), int(newest["id"][6:8]), int(newest["id"][8:10])]:
                 newest["analysis"] = "start/analysis.json"
         self.index["source"] = fetch_gfs.SOURCE_TEXT
@@ -498,7 +570,7 @@ class Live:
         write_json(os.path.join(self.data, "record.json"), self.record, indent=0)
 
 
-def build_site(data, site):
+def build_site(live, site):
     """The web page plus the stored data, as one folder for a static host."""
     web = os.path.join(ROOT, "web")
     os.makedirs(site, exist_ok=True)
@@ -509,10 +581,14 @@ def build_site(data, site):
             shutil.copytree(src, dst)
         else:
             shutil.copy2(src, dst)
-    live = os.path.join(site, "live")
-    shutil.rmtree(live, ignore_errors=True)
+    out = os.path.join(site, "live")
+    shutil.rmtree(out, ignore_errors=True)
     # the page shows the original NGM's scores, not its charts
-    shutil.copytree(data, live, ignore=shutil.ignore_patterns(".git", "*.part", "original"))
+    shutil.copytree(live.data, out, ignore=shutil.ignore_patterns(".git", "*.part", "original", "brief"))
+    shutil.copytree(os.path.dirname(live.start_analysis), os.path.join(out, "start"))
+    for r in live.index["runs"]:
+        if os.path.isdir(live.brief_dir(r)):
+            shutil.copytree(live.brief_dir(r), os.path.join(out, "runs", r["id"]), dirs_exist_ok=True)
     write_json(os.path.join(site, "config.json"), {"mode": "browser"})
     open(os.path.join(site, ".nojekyll"), "w").close()      # tells GitHub Pages to serve the files as they are
 
@@ -522,8 +598,12 @@ def main():
     ap.add_argument("--data", required=True, help="folder that holds the stored forecasts and the track record")
     ap.add_argument("--site", help="also assemble the static site (web page plus data) in this folder")
     ap.add_argument("--cycle", default="latest", help="start time such as 2026-12-01T12, or latest (default)")
-    ap.add_argument("--backfill", type=int, default=0, help="also run this many earlier 12-hourly starts, where they are missing")
-    ap.add_argument("--keep", type=int, default=6, help="how many forecasts to keep in full (default 6, three days)")
+    ap.add_argument("--backfill", type=int, default=24, metavar="HOURS",
+                    help="also make the forecasts that are missing from this many hours before (default 24; "
+                         "beyond 12 only those from 00 and 12 UTC)")
+    ap.add_argument("--keep", type=int, default=8, help="how many forecasts to keep (default 8, one day)")
+    ap.add_argument("--keep-scored", type=int, default=6,
+                    help="how many of those from 00 and 12 UTC to keep (default 6, three days)")
     ap.add_argument("--catch-up", type=float, default=20, metavar="MINUTES",
                     help="how long to go on filling in earlier starts that the original NGM or the GFS lacks scores for (default 20)")
     ap.add_argument("--no-forecast", action="store_true", help="only score, prune and build the site")
@@ -533,8 +613,8 @@ def main():
     a = ap.parse_args()
     if not a.no_forecast and not os.path.exists(a.ngm):
         sys.exit("build the model first (make)")
-    if not 0 <= a.backfill <= 60 or a.keep < 1:
-        sys.exit("--backfill must be 0 to 60 and --keep at least 1")
+    if not 0 <= a.backfill <= 720 or a.keep < 1 or a.keep_scored < 0:
+        sys.exit("--backfill must be 0 to 720 hours, --keep at least 1 and --keep-scored at least 0")
 
     now = dt.datetime.now(UTC).replace(tzinfo=None)
     if a.now:
@@ -546,26 +626,12 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         live = Live(a.data, work, a.ngm, a.quiet, a.catch_up)
         if not a.no_forecast:
-            try:
-                if a.cycle == "latest":
-                    newest = fetch_gfs.latest_cycle(CYCLE, now)
-                else:
-                    newest = fetch_gfs.parse_time(a.cycle)
-                    if newest.hour % CYCLE:
-                        sys.exit("live forecasts start at 00 and 12 UTC")
-                for back in range(a.backfill, -1, -1):
-                    when = newest - dt.timedelta(hours=CYCLE * back)
-                    try:
-                        live.forecast(when)
-                    except (fetch_gfs.NotAvailable, OSError, RuntimeError) as e:
-                        # a missed earlier start is worth filling in, but it must not hold up today's forecast
-                        if back == 0:
-                            raise
-                        live.say("Skipped the start of %s: %s" % (when.strftime("%H UTC %d %b"), e))
-            except fetch_gfs.NotAvailable as e:
-                sys.exit(str(e))
-            except (OSError, RuntimeError) as e:
-                sys.exit("The forecast could not be made: %s" % e)
+            newest = now if a.cycle == "latest" else fetch_gfs.parse_time(a.cycle, 3)
+            todo = fetch_gfs.due(newest, a.backfill, {r["id"]: r.get("lead", 0) for r in live.index["runs"]})
+            if todo and not live.forecasts(todo):
+                sys.exit("None of the forecasts could be made: " + "; ".join(live.notes[-len(todo):]))
+            if not live.index["runs"]:
+                sys.exit("No GFS data to start from could be found; the servers may be down")
             live.originals()
         try:
             live.verify(now)
@@ -574,10 +640,10 @@ def main():
         except (OSError, RuntimeError) as e:
             # scoring can wait for the next run; the forecast itself still goes out
             live.say("Scoring was cut short: %s" % e)
-        live.prune(a.keep, now)
+        live.prune(a.keep, a.keep_scored, now)
         live.save()
     if a.site:
-        build_site(a.data, a.site)
+        build_site(live, a.site)
 
     if not live.changed:
         live.say("Nothing new: the newest forecast is already stored.")

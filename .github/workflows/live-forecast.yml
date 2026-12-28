@@ -1,29 +1,33 @@
 name: Live forecast
 
-# Twice a day: fetch the newest GFS analysis, run the 48 hour forecast and the original
-# NGM's from the same start, score the forecasts whose hours have passed, and publish the
-# site to GitHub Pages.
+# Every three hours: fetch the newest GFS data, run the 48 hour forecast, score the forecasts
+# whose hours have passed, and publish the site to GitHub Pages. The original NGM is run as
+# well, twice a day, from the 00 and 12 UTC analyses.
 #
-# The schedule looks every hour, because GitHub often starts scheduled runs late,
-# sometimes by hours. An hour with nothing new stops after a few seconds; the first
-# pass that finds a new 00 or 12 UTC analysis makes the forecast.
+# A pass with nothing to do stops after a few seconds. GitHub leaves out most of the hourly
+# passes scheduled here, so clock.yml starts this workflow when a forecast is due. The
+# schedule is the reserve: a pass also makes the forecasts that were missed.
 #
-# The forecasts and the track record are kept on the branch named below, as one
-# commit that is replaced on every run, so the repository does not grow.
+# The track record and the forecasts that go into it are kept on the branch named below, as one
+# commit that is replaced on every run. GitHub may keep what was replaced, so everything that is
+# there for a day at most goes into the cache of GitHub Actions instead: the folder "brief", with
+# the hourly charts and the forecasts from the other starts. If the cache is lost, those of the past
+# 12 hours are made again, and the forecasts from 00 and 12 UTC keep a chart for every third hour.
 # One-time set-up: Settings > Pages > Source: "GitHub Actions".
 
 on:
   schedule:
-    # The GFS analyses for 00 and 12 UTC appear at about 03:30 and 15:30 UTC.
+    # The GFS analyses for 00, 06, 12 and 18 UTC appear three and a half hours later, with the
+    # GFS's forecasts for the following hours.
     - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
       cycle:
-        description: 'Start time such as 2026-12-01T12 (00 or 12 UTC), or latest'
+        description: 'Start time such as 2026-12-01T12, or latest. Of older starts only the scores of those from 00 and 12 UTC are kept'
         default: latest
       backfill:
-        description: 'Also run this many earlier starts, where they are missing (two per day)'
-        default: '1'
+        description: 'Also make the forecasts that are missing from this many hours before'
+        default: '24'
   push:
     branches: [main]
     paths: ['src/**', 'web/**', 'tools/**', 'Makefile', '.github/workflows/live-forecast.yml']
@@ -43,7 +47,7 @@ env:
 
 jobs:
   check:
-    name: Look for a new analysis
+    name: Look for a forecast to make
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -60,14 +64,14 @@ jobs:
   forecast:
     name: Forecast and score
     needs: check
-    # a scheduled pass goes on only when there is a new analysis; anything else always does
+    # a scheduled pass goes on only when a forecast is due; anything else always does
     if: github.event_name != 'schedule' || needs.check.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write     # to save the forecasts on the data branch
       pages: read         # to see whether GitHub Pages is switched on
-      actions: write      # to stop GitHub pausing the schedule after 60 quiet days
+      actions: write      # to drop old caches, and to stop GitHub pausing the schedule after 60 quiet days
     outputs:
       deploy: ${{ steps.plan.outputs.deploy }}
     steps:
@@ -103,15 +107,28 @@ jobs:
             exit 1
           fi
 
+      - name: Get the hourly charts
+        uses: actions/cache/restore@v5
+        with:
+          path: live-data/brief
+          key: charts-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: charts-
+
       - name: Forecast, score and build the site
         id: run
         env:
           CYCLE: ${{ inputs.cycle || 'latest' }}
-          # The very first run starts with three days of forecasts, so there is something to score.
-          # A pull request makes a short test of the same thing. Otherwise the previous start is
-          # filled in if a scheduled run was missed.
-          BACKFILL: ${{ inputs.backfill || (github.event_name == 'pull_request' && '2') || (steps.data.outputs.first == 'true' && '6') || '1' }}
+          # In hours. The very first run starts with three days of forecasts, so there is something
+          # to score. A pull request makes a short test of the same thing.
+          BACKFILL: ${{ inputs.backfill || (github.event_name == 'pull_request' && '6') || (steps.data.outputs.first == 'true' && '72') || '24' }}
         run: python3 tools/live_forecast.py --data live-data --site site --cycle "$CYCLE" --backfill "$BACKFILL"
+
+      - name: Save the hourly charts
+        if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: live-data/brief
+          key: charts-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save the forecasts
         if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
@@ -123,12 +140,23 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          # one commit with no parent, holding exactly the contents of live-data
+          # one commit with no parent, holding the contents of live-data without the folder "brief"
           export GIT_INDEX_FILE="$RUNNER_TEMP/live-data-index"
-          git --work-tree=live-data add --all
+          git --work-tree=live-data add --all -- ':(top)' ':(top,exclude)brief'
           tree=$(git write-tree)
           commit=$(git commit-tree "$tree" -m "Forecasts up to $NEWEST")
           git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/$DATA_BRANCH"
+
+      - name: Drop the older copies of the hourly charts
+        if: github.event_name != 'pull_request' && steps.run.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          for id in $(gh api "$caches?key=charts-&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[2:][].id'); do
+            gh api -X DELETE "$caches/$id"
+          done
 
       - name: Decide whether to publish
         id: plan
@@ -155,11 +183,14 @@ jobs:
           path: site
 
       - name: Keep the schedule alive
-        if: github.event_name == 'schedule'
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/live-forecast.yml/enable"
+        run: |
+          # not if it was disabled by hand while this run was going
+          path="repos/$GITHUB_REPOSITORY/actions/workflows/live-forecast.yml"
+          if [ "$(gh api "$path" --jq .state)" != "disabled_manually" ]; then gh api -X PUT "$path/enable"; fi
 
   publish:
     name: Publish the site

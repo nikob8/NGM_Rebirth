@@ -10,7 +10,7 @@
     36,
     48
    ],
-   "every": 3,
+   "every": 1,
    "analysis": "demo/superstorm93/analysis_000.json",
    "preview": {
     "meta": "demo/superstorm93/meta.json",
@@ -49,7 +49,7 @@
     36,
     48
    ],
-   "every": 3,
+   "every": 1,
    "analysis": "demo/blizzard96/analysis_000.json",
    "preview": {
     "meta": "demo/blizzard96/meta.json",

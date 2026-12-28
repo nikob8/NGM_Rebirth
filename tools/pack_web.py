@@ -26,8 +26,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the fields that the page draws, and the steps they are rounded to
-DRAWN = {"mslp": 0.02, "z500": 0.2, "avor500": 0.05, "thick": 0.2, "z700": 0.2, "rh": 0.2, "precip": 0.05, "omega700": 0.05,
-         "t850": 0.05, "tsfc": 0.05, "wind250": 0.1, "snow": 0.05, "sleet": 0.05, "frzrain": 0.05}
+DRAWN = {"mslp": 0.05, "z500": 0.5, "avor500": 0.1, "thick": 1, "z700": 0.5, "rh": 1, "precip": 0.02, "omega700": 0.1,
+         "t850": 0.1, "tsfc": 0.1, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02}
 TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these, so analyses are packed without
 
 
@@ -185,7 +185,7 @@ def main():
         "id": args.id,
         "name": args.name or case.get("name", args.id),
         "start": case["start"].replace("Z", ":00Z") if case["start"].count(":") == 1 else case["start"],
-        "hours": max(lengths), "lengths": lengths, "every": 3,
+        "hours": max(lengths), "lengths": lengths, "every": 1,
         "analysis": "demo/%s/analysis_000.json" % args.id,
         "preview": {"meta": "demo/%s/meta.json" % args.id, "frame": "demo/%s/a_000.json" % args.id},
         "verification": verification,
