@@ -13,9 +13,9 @@ and it will not reproduce the original's numbers.
   written from the reports that describe them and set up like the operational model of
   1988
 * a 48-hour forecast of the modern mode, with grid points 45 km apart over North America,
-  takes about 100 s on one 2.6 GHz core (50 s on four cores), and two and a half minutes inside
-  a web browser as WebAssembly; the original mode, on the NGM's own grids of 1985, takes about as
-  long
+  takes just under two minutes on one 2.1 GHz core and 35 s on four, and inside a web browser, as
+  WebAssembly, three minutes on one core and one minute on four; the original mode, on the NGM's own
+  grids of 1985, takes 73 s on one core
 * a small website that starts runs and draws the charts, with or without a server
 * tells rain, snow, sleet and freezing rain apart
 * starts from real weather: any date from 1959 to 2021, taken from the ERA5 reanalysis,
@@ -260,7 +260,7 @@ GFS analyses and over the same area as in the track record. They are sea-level p
 `--layout` chooses the grids. 4 is the modern mode's own set, with 182, 91 and 45 km between
 points. 2 is the 1985 set-up with grids A, B and C of 363, 182 and 91 km, which the original
 mode runs on. 0 and 1 are the outermost and the outer two of those three. 3 is the two-grid
-set-up used from August 1991, 182 and 91 km (about 46 s for 48 h on one core in the modern
+set-up used from August 1991, 182 and 91 km (about 56 s for 48 h on one core in the modern
 mode).
 
 `--layers 16` gives the modern mode the 16 layers that it had until the end of December 2026, and
@@ -571,13 +571,14 @@ wave. The tables are in the next section. In short:
   starts the new rain and snow made its errors smaller by another 2% in pressure, 3% in 500 mb
   height and 6% in 850 mb temperature, and the 24 layers with the closer start by 3% in pressure
   and 9% in 500 mb height, but not in 850 mb temperature.
-* **The NGM's physics does worse than the modern one**, but for July with the original numerics.
-  Sea-level pressure error averaged over the four lead times, hPa:
+* **The NGM's physics does worse than the modern one** in the storms. In July it does as well with
+  the modern numerics, and better with the original ones. Sea-level pressure error averaged over
+  the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
   |------|------|------|------|------|
-  | modern | modern | 3.2 | 3.3 | 1.7 |
-  | modern | the NGM's | 3.6 | 3.6 | 1.9 |
+  | modern | modern | 3.2 | 3.3 | 1.8 |
+  | modern | the NGM's | 3.5 | 3.6 | 1.8 |
   | original | modern | 3.6 | 4.2 | 2.2 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
 
@@ -628,7 +629,7 @@ wave. The tables are in the next section. In short:
   A has no smoothing, does better. Smoothing grid A every half hour all but stops the wave, a
   likely reason the NGM kept its smoothing to the nests.
 
-On the grids of 1985 the original mode takes about seven times as long as the modern one: its
+On the grids of 1985 the original mode takes about four times as long as the modern one: its
 time steps are shorter, its radiation codes take their time, and only the modern one has been
 written anew for speed. Left without its smoothing (`--smooth 0`) it stays stable in the
 48-hour storm forecasts and in the ten-day wave test, and the 1993 case scores the same, but
@@ -1003,6 +1004,88 @@ the same machine, and 153 s against 135 s in a browser.
 `tests/check_physics.c` now also checks that the new physics loses no water and no energy, and that
 snow falls, drifts and melts as it should.
 
+### More layers and a closer start, end of December 2026
+
+After the new rain and snow came another step in resolution. Before building it I looked for the
+place where it pays. Each of these was run by itself on the version before, in six of the storms and
+two of the summer cases. The table has the change of the errors, averaged over the four lead times
+(sea-level pressure / 500 mb height / 850 mb temperature), and of the time that a forecast takes:
+
+| | storms | summer | time |
+|------|------|------|------|
+| a fourth grid over the East, 23 km | -0.5 / +0.2 / +0.2% | +0.2 / -1.0 / -0.5% | +55% |
+| the 45 km grid carried far out over the Pacific | 0 / -0.1 / -0.3% | +0.2 / -0.4 / -0.4% | +15% |
+| **24 layers in place of 16** | -2.8 / -5.2 / -4.1% | +3.2 / +2.4 / +1.5% | +42% |
+| 32 layers | -3.5 / -6.4 / -5.2% | +4.7 / +2.0 / +2.5% | +85% |
+| **coasts as sharp as the grid** | -0.7 / -0.2 / -0.4% | -0.5 / 0 / 0% | none |
+
+Points closer together than 45 km no longer make the forecasts better. I tried the 23 km grid once
+more at the end, with all that follows here, in four of the storms and, with starting data at half a
+degree, in four starts from December 2026. The errors changed by 0.7% at most, up or down, and
+neither rain nor snow came out better at the gauges. West Virginia did get more snow from the storm
+of 27 December, 12 mm of water in place of 10, but in the northeast of the state, which already had as
+much as in the GFS. Thinner layers do help, in winter. Four things are new:
+
+* **24 layers.** They are 23 hPa thick at the ground and at the top and 69 hPa in the middle, where
+  the 16 were 35 and 101 hPa thick.
+* **A closer reading of the starting data.** The analyses have their values on pressure levels up to
+  150 mb apart, and at points 1 or 1.5 degrees apart. The model drew straight lines from one to the
+  next. That cuts the top off every ridge, and between two levels it misses how warm the air is. The
+  model's 500 mb heights were off by 10 to 12 m at the start of the storms of 1993 and 1996. Now it
+  draws curves, and between two levels it takes the temperature that goes with their heights, by the
+  hydrostatic equation. That leaves 1.5 m. Part of the gain comes from the charts, which read the
+  heights between two layers in the same way. With the 24 layers this takes another 2% off the errors
+  of the storms, and of the summer cases too.
+* **More levels to start from.** A forecast from the GFS starts from 23 of its levels, where it had
+  13. That is worth 1%. Levels above 50 mb made the forecasts worse, and points half a degree apart
+  in place of one made no difference.
+* **Coasts of its own.** What is land and what is water came from the analysis, on its coarse grid.
+  The model now has it from the GFS's quarter-degree mask, in the same table as the mountains. Land
+  takes its first temperature from the analysis's points on land, and water from those on water.
+
+**What it brings.** Errors before / now, for the 15 storms (against ERA5) and for twelve starts from
+December 2026, every other day from the 2nd (against the GFS analyses). This time they are taken
+against the analyses themselves, not against what the model's own layers hold of them, because it is
+just this that has changed:
+
+| lead | storms: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C | December: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
+|------|------|------|------|------|------|------|
+| 12 h | 1.75 / 1.63 | 11.1 / 10.6 | 1.28 / 1.15 | 1.49 / 1.33 | 10.8 / 10.2 | 1.30 / 1.16 |
+| 24 h | 2.26 / 2.15 | 16.4 / 13.9 | 1.72 / 1.58 | 2.08 / 1.92 | 16.0 / 14.7 | 1.64 / 1.54 |
+| 36 h | 3.11 / 3.01 | 23.0 / 19.9 | 2.15 / 2.03 | 2.74 / 2.61 | 22.3 / 21.2 | 1.91 / 1.82 |
+| 48 h | 3.82 / 3.69 | 28.7 / 26.4 | 2.52 / 2.40 | 3.39 / 3.21 | 28.2 / 25.9 | 2.28 / 2.18 |
+
+* Averaged over the four lead times the errors of the storms are 4% smaller in pressure, 11% in
+  500 mb height and 7% in 850 mb temperature, and better in 14, 13 and 15 of the 15. December gains 7,
+  7 and 6%, in 10, 11 and 12 of the 12 starts.
+* The 16 cases kept aside, from all seasons, which I ran only once, with the finished version, gain
+  less. Their 500 mb heights are 13% better, in 15 of the 16, and the temperatures at 850 mb 2.5%, in
+  12. But the pressure is only 1% better, in 8 of the 16: 3% in winter and autumn, and 1% worse in
+  spring and summer. Pressure is also 1% worse in the four summer cases that these changes were tried
+  on, where the 500 mb heights are 14% better.
+* The live track record shows less of it. It compares a forecast with what the model's own layers hold
+  of the analysis, so what is lost in reading an analysis is lost on both sides and does not count,
+  and the version before lost more. By that measure the December starts gain 3% in pressure and 9% in
+  500 mb height, and nothing in 850 mb temperature.
+* New snow lies in better places. Its correlation with the depths measured in the storms rises from
+  0.67 to 0.72, and within 100 km of the Appalachians from 0.84 to 0.91. But there is 19% more of it
+  than was measured, where it was 12%. In the milder cases kept aside it lies no better than before,
+  and there is 81% too much of it, where it was 66%.
+* Rain at the gauges is as good as before (0.75), and 44% of the reports of sleet and freezing rain
+  in the storms are found, 40% before.
+* The storms are no closer to where they should be, and their lows up to 1 hPa deeper after two
+  days, though they were too deep already (see "Known weaknesses").
+* West Virginia gets about as much snow from the storm of 27 December 2026 as before, 9 mm of water
+  where it got 10 and the GFS had 13. The band of snow fits the GFS's better, though it still lies too
+  far east: the correlation over the Middle Atlantic states rises from 0.65 to 0.72.
+
+A 48-hour forecast takes about 38% longer: 114 s on one 2.1 GHz core, against 82 s for the version
+before on the same machine, and 35 s against 31 s on four. In a browser it is 177 s against 129 s on
+one core. But the page used to run the model on one core only, and on four it now takes 63 s.
+
+`tests/check_physics.c` now also checks that the model reads back an atmosphere that is known exactly,
+that the original mode makes the same start whatever levels an analysis has, and the coasts.
+
 ## Known weaknesses
 
 * Mature storms come out too deep and slightly slow in the modern mode: 4 to 12 hPa deeper
@@ -1032,6 +1115,8 @@ snow falls, drifts and melts as it should.
   friction, has winds of 0.9 m/s in the lowest layer after 24 hours in the modern mode
   (root-mean-square over the 45 km grid), and 9 m/s at the worst place, by the Sierra Nevada. On
   the coarser grids they were 1.7 and 15 m/s.
+* There is too much new snow in the modern mode, 19% more than was measured in the 15 storms and 81%
+  more in the milder cases that were kept aside.
 * Northern Mexico and the Southwest get too much rain in summer. In four cases from July and
   August, the land from 22 to 36N between 100 and 114W got 11.0 mm in 48 hours in the modern
   mode, against 5.6 mm in ERA5. It falls in better places than before the new rain and snow
