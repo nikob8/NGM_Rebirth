@@ -26,10 +26,12 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# the fields that the page draws, and the steps they are rounded to
+# The fields of a packed chart, and the steps they are rounded to.  The page draws all but the wind near the ground,
+# usfc and vsfc, which is for other sites: https://github.com/nikob8/atmospheric-website shows it on a globe.
 DRAWN = {"mslp": 0.05, "z500": 0.5, "avor500": 0.1, "thick": 1, "z700": 0.5, "rh": 1, "precip": 0.02, "omega700": 0.1,
-         "t850": 0.1, "tsfc": 0.1, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02}
-TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these, so analyses are packed without
+         "t850": 0.1, "tsfc": 0.1, "usfc": 0.2, "vsfc": 0.2, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02}
+TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these
+FORECAST_ONLY = TYPES + ["usfc", "vsfc"]        # analyses are packed without these: nothing here needs their wind
 
 
 def pack_analysis(src, dst):
@@ -91,7 +93,7 @@ def unpack_fields(j):
 
 
 def drawn(meta, but=()):
-    """The description of the grids for a packed frame: the same, with the fields that the page draws."""
+    """The description of the grids for a packed frame: the same, with the fields of a packed chart."""
     return dict(meta, fields=[f for f in meta["fields"] if f in DRAWN and f not in but])
 
 
@@ -141,9 +143,9 @@ def main():
                         "--verify-only", "--quiet"], check=True)
         with open(os.path.join(tmp, "meta.json")) as f:
             meta = json.load(f)
-        fields = drawn(meta, TYPES)["fields"]
+        fields = drawn(meta, FORECAST_ONLY)["fields"]
         with open(os.path.join(out, "meta.json"), "w") as f:
-            json.dump(drawn(meta, TYPES), f, indent=1)
+            json.dump(drawn(meta, FORECAST_ONLY), f, indent=1)
         verification = {}
         for a in case["analyses"]:
             src = os.path.join(tmp, "a_%03d.bin" % a["hour"])

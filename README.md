@@ -210,6 +210,9 @@ Things to know:
   away what has been replaced on a branch. If the cache is lost, the forecasts of the past 12
   hours from the other starts are made again, and those from 00 and 12 UTC keep a chart for
   every third hour.
+* The charts of a forecast also hold the wind near the ground, the mean of the lowest layer, as its parts
+  towards the east and the north (`usfc` and `vsfc`). The page does not draw it. It is there for the
+  [globe](https://github.com/nikob8/atmospheric-website) that shows the live forecasts too.
 * A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
   or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
