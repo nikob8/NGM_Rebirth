@@ -166,6 +166,7 @@ static void carry(const NgmModel *M, const NgmGrid *g, const Stage *start, const
             const float ds = (float)M->dsig[k], *d = div + (size_t)k * n;
             ROW for (int i = 0; i < n; i++) top[i] = bot[i] + ds * (d[i] - sum[i]);
         } else memset(top, 0, sizeof(float) * n);
+        if (g->sdot && dt > 0.9 * g->dt) memcpy(g->sdot + ok + o, top, sizeof(float) * n);     /* the last stage: for ngm_moist.c */
 
         const float rds = (float)(0.5 / M->dsig[k]), wt = (float)M->upw[k], wb = (float)M->upw[k + 1];
         const long up = k > 0 ? -(long)n2 : 0, dn = k < nz - 1 ? (long)n2 : 0;
@@ -287,7 +288,7 @@ static void stage_equator(const NgmModel *M, const NgmGrid *g, const Stage *s, i
 /* the outer rows of a nest are prescribed from the parent, between its values before and after its step */
 static void stage_nest(const NgmModel *M, const NgmGrid *g, const Stage *s, double frac, int wind)
 {
-    const int nz = M->nz, w = 1 + 4 * nz;
+    const int nz = M->nz, nf = M->nf, w = 1 + nf * nz;
     const size_t n2 = (size_t)g->nx * g->ny;
     const double tau = 0.5 * (g->bsub + frac);
     for (int m = 0; m < g->nspec; m++) {
@@ -296,7 +297,7 @@ static void stage_nest(const NgmModel *M, const NgmGrid *g, const Stage *s, doub
         if (!wind) s->ps[ij] = a[0] + tau * (b[0] - a[0]);
         for (int k = 0; k < nz; k++)
             for (int f = wind ? 0 : 2; f < (wind ? 2 : 4); f++) {
-                const int c = 1 + 4 * k + f;
+                const int c = 1 + nf * k + f;
                 s->x[f][k * n2 + ij] = (float)(a[c] + tau * (b[c] - a[c]));
             }
     }

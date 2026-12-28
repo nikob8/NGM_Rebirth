@@ -71,7 +71,7 @@ void ngm_default_config(NgmConfig *c, int layout)
     c->k4 = 0.004;
     c->smooth_hours = 0.5;
     c->smooth_outer = 0;
-    c->rhcrit = 0.90;
+    c->rhcrit = 0.95;
     c->rad_every = 3600.0;
     c->hold_mean = 1;
     c->physics = NGM_PHYS_ALL;
@@ -252,8 +252,8 @@ static void setup_band(NgmModel *M, NgmGrid *g)
         }
     }
     g->nband = n;
-    g->bold = ralloc((size_t)n * (1 + 4 * nz));
-    g->bnew = ralloc((size_t)n * (1 + 4 * nz));
+    g->bold = ralloc((size_t)n * (1 + M->nf * nz));
+    g->bnew = ralloc((size_t)n * (1 + M->nf * nz));
 }
 
 NgmModel *ngm_create(const NgmConfig *c)
@@ -288,6 +288,7 @@ NgmModel *ngm_create(const NgmConfig *c)
     /* the original numerics are centred in the vertical throughout */
     if (c->numerics == NGM_NUM_ORIGINAL)
         for (int k = 0; k <= nz; k++) M->upw[k] = 0.0;
+    M->nf = c->numerics == NGM_NUM_MODERN && c->package == NGM_PKG_MODERN ? 5 : 4;
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
         const NgmGridSpec *s = &c->gs[gi];
@@ -317,6 +318,7 @@ NgmModel *ngm_create(const NgmConfig *c)
         for (size_t i = 0; i < sizeof(a3) / sizeof(a3[0]); i++) *a3[i] = ralloc(n3);
         if (c->package == NGM_PKG_ORIGINAL) { g->radh = ralloc(n3); g->swnet = ralloc(n2); g->lwdn = ralloc(n2); }
         g->wf = ralloc(n2 * (nz + 1));
+        if (M->nf > 4) { g->qi = ralloc(n3); g->sdot = (float *)calloc(n3 + n2, sizeof(float)); }
         g->covered = (unsigned char *)calloc(n2, 1);
         setup_geometry(M, g);
         if (s->parent < 0) setup_equator(M, g);
@@ -347,10 +349,10 @@ void ngm_destroy(NgmModel *M)
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
                       g->phps, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
                       g->cldfrac, g->shf, g->lhf,
-                      g->u, g->v, g->th, g->q, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
+                      g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
         free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bdist); free(g->covered);
-        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns };
+        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->sdot };
         for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
         free(g->col);
         if (g->ud) ngm_lw_free(g);
@@ -391,6 +393,10 @@ static void equator_bc(NgmModel *M, NgmGrid *g)
             th[d] = w00 * th[s] + w10 * th[s + 1] + w01 * th[s + nx] + w11 * th[s + nx + 1];
             double qq = w00 * q[s] + w10 * q[s + 1] + w01 * q[s + nx] + w11 * q[s + nx + 1];
             q[d] = qq > 0 ? qq : 0;
+            if (g->qi) {
+                real *c = g->qi + (size_t)k * n2;
+                c[d] = w00 * c[s] + w10 * c[s + 1] + w01 * c[s + nx] + w11 * c[s + nx + 1];
+            }
         }
     }
 }
@@ -428,20 +434,19 @@ static inline double from_parent(const real *P, int pnx, int pi, int pj, int hx,
 static void band_fetch(NgmModel *M, NgmGrid *g, real *dst)
 {
     NgmGrid *p = &M->g[g->parent];
-    const int nz = M->nz, nb = g->nband, pnx = p->nx;
+    const int nz = M->nz, nf = M->nf, nb = g->nband, pnx = p->nx;
     const size_t pn2 = (size_t)p->nx * p->ny;
+    const real *x[5] = { p->u, p->v, p->th, p->q, p->qi };
     for (int m = 0; m < nb; m++) {
         int ij = g->bidx[m], i = ij % g->nx, j = ij / g->nx;
         int pi = g->pi0 + (i >> 1), pj = g->pj0 + (j >> 1), hx = i & 1, hy = j & 1;
-        real *o = dst + (size_t)m * (1 + 4 * nz);
-        o[0] = from_parent(p->ps, pnx, pi, pj, hx, hy);
-        for (int k = 0; k < nz; k++) {
-            o[1 + 4 * k] = from_parent(p->u + k * pn2, pnx, pi, pj, hx, hy);
-            o[2 + 4 * k] = from_parent(p->v + k * pn2, pnx, pi, pj, hx, hy);
-            o[3 + 4 * k] = from_parent(p->th + k * pn2, pnx, pi, pj, hx, hy);
-            double q = from_parent(p->q + k * pn2, pnx, pi, pj, hx, hy);
-            o[4 + 4 * k] = q > 0 ? q : 0;
-        }
+        real *o = dst + (size_t)m * (1 + nf * nz);
+        *o++ = from_parent(p->ps, pnx, pi, pj, hx, hy);
+        for (int k = 0; k < nz; k++)
+            for (int f = 0; f < nf; f++) {
+                const double v = from_parent(x[f] + k * pn2, pnx, pi, pj, hx, hy);
+                *o++ = f < 3 || v > 0 ? v : 0;          /* no less than no moisture */
+            }
     }
 }
 
@@ -451,25 +456,22 @@ static const double wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 }
 /* prescribe the outer rows of a nest; with relax != 0 also nudge the next rows */
 static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
 {
-    const int nz = M->nz, nb = g->nband;
+    const int nz = M->nz, nf = M->nf, nb = g->nband;
     const size_t n2 = (size_t)g->nx * g->ny;
+    real *x[5] = { g->u, g->v, g->th, g->q, g->qi };
     const double tau = 0.5 * (g->bsub + frac);
     for (int m = 0; m < nb; m++) {
         int d = g->bdist[m];
         if (d >= NGM_NSPEC && !relax) continue;
         double w = wrel[d];
         int ij = g->bidx[m];
-        const real *a = g->bold + (size_t)m * (1 + 4 * nz), *b = g->bnew + (size_t)m * (1 + 4 * nz);
-        double t;
-        t = a[0] + tau * (b[0] - a[0]);
-        g->ps[ij] += w * (t - g->ps[ij]);
-        for (int k = 0; k < nz; k++) {
-            size_t o = k * n2 + ij;
-            t = a[1 + 4 * k] + tau * (b[1 + 4 * k] - a[1 + 4 * k]); g->u[o] += w * (t - g->u[o]);
-            t = a[2 + 4 * k] + tau * (b[2 + 4 * k] - a[2 + 4 * k]); g->v[o] += w * (t - g->v[o]);
-            t = a[3 + 4 * k] + tau * (b[3 + 4 * k] - a[3 + 4 * k]); g->th[o] += w * (t - g->th[o]);
-            t = a[4 + 4 * k] + tau * (b[4 + 4 * k] - a[4 + 4 * k]); g->q[o] += w * (t - g->q[o]);
-        }
+        const real *a = g->bold + (size_t)m * (1 + nf * nz), *b = g->bnew + (size_t)m * (1 + nf * nz);
+        g->ps[ij] += w * (a[0] + tau * (b[0] - a[0]) - g->ps[ij]);
+        for (int k = 0, c = 1; k < nz; k++)
+            for (int f = 0; f < nf; f++, c++) {
+                real *v = x[f] + k * n2 + ij;
+                *v += w * (a[c] + tau * (b[c] - a[c]) - *v);
+            }
     }
 }
 
@@ -495,6 +497,7 @@ static void feedback(NgmModel *M, NgmGrid *g)
                 p->v[k * pn2 + pij] = restrict9(g->v + k * n2 + ij, nx);
                 p->th[k * pn2 + pij] = restrict9(g->th + k * n2 + ij, nx);
                 p->q[k * pn2 + pij] = restrict9(g->q + k * n2 + ij, nx);
+                if (g->qi) p->qi[k * pn2 + pij] = restrict9(g->qi + k * n2 + ij, nx);
             }
         }
 }
@@ -544,7 +547,7 @@ void ngm_sync_grids(NgmModel *M)
     for (int gi = 1; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
         band_fetch(M, g, g->bold);
-        memcpy(g->bnew, g->bold, sizeof(real) * (size_t)g->nband * (1 + 4 * M->nz));
+        memcpy(g->bnew, g->bold, sizeof(real) * (size_t)g->nband * (1 + M->nf * M->nz));
         g->bsub = 0;
         nest_bc(M, g, 0.0, 0);
     }
@@ -633,13 +636,16 @@ static void step_grid(NgmModel *M, NgmGrid *g)
 {
     const size_t n2 = (size_t)g->nx * g->ny;
     const int both = g->dtp > 1.5 * g->dt;        /* the physics takes both halves of the parent's step at once */
-    if (!both || g->bsub == 0) {
-        /* the convection works with the moisture that gathers from one call to the next */
+    if (M->cfg.package == NGM_PKG_ORIGINAL && (!both || g->bsub == 0)) {
+        /* its convection works with the moisture that gathers from one call to the next */
         memcpy(g->ps0, g->ps, sizeof(real) * n2);
         memcpy(g->q0, g->q, sizeof(real) * n2 * M->nz);
     }
     ngm_rk_step(M, g);
-    if (M->cfg.physics && (!both || g->bsub == 1)) ngm_physics(M, g);
+    if (M->cfg.physics && (!both || g->bsub == 1)) {
+        if (g->qi) ngm_drift(M, g);
+        ngm_physics(M, g);
+    }
     if (g->parent < 0) equator_bc(M, g);
     else nest_bc(M, g, 1.0, 1);
     g->time += g->dt;

@@ -308,6 +308,24 @@ static double mean_height(double x, double y, double dx)
     return sum / wsum;
 }
 
+/* How wet the ground is, from 0 to 1, is not in the analyses that the model starts from.  The humidity of the air some
+ * 50 to 150 hPa above it has to tell: with a wetness of 0.35 everywhere, July afternoons came out right where that air
+ * was humid, and 5 degrees too cool where it was dry.  With this one the error is about the same in both. */
+static double soil_wetness(const NgmModel *M, const NgmGrid *g, size_t ij)
+{
+    const size_t n2 = (size_t)g->nx * g->ny;
+    const double ps = g->ps[ij], sk = pow(ps / NGM_P0, NGM_KAPPA);
+    double rh = 0, sum = 0;
+    for (int k = M->nz - 4; k < M->nz - 1; k++) {
+        const size_t o = (size_t)k * n2 + ij;
+        rh += M->dsig[k] * g->q[o] / ngm_qsat(g->th[o] * M->ck[k] * sk, M->sigf[k] * ps);
+        sum += M->dsig[k];
+    }
+    double x = (rh / sum - 0.25) / (0.80 - 0.25);
+    x = x < 0 ? 0 : (x > 1 ? 1 : x);
+    return 0.02 + (0.35 - 0.02) * x * x;
+}
+
 /* The air above the highest analysed level, at pressure exp(lntop), in one column (layers n2 numbers apart).
  * The wind is held constant with height up there, and the temperature has to be one that goes with such a wind:
  * the same everywhere, tmean.  The analysed temperature of the highest level, carried on upwards, will not do.
@@ -467,6 +485,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
             int snowy = (land > 0.5 && ts < 271.0) || ice > 0.5;
             g->alb[ij] = land > 0.5 ? (snowy ? 0.55 : 0.18) : (ice > 0.5 ? 0.60 : 0.07);
             g->wet[ij] = land > 0.5 ? (snowy ? 0.8 : 0.35) : 1.0;
+            if (M->cfg.package == NGM_PKG_MODERN && land > 0.5 && !snowy) g->wet[ij] = soil_wetness(M, g, ij);
             /* effective roughness of a 90-360 km grid square: vegetation plus unresolved hills */
             g->z0[ij] = land > 0.5 ? 1.0 + 2.0 * (zs > 1000.0 ? 1.0 : zs / 1000.0) : (ice > 0.5 ? 0.01 : 1e-4);
         }
