@@ -187,8 +187,8 @@ typedef struct {
 
     /* nest boundary band */
     int nband, nspec;            /* points of the band; the first nspec are the prescribed rows */
-    int *bidx, *bdist;
-    real *bold, *bnew;
+    int *bidx, *bpar, bend[8];   /* place in the grid, and in the parent; ends of the parts of the band (setup_band) */
+    real *bw, *bold, *bnew;      /* weight of the parent's values; the values before and after its step */
     /* parent points covered by a nest (their own physics is skipped) */
     unsigned char *covered;
 
