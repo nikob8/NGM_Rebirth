@@ -77,6 +77,79 @@ static double rmse(NgmModel *A, NgmModel *B, int gi, int field, double *bias)
     return sqrt(s / w);
 }
 
+/* ---- pressure at stations: the obs.csv that tools/fetch_obs.py writes ---- */
+
+typedef struct { int hour; char name[16]; NgmObs o; } ObsLine;
+
+static int by_hour(const void *a, const void *b)
+{
+    const ObsLine *x = a, *y = b;
+    return x->hour != y->hour ? x->hour - y->hour : strcmp(x->name, y->name);
+}
+
+/* returns the number of lines, -1 if the file cannot be read */
+static int read_obs(const char *path, ObsLine **out)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return -1;
+    int n = 0, room = 0;
+    char line[256];
+    *out = 0;
+    while (fgets(line, sizeof line, fp)) {
+        ObsLine b;
+        memset(&b, 0, sizeof b);
+        if (sscanf(line, "%d,%15[^,],%lf,%lf,%lf,%lf,%d", &b.hour, b.name, &b.o.lat, &b.o.lon, &b.o.height, &b.o.p, &b.o.use) != 7) continue;
+        if (!(b.o.p > 300 && b.o.p < 1100 && b.o.lat > 0 && b.o.lat <= 90 && fabs(b.o.lon) <= 360)) continue;
+        b.o.p *= 100.0;
+        b.o.use = b.o.use ? NGM_OBS_USE : NGM_OBS_COMPARE;
+        if (n == room) {
+            room = room ? 2 * room : 4096;
+            ObsLine *more = realloc(*out, sizeof(ObsLine) * (size_t)room);
+            if (!more) { fclose(fp); free(*out); return -1; }
+            *out = more;
+        }
+        (*out)[n++] = b;
+    }
+    fclose(fp);
+    if (n) qsort(*out, (size_t)n, sizeof(ObsLine), by_hour);
+    return n;
+}
+
+/* the lines for this hour: assimilate them, or only compare if none is there to be used, and write down how it went */
+static int take_obs(NgmModel *M, const NgmAssim *as, ObsLine *line, int n, int hour, FILE *out, int quiet)
+{
+    int a = 0, b, use = 0, rc = 0;
+    while (a < n && line[a].hour < hour) a++;
+    for (b = a; b < n && line[b].hour == hour; b++) use += line[b].o.use == NGM_OBS_USE;
+    if (a == b) return 0;
+    NgmObs *o = malloc(sizeof(NgmObs) * (size_t)(b - a));
+    if (!o) return -1;
+    for (int i = a; i < b; i++) o[i - a] = line[i].o;
+    if (use) rc = ngm_assimilate(M, as, o, b - a);
+    else ngm_compare(M, o, b - a);
+    double s[2][2] = { { 0 } };       /* squares before and after, at the stations used and at the others */
+    int count[2] = { 0 };
+    for (int i = a; i < b; i++) {
+        const NgmObs *x = &o[i - a];
+        if (x->use == NGM_OBS_OUTSIDE) continue;
+        fprintf(out, "%d,%s,%.4f,%.4f,%.1f,%.1f,%.2f,%.3f,%.3f,%d\n", hour, line[i].name, x->lat, x->lon, x->height, x->zs,
+                0.01 * x->p, 0.01 * x->guess, 0.01 * x->analysis, x->use);
+        if (x->use == NGM_OBS_REJECTED) continue;
+        const int used = x->use == NGM_OBS_USE;
+        const double e0 = 1000 * log(x->p / x->guess), e1 = 1000 * log(x->p / x->analysis);
+        s[used][0] += e0 * e0; s[used][1] += e1 * e1; count[used]++;
+    }
+    fflush(out);
+    if (!quiet && use) {
+        printf("  +%3d h   %d stations assimilated: rms difference %.2f hPa before, %.2f after", hour, rc,
+               sqrt(s[1][0] / (count[1] + 1e-9)), sqrt(s[1][1] / (count[1] + 1e-9)));
+        if (count[0]) printf("; at %d stations held back %.2f before, %.2f after", count[0], sqrt(s[0][0] / count[0]), sqrt(s[0][1] / count[0]));
+        printf("\n");
+    }
+    free(o);
+    return rc;
+}
+
 static void write_status(const char *dir, const char *state, double hour, double total, double wall, const char *msg)
 {
     char path[1024], tmp[1040];
@@ -130,13 +203,20 @@ static void usage(void)
          "  --smooth-outer N original: 1 also smooths the hemispheric grid, which the NGM did not (default 0)\n"
          "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
+         "  --obs FILE       assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
+         "  --spread KM      how far a station's correction reaches (default 400)\n"
+         "  --insert H       hours over which the correction is fed in (default 3; 0 = at once)\n"
+         "  --errors G,O     standard errors of the first guess and of a station, hPa (default 0.4,0.25)\n"
+         "  --obs-wind N     1 (default) adds the wind that balances the correction, 0 does not\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
          "  --quiet          no progress lines\n");
 }
 
 int main(int argc, char **argv)
 {
-    const char *casedir = 0, *ideal = 0, *out = "runs/latest";
+    const char *casedir = 0, *ideal = 0, *out = "runs/latest", *obsfile = 0;
+    NgmAssim as;
+    ngm_assim_defaults(&as);
     double hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
     int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
@@ -177,11 +257,25 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--dt")) { dt = atof(v); i++; }
         else if (!strcmp(a, "--k4")) { k4 = atof(v); i++; }
         else if (!strcmp(a, "--rhcrit")) { rhcrit = atof(v); i++; }
+        else if (!strcmp(a, "--obs")) { obsfile = v; i++; }
+        else if (!strcmp(a, "--spread")) { as.spread = 1000.0 * atof(v); i++; }
+        else if (!strcmp(a, "--insert")) { as.hours = atof(v); i++; }
+        else if (!strcmp(a, "--obs-wind")) { as.wind = atoi(v); i++; }
+        else if (!strcmp(a, "--fade")) { as.fade = atof(v); i++; }
+        else if (!strcmp(a, "--errors")) {
+            if (sscanf(v, "%lf,%lf", &as.err_guess, &as.err_obs) != 2) { usage(); return 2; }
+            i++;
+        }
         else if (!strcmp(a, "--physics")) { physics = atoi(v); i++; }
         else { usage(); return 2; }
     }
     if (!casedir && !ideal) ideal = "moist";
     if (hours < 0 || hours > 24 * 30 || every <= 0) { fprintf(stderr, "bad --hours or --every\n"); return 2; }
+
+    if (obsfile && (numerics != NGM_NUM_MODERN || !(as.spread >= 5e4 && as.spread <= 3e6) || !(as.hours >= 0) || !(as.err_guess > 0) || !(as.err_obs > 0))) {
+        fprintf(stderr, "--obs goes with the modern numerics only; --spread must be 50 to 3000 km, and the errors more than 0\n");
+        return 2;
+    }
 
     NgmConfig c;
     if (layout < 0) layout = numerics == NGM_NUM_ORIGINAL ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE;
@@ -266,6 +360,19 @@ int main(int argc, char **argv)
     FILE *sc = casedir ? fopen(path, "w") : 0;
     if (sc) fprintf(sc, "hour,grid,mslp_rmse_hpa,mslp_persist_hpa,z500_rmse_m,z500_persist_m,z500_bias_m\n");
 
+    ObsLine *obs = 0;
+    int nobs = 0;
+    FILE *of = 0;
+    snprintf(path, sizeof path, "%s/obs.csv", out);
+    remove(path);
+    if (obsfile) {
+        nobs = read_obs(obsfile, &obs);
+        if (nobs < 0) { fprintf(stderr, "cannot read %s\n", obsfile); return 1; }
+        if (!(of = fopen(path, "w"))) { fprintf(stderr, "cannot write %s\n", path); return 1; }
+        fprintf(of, "hour,station,lat,lon,height_m,model_height_m,pressure_hpa,guess_hpa,analysis_hpa,use\n");
+        if (take_obs(M, &as, obs, nobs, 0, of, quiet) < 0) { fprintf(stderr, "the assimilation failed\n"); return 1; }
+    }
+
     const long per = (long)(every * 3600.0 / c.dt0 + 0.5);
     const long nout = (long)(hours / every + 0.5);
     double t0 = now();
@@ -279,7 +386,12 @@ int main(int argc, char **argv)
     if (casedir) { P = ngm_create(&c); ngm_init_analysis(P, &an.a); }
 
     for (long o = 1; o <= nout; o++) {
-        for (long s = 0; s < per && !M->blown && !verify_only; s++) ngm_step(M);
+        for (long s = 0; s < per && !M->blown && !verify_only; s++) {
+            ngm_step(M);
+            const double h = M->time / 3600.0;
+            if (of && !M->blown && fabs(h - floor(h + 0.5)) < 0.5 * c.dt0 / 3600.0 - 1e-6 &&
+                take_obs(M, &as, obs, nobs, (int)floor(h + 0.5), of, quiet) < 0) { fprintf(stderr, "the assimilation failed\n"); return 1; }
+        }
         int hr = (int)(o * every + 0.5);
         if (M->blown) {
             write_status(out, "failed", hr, hours, now() - t0, "the integration became unstable");
@@ -310,6 +422,7 @@ int main(int argc, char **argv)
         fflush(stdout);
     }
     if (sc) fclose(sc);
+    if (of) fclose(of);
     if (!quiet) printf("done in %.1f s\n", now() - t0);
     return 0;
 }

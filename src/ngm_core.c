@@ -378,6 +378,7 @@ void ngm_destroy(NgmModel *M)
         if (g->ud) ngm_lw_free(g);
     }
     ngm_rk_free(M);
+    ngm_assim_free(M);
     free(M);
 #else
     (void)M;
@@ -660,6 +661,7 @@ static void step_grid(NgmModel *M, NgmGrid *g)
         if (g->qi) ngm_drift(M, g);
         ngm_physics(M, g);
     }
+    if (M->inc) ngm_feed_in(M, g, g->dt);
     if (g->parent < 0) equator_bc(M, g);
     else nest_bc(M, g, 1.0, 1);
     g->time += g->dt;

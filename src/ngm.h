@@ -230,7 +230,31 @@ typedef struct {
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
     struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
+    struct NgmIncrement *inc;   /* the correction that observations have asked for (ngm_assim.c), else 0 */
 } NgmModel;
+
+/* pressure measured at stations, for ngm_assimilate */
+#define NGM_OBS_COMPARE  0      /* only compared with                             */
+#define NGM_OBS_USE      1      /* used                                           */
+#define NGM_OBS_REJECTED 2      /* was to be used, but does not fit its neighbours */
+#define NGM_OBS_OUTSIDE  3      /* the nested grids do not reach it               */
+typedef struct {
+    double lat, lon, height, p; /* degrees, m, and the pressure there (Pa)        */
+    int    use;                 /* NGM_OBS_*                                      */
+    double zs, guess, analysis; /* filled in: the model's ground there (m), and its pressure at the station before and after (Pa) */
+} NgmObs;
+
+/* what the optimum interpolation takes for granted; errors are of the logarithm of pressure, in thousandths,
+ * which is as good as hPa at sea level */
+typedef struct {
+    double spread;              /* distance at which the errors of the first guess are half alike (m) */
+    double err_guess, err_obs;  /* standard errors of the first guess and of a station       */
+    double err_height;          /* and what a station's adds for every metre between its height and the model's ground */
+    double reject;              /* stations further off what their neighbours say than this many standard errors are left out */
+    double hours;               /* the correction is fed in evenly over this time; 0: at once */
+    int    wind;                /* 1: with the wind that balances it, 0: pressure alone      */
+    double fade;                /* how fast it fades with height: as sigma to this power      */
+} NgmAssim;
 
 /* lat-lon pressure-level analysis handed to ngm_init_analysis */
 typedef struct {
@@ -351,7 +375,15 @@ void   ngm_rad_longwave(int n, const double *pi, const double *p, const double *
 double ngm_rad_solar(int n, const double *pi, const double *T, const double *q, const double *ozone, const double *tau,
                      double cover, double w0, double s0, double mu, double adir, double adif, double *absd);
 
+/* observations (ngm_assim.c) */
+void   ngm_assim_defaults(NgmAssim *a);
+void   ngm_assim_free(NgmModel *M);
+void   ngm_compare(NgmModel *M, NgmObs *o, int n);                         /* fills in what the model has at the stations */
+int    ngm_assimilate(NgmModel *M, const NgmAssim *a, NgmObs *o, int n);   /* the number of stations used, -1 if out of memory */
+void   ngm_feed_in(NgmModel *M, NgmGrid *g, double dt);                    /* the share of the correction for dt seconds */
+
 /* diagnostics */
+double ngm_pressure_at(NgmModel *M, const NgmGrid *g, size_t ij, double z);  /* pressure of a column at height z (m), after ngm_hydrostatic */
 void   ngm_diag(NgmModel *M, int grid, int field, float *out);
 void   ngm_stats(NgmModel *M, int grid, double *psmin, double *psmax, double *vmax, double *mass);
 const char *ngm_field_name(int field);

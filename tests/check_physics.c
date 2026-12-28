@@ -1,7 +1,8 @@
 /*
  * check_physics.c - the original package against published numbers, and what it must conserve;
  *                   what the modern package must conserve as it makes rain and snow; the types
- *                   of precipitation in textbook columns of air; the mountains
+ *                   of precipitation in textbook columns of air; the mountains; the start from an
+ *                   analysis; the assimilation of station pressures
  *
  *   make check
  *
@@ -540,6 +541,101 @@ static void check_start(void)
     ngm_destroy(O[1]);
 }
 
+/* ------------------------------------------------------------------ */
+/* station pressures                                                   */
+/* ------------------------------------------------------------------ */
+
+static NgmModel *still_air(void)
+{
+    NgmConfig cfg;
+    ngm_default_config(&cfg, NGM_LAYOUT_1991);
+    cfg.physics = 0;
+    NgmModel *M = ngm_create(&cfg);
+    if (M) ngm_init_rest(M, 0.0);
+    return M;
+}
+
+/* n stations at a place, off thousandths away from what the model has there */
+static void station(NgmModel *M, NgmObs *o, double lat, double lon, double off)
+{
+    memset(o, 0, sizeof *o);
+    o->lat = lat; o->lon = lon; o->height = 0; o->p = 1e5;
+    ngm_compare(M, o, 1);
+    o->p = o->guess * exp(0.001 * off);
+    o->use = NGM_OBS_USE;
+}
+
+/* the model's pressure at a station, in thousandths off what it was when station() looked */
+static double moved(NgmModel *M, const NgmObs *o, double off)
+{
+    NgmObs now = *o;
+    ngm_compare(M, &now, 1);
+    return 1000 * log(now.guess / o->p) + off;
+}
+
+static void check_assimilation(void)
+{
+    puts("\nStation pressures (optimum interpolation), in air at rest; what the formulas give in brackets");
+    NgmAssim a;
+    ngm_assim_defaults(&a);
+    a.err_guess = 1.0; a.err_obs = 0.5; a.err_height = 0; a.hours = 0;
+    NgmObs o[8];
+    NgmModel *M = still_air();
+    if (!M) { puts("  no model"); failures++; return; }
+
+    /* one station; a second one, only compared with, where half of the correction is to be left */
+    const double north = 1.0 / (NGM_AE * NGM_D2R);
+    station(M, &o[0], 40, -95, -2);
+    station(M, &o[1], 40 + a.spread * north, -95, 0);
+    o[1].use = NGM_OBS_COMPARE;
+    ngm_assimilate(M, &a, o, 2);
+    printf("  one station, 2 hPa lower: %.3f [-1.600] there, %.3f [-0.800] %.0f km away", 1000 * log(o[0].analysis / o[0].guess),
+           1000 * log(o[1].analysis / o[1].guess), 1e-3 * a.spread);
+    verdict(fabs(1000 * log(o[0].analysis / o[0].guess) + 1.6) < 1e-6 && fabs(1000 * log(o[1].analysis / o[1].guess) + 0.8) < 2e-3);
+    printf("  put into the model: %.3f and %.3f", moved(M, &o[0], -2), moved(M, &o[1], 0));
+    verdict(fabs(moved(M, &o[0], -2) + 1.6) < 0.05 && fabs(moved(M, &o[1], 0) + 0.8) < 0.01);
+
+    /* does it last?  the same correction without the wind for comparison */
+    double left[2];
+    for (int wind = 1; wind >= 0; wind--) {
+        if (!wind) {
+            ngm_destroy(M);
+            if (!(M = still_air())) { puts("  no model"); failures++; return; }
+            station(M, &o[0], 40, -95, -2);
+            a.wind = 0;
+            ngm_assimilate(M, &a, o, 1);
+        }
+        while (M->time < 3 * 3600.0 - 1) ngm_step(M);
+        left[wind] = moved(M, &o[0], -2) / -1.6;
+    }
+    printf("  left after 3 hours: %.0f%% with the wind that balances it, %.0f%% without", 100 * left[1], 100 * left[0]);
+    verdict(left[1] > 0.85 && left[1] < 1.15 && left[0] < 0.6);
+    ngm_destroy(M);
+    a.wind = 1;
+
+    /* two stations side by side count as one that is right more often; fed in little by little it is the same correction */
+    if (!(M = still_air())) { puts("  no model"); failures++; return; }
+    for (int i = 0; i < 2; i++) station(M, &o[i], 40, -95, -2);
+    a.hours = 1.0;
+    ngm_assimilate(M, &a, o, 2);
+    printf("  two stations at one place: %.3f [-1.778]", 1000 * log(o[0].analysis / o[0].guess));
+    verdict(fabs(1000 * log(o[0].analysis / o[0].guess) + 2.0 / 1.125) < 1e-6);
+    const double before = moved(M, &o[0], -2);
+    for (int gi = 0; gi < M->ngrids; gi++)
+        for (NgmGrid *g = &M->g[gi]; g->time < 7200; g->time += g->dt) ngm_feed_in(M, g, g->dt);
+    printf("  fed in over an hour: %.3f at the start, %.3f after two hours", before, moved(M, &o[0], -2));
+    verdict(fabs(before) < 1e-6 && fabs(moved(M, &o[0], -2) + 2.0 / 1.125) < 0.05);
+    ngm_destroy(M);
+
+    /* a barometer that is wrong among some that are right */
+    if (!(M = still_air())) { puts("  no model"); failures++; return; }
+    for (int i = 0; i < 8; i++) station(M, &o[i], 38 + i % 4, -97 + 3 * (i / 4), i == 5 ? 8 : 0.5);
+    const int used = ngm_assimilate(M, &a, o, 8);
+    printf("  one of eight 7.5 hPa off the others: %d [7] used, the wrong one %s", used, o[5].use == NGM_OBS_REJECTED ? "left out" : "not left out");
+    verdict(used == 7 && o[5].use == NGM_OBS_REJECTED);
+    ngm_destroy(M);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -551,6 +647,7 @@ int main(void)
     check_types();
     check_terrain();
     check_start();
+    check_assimilation();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }
