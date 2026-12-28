@@ -73,6 +73,23 @@ static double height_at(const Col *c, double P)
     return (phi + f * (phi_of(c, k + 1) - phi) + bend) / NGM_G;
 }
 
+/* pressure at height z: read off the layers above the ground, and below it as sea-level pressure is */
+double ngm_pressure_at(NgmModel *M, const NgmGrid *g, size_t ij, double z)
+{
+    const Col c = { M, g, ij, (size_t)g->nx * g->ny, g->ps[ij], g->phis[ij] / NGM_G };
+    if (z <= c.zs) {
+        double pn, Tn = near_ground(&c, &pn), Ts = Tn * pow(c.ps / pn, RGAM);
+        return c.ps * pow(1.0 + LAPSE * (c.zs - z) / Ts, 1.0 / RGAM);
+    }
+    double lp0 = log(c.ps), z0 = c.zs;
+    for (int k = M->nz - 1; k >= 0; k--) {
+        const double lp1 = log(p_of(&c, k)), z1 = phi_of(&c, k) / NGM_G;
+        if (z <= z1 || k == 0) return exp(lp0 + (z - z0) / (z1 - z0) * (lp1 - lp0));
+        lp0 = lp1; z0 = z1;
+    }
+    return c.ps;
+}
+
 /* interpolate a layer quantity to pressure P (linear in ln p, held constant outside) */
 static double layer_at(const Col *c, const real *x, double P)
 {
