@@ -1,6 +1,6 @@
 /*
- * ngm_rk.c - the modern numerics: fourth-order centred differences in the horizontal, second-order in the
- * vertical, three-stage Runge-Kutta steps, and a fourth-order filter once per step.
+ * ngm_rk.c - the modern numerics: fourth-order centred differences in the horizontal, third-order upstream ones
+ * in the vertical, three-stage Runge-Kutta steps, and a fourth-order filter once per step.
  *
  * Every stage first carries pressure, temperature and moisture on, and then pushes the wind with the pressure
  * force of a mix of their values before and after ("forward-backward").  That keeps gravity waves, which limit
@@ -98,7 +98,7 @@ void ngm_rk_free(NgmModel *M)
     free(M->work);
 }
 
-/* what the pressure force and the filter need to know of the surface pressure */
+/* the reference atmosphere and other functions of the surface pressure */
 static void columns(const NgmModel *M, const NgmGrid *g, const real *ps)
 {
     struct NgmWork *W = M->work;
@@ -127,7 +127,16 @@ static void columns(const NgmModel *M, const NgmGrid *g, const real *ps)
 #define DX(f) (W1 * ((f)[i + 1] - (f)[i - 1]) - W2 * ((f)[i + 2] - (f)[i - 2]))
 #define DY(f) (W1 * ((f)[i + nx] - (f)[i - nx]) - W2 * ((f)[i + 2 * nx] - (f)[i - 2 * nx]))
 
-/* The first half of a stage, rows ja to jb - 1 of: out = start + dt * (all but the pressure force, at in) */
+/* The first half of a stage, rows ja to jb - 1 of: out = start + dt * (all but the pressure force, at in).
+ *
+ * In the vertical, half of the difference across an interface counts for the layer above it and half for the one below,
+ * as in a centred scheme.  For the layer that the air flows into, a sixth of the third difference around the interface
+ * is taken off.  That makes the scheme third-order and lets it lean upstream, which keeps it smooth.  The interfaces next
+ * to the top and to the ground have no room for a third difference.  Centred differences would run away there under
+ * steady ascent or descent, so these two lean fully upstream.
+ *
+ * To lean upstream is to smooth, and air that is merely layered as usual should not be smoothed.  So with the potential
+ * temperature all this acts on the departure from the reference atmosphere only. */
 static void carry(const NgmModel *M, const NgmGrid *g, const Stage *start, const Stage *in, const Stage *out,
                   double dt, int ja, int jb, float *room)
 {
@@ -135,7 +144,7 @@ static void carry(const NgmModel *M, const NgmGrid *g, const Stage *start, const
     const size_t n2 = (size_t)nx * g->ny, o = (size_t)ja * nx, lo = o - 2 * nx;      /* lo: two rows further out */
     const float rdx = (float)(1.0 / g->dx), adt = (float)dt;
     float *div = room, *sum = div + (size_t)nz * n, *top = sum + n, *bot = top + n, *us = bot + n, *vs = us + wide, *pm = vs + wide;
-    float *a = pm + wide, *b = a + nx, *mu = b + nx, *mv = mu + nx, *fs = mv + nx;
+    float *a = pm + wide, *b = a + nx, *a3 = b + nx, *b3 = a3 + nx, *mu = b3 + nx, *mv = mu + nx, *fs = mv + nx;
 
     {
         const real *p = in->ps + lo, *rm = g->rmap + lo;
@@ -172,28 +181,54 @@ static void carry(const NgmModel *M, const NgmGrid *g, const Stage *start, const
         } else memset(top, 0, sizeof(float) * n);
         if (g->sdot && dt > 0.9 * g->dt) memcpy(g->sdot + ok + o, top, sizeof(float) * n);     /* the last stage: for ngm_moist.c */
 
-        const float rds = (float)(0.5 / M->dsig[k]), wt = (float)M->upw[k], wb = (float)M->upw[k + 1];
-        const long up = k > 0 ? -(long)n2 : 0, dn = k < nz - 1 ? (long)n2 : 0;
+        const float rds = (float)(0.5 / M->dsig[k]);
+        /* are there two layers on either side of the interface above, and of the one below? */
+        const float ct = k >= 2 && k <= nz - 2, cb = k >= 1 && k <= nz - 3;
+        const long up = k > 0 ? -(long)n2 : 0, dn = k < nz - 1 ? (long)n2 : 0, up2 = k > 1 ? 2 * up : up, dn2 = k < nz - 2 ? 2 * dn : dn;
+        /* differences and third differences of the reference atmosphere, for the factors tr0 and tr1 */
+        float rb[2], rt[2], rb3[2], rt3[2];
+        for (int m = 0; m < 2; m++) {
+            double r[5];
+            for (int l = 0; l < 5; l++) {
+                const int kk = k + l - 2 < 0 ? 0 : (k + l - 2 > nz - 1 ? nz - 1 : k + l - 2);
+                r[l] = (m ? M->sg1[kk] : 1.0) / M->ck[kk];
+            }
+            rb[m] = (float)(r[3] - r[2]);
+            rt[m] = (float)(r[2] - r[1]);
+            rb3[m] = (float)(r[4] - 3 * (r[3] - r[2]) - r[1]);
+            rt3[m] = (float)(r[3] - 3 * (r[2] - r[1]) - r[0]);
+        }
         for (int j = 0; j < rows; j++) {
             const size_t oj = o + j * nx;
-            const float *x[4], *s[4], *u = in->x[0] + ok + oj, *v = in->x[1] + ok + oj;
+            const float *x[4], *s[4], *u = in->x[0] + ok + oj, *v = in->x[1] + ok + oj, *tr0 = M->work->tr0 + oj, *tr1 = M->work->tr1 + oj;
             const float *m = g->fm + oj, *cor = g->fcor + oj, *mx = g->fmx + oj, *my = g->fmy + oj, *pt = top + j * nx, *pb = bot + j * nx;
             const real *p = in->ps + oj;
             float *z[4];
             for (int f = 0; f < 4; f++) { x[f] = in->x[f] + ok + oj; s[f] = start->x[f] + ok + oj; z[f] = out->x[f] + ok + oj; }
             ROW for (int i = 2; i < nx - 2; i++) {
                 const float c = adt * rds / (float)p[i], am = adt * rdx * m[i];
-                /* vertical advection, weighted towards the upstream side of each interface */
-                a[i] = c * (pb[i] - wb * __builtin_fabsf(pb[i]));
-                b[i] = c * (pt[i] + wt * __builtin_fabsf(pt[i]));
+                const float below = c * __builtin_fabsf(pb[i]), above = c * __builtin_fabsf(pt[i]);
+                a[i] = c * pb[i] - (1 - cb) * below;
+                b[i] = c * pt[i] + (1 - ct) * above;
+                a3[i] = cb * (1.0f / 6) * (c * pb[i] - below);
+                b3[i] = ct * (1.0f / 6) * (c * pt[i] + above);
                 mu[i] = am * u[i];
                 mv[i] = am * v[i];
                 fs[i] = adt * (cor[i] + u[i] * my[i] - v[i] * mx[i]);
             }
-#define ADVECT(f) (mu[i] * DX(f) + mv[i] * DY(f) + a[i] * ((f)[i + dn] - (f)[i]) + b[i] * ((f)[i] - (f)[i + up]))
+#define ADVECT(f) (mu[i] * DX(f) + mv[i] * DY(f) + a[i] * ((f)[i + dn] - (f)[i]) + b[i] * ((f)[i] - (f)[i + up]) \
+                   - a3[i] * ((f)[i + dn2] - 3 * ((f)[i + dn] - (f)[i]) - (f)[i + up]) \
+                   - b3[i] * ((f)[i + dn] - 3 * ((f)[i] - (f)[i + up]) - (f)[i + up2]))
             ROW for (int i = 2; i < nx - 2; i++) z[0][i] = s[0][i] + (fs[i] * v[i] - ADVECT(u));
             ROW for (int i = 2; i < nx - 2; i++) z[1][i] = s[1][i] - (fs[i] * u[i] + ADVECT(v));
-            ROW for (int i = 2; i < nx - 2; i++) z[2][i] = s[2][i] - ADVECT(x[2]);
+            ROW for (int i = 2; i < nx - 2; i++) {
+                /* what of this is the reference atmosphere's and has to be left out */
+                const float c = adt * rds / (float)p[i];
+                const float layered = (1 - ct) * c * __builtin_fabsf(pt[i]) * (tr0[i] * rt[0] + tr1[i] * rt[1])
+                                      - (1 - cb) * c * __builtin_fabsf(pb[i]) * (tr0[i] * rb[0] + tr1[i] * rb[1])
+                                      - a3[i] * (tr0[i] * rb3[0] + tr1[i] * rb3[1]) - b3[i] * (tr0[i] * rt3[0] + tr1[i] * rt3[1]);
+                z[2][i] = s[2][i] - (ADVECT(x[2]) - layered);
+            }
             ROW for (int i = 2; i < nx - 2; i++) z[3][i] = s[3][i] - ADVECT(x[3]);
         }
         float *swap = top; top = bot; bot = swap;
@@ -469,6 +504,7 @@ void ngm_rk_step(NgmModel *M, NgmGrid *g)
             float *y = s0->x[f] + k * n2;
             ROW for (size_t i = 0; i < n2; i++) y[i] = (float)x[i];
         }
+    columns(M, g, s0->ps);
     stage(M, g, s0, s0, s1, 1.0 / 3, mix[0]);
     stage(M, g, s0, s1, s2, 1.0 / 2, mix[1]);
     stage(M, g, s0, s2, s1, 1.0, mix[2]);

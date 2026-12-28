@@ -2,6 +2,7 @@
  * ngm_phys.c - column physics of the kind the NGM carried
  *
  *   surface fluxes         bulk aerodynamic, stability dependent (Louis 1979)
+ *   mountains              the drag of those within a grid square (ngm_drag.c)
  *   vertical mixing        K-theory, Richardson-number dependent, capped
  *   ground temperature     surface energy balance with a diurnal cycle
  *   radiation              simple solar and longwave with diagnosed cloud
@@ -91,27 +92,30 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
             const float cosz = most(g->fsun[ij] * sd + g->fsunc[ij] * cc - g->fsuns[ij] * cs, 0);
             sunlit[i] = (1 - (float)g->alb[ij]) * s0 * cosz * (0.60f + 0.20f * cosz) * (1 - 0.60f * cl[i]) * (1 - 0.45f * cm[i]) * (1 - 0.20f * ch[i]);
             const float qb = q[kb][i], Tb = T[kb][i], e = qb * P(kb) / ((float)NGM_EPS + 0.378f * qb) * 0.01f;      /* vapour pressure, hPa */
-            const float clear = least(1.24f * exp1(log1(e / Tb + 1e-6f) * (1.0f / 7)), 0.95f);
+            /* how much a clear sky radiates (Prata 1996), which holds in the cold, dry air of the winter too */
+            const float w = 46.5f * e / Tb, clear = 1 - (1 + w) * exp1(-__builtin_sqrtf(1.2f + 3 * w));
             const float cover = 0.9f * cl[i] + (1 - cl[i]) * (0.6f * cm[i] + (1 - cm[i]) * 0.2f * ch[i]);
             skylit[i] = (float)NGM_SIGSB * Tb * Tb * Tb * Tb * (clear + (1 - clear) * cover);
-            warm[i] = 0.11f * s0 * cosz * G / (CP * 0.8f * ps[i]);
+            warm[i] = 0.18f * s0 * cosz * G / (CP * 0.8f * ps[i]);
         }
-        /* tropospheric heating rates: longwave cooling and solar absorption.
-         * cooling is weaker in cold, dry air: 0.6 K/day at 230 K rising to 1.6 K/day at 290 K */
+        /* what the air of the troposphere loses by longwave radiation, and the 18% of the sunlight that it takes up.
+         * Cold, dry air loses less: 1.0 K/day at 230 K, rising to 1.8 K/day at 290 K */
         for (int k = 0; k < nz; k++) {
             const float w = dt * (sf[k] > 0.25f ? 1 : (sf[k] < 0.10f ? 0 : (sf[k] - 0.10f) / 0.15f));
-            EACH T[k][i] += w * (warm[i] - (0.6f + least(most((T[k][i] - 230) * (1.0f / 60), 0), 1)) * (1.0f / 86400));
+            EACH T[k][i] += w * (warm[i] - (1.0f + least(most((T[k][i] - 230) * (0.8f / 60), 0), 0.8f)) * (1.0f / 86400));
         }
     }
 
+    if (phys & NGM_PHYS_SURFACE) ngm_mountain_drag(M, g, at, n, dt, ps, z, T, q, ex, u, v);
+
     /* ---- surface exchange and vertical mixing ---- */
     if (phys & (NGM_PHYS_SURFACE | NGM_PHYS_VDIFF)) {
-        Row cond[NZ], thv[NZ];         /* conductance (Pa/s) at the interface below layer k */
+        Row cond[NZ], conw[NZ], thv[NZ];        /* conductance (Pa/s) at the interface below layer k, for heat and moisture and for the wind */
         Row cs_m, cs_h, cs_q, ths, qss, solid;
         for (int k = 0; k < nz; k++) EACH thv[k][i] = TV(k) / ex[k][i];
         for (int k = 0; k < kb; k++) {
             const float si = (float)M->sigh[k + 1], rds = 1 / (sf[k + 1] - sf[k]);
-            if (!(phys & NGM_PHYS_VDIFF)) { EACH cond[k][i] = 0; continue; }
+            if (!(phys & NGM_PHYS_VDIFF)) { EACH cond[k][i] = conw[k][i] = 0; continue; }
             EACH {
                 const float rdz = 1 / (z[k][i] - z[k + 1][i]), du = u[k][i] - u[k + 1][i], dv = v[k][i] - v[k + 1][i];
                 const float sh2 = (du * du + dv * dv) * rdz * rdz + 1e-7f;
@@ -121,6 +125,7 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
                 const float kd = least(l * l * __builtin_sqrtf(sh2) * f, 50) + 0.05f;       /* the NGM's cap on the exchange coefficient */
                 const float rho = si * ps[i] / (RD * 0.5f * (T[k][i] + T[k + 1][i]));
                 cond[k][i] = rho * rho * G * G * kd * rds / ps[i];
+                conw[k][i] = cond[k][i] * least(1 + 2.1f * most(ri, 0), 4);    /* stable air passes on wind more easily than heat (Hong and Pan 1996) */
             }
         }
         /* surface layer */
@@ -141,41 +146,48 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
             const float rough = (float)g->z0[at[i]], z0 = solid[i] > 0 ? rough : 0.0144f / G * cn * cn * V * V + 1.5e-5f;
             const float lz = 0.4f / log1(zl / z0);
             cn = lz * lz;
-            const float s = 9.4f * cn * __builtin_sqrtf(zl / z0 * most(-rib, 0)), r = 1 + 4.7f * most(rib, 0), calm = most(1 / (r * r), 0.03f);
-            const float fm = rib < 0 ? 1 - 9.4f * rib / (1 + 7.4f * s) : calm, fh = rib < 0 ? 1 - 9.4f * rib / (1 + 5.3f * s) : calm;
+            const float s = 9.4f * cn * __builtin_sqrtf(zl / z0 * most(-rib, 0)), rs = most(rib, 0), r = 1 + 4.7f * rs;
+            /* in still air the drag on the wind lasts longer than the exchange of heat (Louis et al. 1982) */
+            const float fm = rib < 0 ? 1 - 9.4f * rib / (1 + 7.4f * s) : 1 / (1 + 10 * rs / __builtin_sqrtf(1 + 5 * rs));
+            const float fh = rib < 0 ? 1 - 9.4f * rib / (1 + 5.3f * s) : most(1 / (r * r), 0.03f);
             const float c = P(kb) / (RD * T[kb][i]) * G * cn * V;
             cs_m[i] = c * fm;
-            cs_h[i] = c * fh / 0.74f;
+            /* the roughness of land and ice for heat and moisture is a tenth of that for the wind */
+            const float lh = solid[i] > 0 ? 0.4f / (0.4f / lz + 2.302585f) : lz;
+            cs_h[i] = c * fh / 0.74f * lh / lz;
             const float wet = (float)g->wet[at[i]];
             cs_q[i] = cs_h[i] * (qss[i] < qb ? 1 : wet);      /* dew or frost forms freely */
         }
         /* original numerics: the winds live on staggered points and are mixed there
          * (friction_tendency in ngm_lw.c), with these exchange coefficients */
         if (g->cmix) {
-            for (int k = 0; k < kb; k++) for (int i = 0; i < n; i++) g->cmix[(size_t)k * n2 + at[i]] = cond[k][i];
+            for (int k = 0; k < kb; k++) for (int i = 0; i < n; i++) g->cmix[(size_t)k * n2 + at[i]] = conw[k][i];
             for (int i = 0; i < n; i++) g->cmix[(size_t)kb * n2 + at[i]] = cs_m[i];
         }
-        /* implicit solve for u, v, potential temperature and humidity, which differ in the lowest layer only */
+        /* implicit solve, for the two winds and then for potential temperature and humidity: the two of a pair differ in
+         * the lowest layer only */
         for (int k = 0; k < nz; k++) EACH T[k][i] /= ex[k][i];
-        Row *x[4] = { u, v, T, q }, cp[NZ];
-        for (int k = 0; k < kb; k++) {
-            const float m = ds[k] * rdt;
-            const int a = k > 0;
-            EACH {
-                const float up = a ? cond[k - a][i] : 0, w = 1 / (m * ps[i] + cond[k][i] + up * (1 - (a ? cp[k - a][i] : 0)));
-                cp[k][i] = cond[k][i] * w;
-                u[k][i] = (m * ps[i] * u[k][i] + up * u[k - a][i]) * w;
-                v[k][i] = (m * ps[i] * v[k][i] + up * v[k - a][i]) * w;
-                T[k][i] = (m * ps[i] * T[k][i] + up * T[k - a][i]) * w;
-                q[k][i] = (m * ps[i] * q[k][i] + up * q[k - a][i]) * w;
+        for (int pair = 0; pair < 2; pair++) {
+            Row *x[2] = { pair ? T : u, pair ? q : v }, *con = pair ? cond : conw, cp[NZ];
+            const float *c[2] = { pair ? cs_h : cs_m, pair ? cs_q : cs_m }, *xs[2] = { ths, qss }, still = (float)pair;
+            for (int k = 0; k < kb; k++) {
+                const float m = ds[k] * rdt;
+                const int a = k > 0;
+                Row *y0 = x[0], *y1 = x[1];
+                EACH {
+                    const float up = a ? con[k - a][i] : 0, w = 1 / (m * ps[i] + con[k][i] + up * (1 - (a ? cp[k - a][i] : 0)));
+                    cp[k][i] = con[k][i] * w;
+                    y0[k][i] = (m * ps[i] * y0[k][i] + up * y0[k - a][i]) * w;
+                    y1[k][i] = (m * ps[i] * y1[k][i] + up * y1[k - a][i]) * w;
+                }
             }
-        }
-        for (int f = 0; f < 4; f++) {
-            const float *c = f < 2 ? cs_m : (f == 2 ? cs_h : cs_q), *xs = f == 2 ? ths : qss, still = f < 2 ? 0 : 1, m = ds[kb] * rdt;
-            Row *y = x[f];
-            EACH y[kb][i] = (m * ps[i] * y[kb][i] + cond[kb - 1][i] * y[kb - 1][i] + still * c[i] * xs[i]) /
-                            (m * ps[i] + c[i] + cond[kb - 1][i] * (1 - cp[kb - 1][i]));
-            for (int k = kb - 1; k >= 0; k--) EACH y[k][i] += cp[k][i] * y[k + 1][i];
+            for (int f = 0; f < 2; f++) {
+                Row *y = x[f];
+                const float *cs = c[f], *ys = xs[f], m = ds[kb] * rdt;
+                EACH y[kb][i] = (m * ps[i] * y[kb][i] + con[kb - 1][i] * y[kb - 1][i] + still * cs[i] * ys[i]) /
+                                (m * ps[i] + cs[i] + con[kb - 1][i] * (1 - cp[kb - 1][i]));
+                for (int k = kb - 1; k >= 0; k--) EACH y[k][i] += cp[k][i] * y[k + 1][i];
+            }
         }
         for (int k = 0; k < nz; k++) EACH { T[k][i] *= ex[k][i]; q[k][i] = most(q[k][i], 0); }
 
@@ -187,7 +199,7 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
             const float net = sunlit[i] + skylit[i] - sb * t - shf - lhf - wd * cg * (float)(g->tg[ij] - g->tdeep[ij]);
             const float step = dt * net / (cg + dt * (4 * sb + CP * cs_h[i] / G + wd * cg));
             double now = g->tg[ij] + (solid[i] > 0 && (phys & NGM_PHYS_RADIATION) ? step : 0);
-            if (solid[i] > 0 && g->alb[ij] > 0.5 && now > 273.15) now = 273.15;      /* snow and ice cannot warm past melting */
+            if (solid[i] > 0 && g->alb[ij] > 0.5 && now > 273.15) now = 273.15;      /* snow and ice cannot warm past melting, trees above snow can */
             g->tg[ij] = now;
             g->shf[ij] = shf;
             g->lhf[ij] = lhf;

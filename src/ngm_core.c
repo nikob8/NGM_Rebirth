@@ -93,15 +93,22 @@ void ngm_default_config(NgmConfig *c, int layout)
         c->ngrids = 2;
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
         c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
-    } else if (layout == NGM_LAYOUT_FINE) {
-        /* this project's own, with every grid twice as fine as in 1985: A (181.5 km, hemispheric), B (90.75 km),
-         * which is the inner grid of 1991, and C (45.4 km), which fills the grid C of 1985 but for its edges */
+    } else if (layout == NGM_LAYOUT_FINE || layout == NGM_LAYOUT_2026) {
+        /* this project's own, with every grid twice as fine as in 1985: A (181.5 km, hemispheric), B (90.75 km) and
+         * C (45.4 km).  At first B was the inner grid of 1991, and C filled the one of 1985 but for its edges */
         c->dx0 = 181509.28;
         c->ipole = 72; c->jpole = 72;
         c->ngrids = 3;
         c->gs[0] = (NgmGridSpec){ 145, 145, -1, 0, 0 };
         c->gs[1] = (NgmGridSpec){ 149, 115, 0, 39, 17 };
         c->gs[2] = (NgmGridSpec){ 149, 145, 1, 37, 17 };
+        if (layout == NGM_LAYOUT_FINE) {
+            /* C ends at the pole now, and B well beyond it.  With the edges of both on the steep coast of northern
+             * Greenland, and so close together that one grid's boundary rows were the next one's, the pressure there
+             * fell by 5 to 10 hPa too much in two days */
+            c->gs[1].ny = 131;
+            c->gs[2] = (NgmGridSpec){ 273, 205, 1, 6, 8 };
+        }
     } else {
         /* 1985-1991 configuration: A (363 km, hemispheric), B (181.5 km), C (90.75 km) */
         c->dx0 = 363018.56;
@@ -298,17 +305,6 @@ NgmModel *ngm_create(const NgmConfig *c)
         M->sigf[k] = pow(M->ck[k], 1.0 / NGM_KAPPA);
         M->sg1[k] = pow(M->sigf[k], NGM_GAM1);
     }
-    /* Upstream weighting of vertical advection at each interface (0 centred, 1 fully
-     * upstream).  The layers next to the ground and the model top exchange air through
-     * one face only, and centred differences there run away under steady ascent or
-     * descent, so those two interfaces are fully upstream. */
-    for (int k = 0; k <= nz; k++) M->upw[k] = 0.25;
-    M->upw[1] = M->upw[nz - 1] = 1.0;
-    if (nz > 4) M->upw[2] = M->upw[nz - 2] = 0.5;
-    M->upw[0] = M->upw[nz] = 0.0;
-    /* the original numerics are centred in the vertical throughout */
-    if (c->numerics == NGM_NUM_ORIGINAL)
-        for (int k = 0; k <= nz; k++) M->upw[k] = 0.0;
     M->nf = c->numerics == NGM_NUM_MODERN && c->package == NGM_PKG_MODERN ? 5 : 4;
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
@@ -340,6 +336,7 @@ NgmModel *ngm_create(const NgmConfig *c)
         if (c->package == NGM_PKG_ORIGINAL) { g->radh = ralloc(n3); g->swnet = ralloc(n2); g->lwdn = ralloc(n2); }
         g->wf = ralloc(n2 * (nz + 1));
         if (M->nf > 4) { g->qi = ralloc(n3); g->sdot = (float *)calloc(n3 + n2, sizeof(float)); }
+        if (c->package == NGM_PKG_MODERN) g->hills = (float *)calloc(n2, sizeof(float));
         g->covered = (unsigned char *)calloc(n2, 1);
         setup_geometry(M, g);
         if (s->parent < 0) setup_equator(M, g);
@@ -373,7 +370,7 @@ void ngm_destroy(NgmModel *M)
                       g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bw, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
         free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bpar); free(g->covered);
-        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->sdot };
+        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->hills, g->sdot };
         for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
         free(g->col);
         if (g->ud) ngm_lw_free(g);
@@ -686,12 +683,98 @@ static void advance(NgmModel *M, int gi)
     if (g->parent < 0 && g->nchild) equator_bc(M, g);
 }
 
+/* The mean pressure on the ground of the hemisphere.  With an equator that no air can cross it has to stay as it is, but the
+ * modern numerics let some 0.2 hPa a day slip away. */
+static double mean_pressure(const NgmGrid *g)
+{
+    double sum = 0, area = 0;
+    for (int j = 2; j < g->ny - 2; j++)
+        for (int i = 2; i < g->nx - 2; i++) {
+            const size_t ij = (size_t)j * g->nx + i;
+            if (g->isghost[ij]) continue;
+            sum += g->ps[ij] / g->map2[ij];
+            area += 1.0 / g->map2[ij];
+        }
+    return sum / area;
+}
+
+/* The tropics as a whole.
+ *
+ * No air crosses the wall at the equator, while much of the heat of the real tropics does, in air that has risen in the
+ * thunderstorms on the other side.  Left alone, the model's air high up over the tropics cooled by 2 C in two days.  More
+ * air flowed in above it, and so the pressure rose there, by 1.5 hPa, and fell farther north.  So once every hour the mean
+ * pressure of the tropics, and the mean temperature and moisture of each of their layers, go back by a sixth of the way to
+ * what they were at the start.  Every place gets the same correction, and a hurricane goes its way as before.  NMC did the
+ * like with the temperature of the whole hemisphere (see ngm_hold_mean). */
+static double tropical(const NgmGrid *g, size_t ij)     /* 1 south of 15N, 0 north of 30N */
+{
+    const double lat = fabs(g->lat[ij]);
+    return lat < 15 ? 1 : (lat < 30 ? 0.5 + 0.5 * cos((lat - 15) / 15 * NGM_PI) : 0);
+}
+
+static void tropical_means(const NgmModel *M, double *mean)
+{
+    const NgmGrid *g = &M->g[0];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    const int nz = M->nz;
+    double area = 0;
+    for (int m = 0; m < 1 + 2 * nz; m++) mean[m] = 0;
+    for (int j = 2; j < g->ny - 2; j++)
+        for (int i = 2; i < g->nx - 2; i++) {
+            const size_t ij = (size_t)j * g->nx + i;
+            const double w = g->isghost[ij] ? 0 : tropical(g, ij) / g->map2[ij];
+            if (w <= 0) continue;
+            const double sk = pow(g->ps[ij] / NGM_P0, NGM_KAPPA);
+            area += w;
+            mean[0] += w * g->ps[ij];
+            for (int k = 0; k < nz; k++) {
+                mean[1 + k] += w * g->th[k * n2 + ij] * sk;     /* the temperature, but for a factor of the layer */
+                mean[1 + nz + k] += w * g->q[k * n2 + ij];
+            }
+        }
+    for (int m = 0; m < 1 + 2 * nz; m++) mean[m] /= area;
+}
+
+static void hold_tropics(NgmModel *M)
+{
+    const int nz = M->nz;
+    double now[1 + 2 * NGM_NZMAX];
+    tropical_means(M, now);
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        NgmGrid *g = &M->g[gi];
+        const size_t n2 = (size_t)g->nx * g->ny;
+        for (size_t ij = 0; ij < n2; ij++) {
+            const double w = tropical(g, ij) / 6;
+            if (w <= 0) continue;
+            const double was = pow(g->ps[ij] / NGM_P0, NGM_KAPPA);
+            g->ps[ij] += w * (M->tropics[0] - now[0]);
+            const double is = pow(g->ps[ij] / NGM_P0, NGM_KAPPA);
+            for (int k = 0; k < nz; k++) {
+                real *th = g->th + k * n2 + ij, *q = g->q + k * n2 + ij;
+                *th = (*th * was + w * (M->tropics[1 + k] - now[1 + k])) / is;
+                *q = fmax(*q + w * (M->tropics[1 + nz + k] - now[1 + nz + k]), 0);
+            }
+        }
+    }
+}
+
 static void plain_step(NgmModel *M)
 {
-    const int hold = M->cfg.package == NGM_PKG_ORIGINAL && M->cfg.hold_mean && (M->cfg.physics & NGM_PHYS_RADIATION);
+    const int steady = M->cfg.hold_mean && (M->cfg.physics & NGM_PHYS_RADIATION);
+    const int hold = steady && M->cfg.package == NGM_PKG_ORIGINAL, tropics = steady && M->cfg.package == NGM_PKG_MODERN;
     if (hold && M->nstep == 0) ngm_hold_mean(M);      /* note the mean at the start */
+    if (tropics && M->nstep == 0) tropical_means(M, M->tropics);
     if (M->cfg.numerics == NGM_NUM_ORIGINAL) ngm_lw_step(M);
-    else advance(M, 0);
+    else {
+        const double before = mean_pressure(&M->g[0]), hourly = 3600.0 / M->g[0].dt;     /* steps in an hour */
+        advance(M, 0);
+        if (tropics && floor((M->nstep + 1) / hourly + 1e-6) > floor(M->nstep / hourly + 1e-6)) hold_tropics(M);
+        const double lost = before - mean_pressure(&M->g[0]);
+        for (int gi = 0; gi < M->ngrids; gi++) {
+            NgmGrid *g = &M->g[gi];
+            for (int ij = 0; ij < g->nx * g->ny; ij++) g->ps[ij] += lost;
+        }
+    }
     M->time += M->g[0].dt;
     M->nstep++;
     if (hold) ngm_hold_mean(M);

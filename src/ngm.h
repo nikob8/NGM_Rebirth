@@ -23,6 +23,8 @@ double pow(double, double), atan2(double, double), asin(double), atan(double);
 #define sqrt  __builtin_sqrt
 #define fabs  __builtin_fabs
 #define floor __builtin_floor
+static inline double fmin(double a, double b) { return a < b ? a : b; }
+static inline double fmax(double a, double b) { return a > b ? a : b; }
 void *malloc(size_t n);
 void *calloc(size_t n, size_t m);
 void  free(void *p);
@@ -136,7 +138,8 @@ typedef struct {
     double rhcrit;     /* modern package: saturation criterion for grid-scale condensation */
     double rad_every;  /* original package: seconds between radiation calculations */
     int    hold_mean;  /* original package: 1 holds the hemispheric mean potential temperature of each
-                          layer, as NMC did from October 1987; 0 lets the model cool, as before that */
+                          layer, as NMC did from October 1987; 0 lets the model cool, as before that.
+                          Modern package: 1 holds the mean pressure, temperature and moisture of the tropics */
     int    physics;    /* NGM_PHYS_* bits                                      */
     int    year, month, day;
     double hour;       /* start time (UTC) for the solar geometry              */
@@ -155,6 +158,7 @@ typedef struct {
     real *phis, *land, *z0, *tg, *tdeep, *alb, *wet, *ice;
     float *fm, *fm2, *fcor, *fmx, *fmy;   /* modern: mapf, map2, cor, dmdx and dmdy in single precision */
     float *fsun, *fsunc, *fsuns;          /* modern package: sine of the latitude; its cosine times that and the sine of the longitude */
+    float *hills;                         /* modern package: height of the mountains within the grid square above the mean ground (m) */
     int *col, ncol;                       /* the points whose physics this grid does itself */
     float *sdot;                          /* with qi: sigma-dot times surface pressure at the interfaces in the last step (Pa/s) */
 
@@ -223,11 +227,11 @@ typedef struct {
     double sigh[NGM_NZMAX + 1], dsig[NGM_NZMAX], sigf[NGM_NZMAX];
     double ck[NGM_NZMAX], sg1[NGM_NZMAX];
     double ckh[NGM_NZMAX + 1];  /* sigma^kappa at the interfaces                 */
-    double upw[NGM_NZMAX + 1];  /* upstream weight of vertical advection per interface */
     double re;                  /* map radius of the equator (m)                 */
     double time;                /* seconds since start                           */
     long   nstep;
     double thmean[NGM_NZMAX];   /* hemispheric mean potential temperature at the start, for cfg.hold_mean */
+    double tropics[1 + 2 * NGM_NZMAX];  /* modern: means near the equator at the start: pressure, then temperature and moisture of the layers */
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
     struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
@@ -297,7 +301,8 @@ enum {
 /* core */
 #define NGM_LAYOUT_1985 2     /* grids A, B and C at 363, 182 and 91 km; 0: A alone, 1: A and B */
 #define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
-#define NGM_LAYOUT_FINE 4     /* A, B and C at 182, 91 and 45 km, for the modern numerics */
+#define NGM_LAYOUT_2026 4     /* A, B and C at 182, 91 and 45 km, as the modern mode had them in the last days of 2026 */
+#define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, and B a little larger, for the modern numerics */
 void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics, and what goes with them */
 int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 24 layers (the default) or 16 */
@@ -359,6 +364,17 @@ typedef struct {
 } NgmTerrain;
 #define NGM_NTERRAIN 2
 extern const NgmTerrain ngm_terrain[NGM_NTERRAIN];      /* the coarser one first */
+
+/* and tables of how rough the land in the box around each point is: the spread of its heights about the grid's own,
+ * and the roughness length that the plants on it make */
+typedef struct {
+    double dx;
+    int nx, ny, i0, j0;     /* as above */
+    const char *rough;      /* 'a' for less than 20 m, 'b' for 20 m, and 20% more with every letter, [ny*(nx+1)] */
+    const char *cover;      /* 'a' where there is no land, 'b' for 5 mm, and 30% more with every letter */
+} NgmRoughness;
+#define NGM_NROUGHNESS 3
+extern const NgmRoughness ngm_roughness[NGM_NROUGHNESS];        /* the coarsest one first; it covers the hemisphere */
 
 /* precipitation type (ngm_ptype.c), for both packages */
 int    ngm_precip_type(const NgmModel *M, double ps, const double *T, const double *q);   /* NGM_SNOW ... NGM_RAIN */
