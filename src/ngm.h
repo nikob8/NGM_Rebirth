@@ -241,7 +241,8 @@ typedef struct {
 typedef struct {
     double lat, lon, height, p; /* degrees, m, and the pressure there (Pa)        */
     int    use;                 /* NGM_OBS_*                                      */
-    double zs, guess, analysis; /* filled in: the model's ground there (m), and its pressure at the station before and after (Pa) */
+    double zs, guess, analysis; /* filled in: the model's ground there (m), and its pressure at the station before and after (Pa).
+                                 * ngm_assimilate counts in both what is still to come of an earlier correction */
 } NgmObs;
 
 /* what the optimum interpolation takes for granted; errors are of the logarithm of pressure, in thousandths,

@@ -280,7 +280,8 @@ the airports"). `tools/fetch_obs.py` gets the reports for a case:
     ./ngm --case cases/dec20 --out runs/dec20 --obs cases/dec20/obs.csv
 
 `--spread`, `--insert`, `--errors`, `--obs-wind` and `--fade` change how it is done. The fit to every
-airport before and after goes to `obs_fit.csv`.
+airport before and after goes to `obs_fit.csv`. Before is the first guess, which counts what is still
+to be fed in of an earlier correction, and after counts all of the new one.
 
 The output directory must exist. Output is `meta.json`, one `f_HHH.bin` frame per output
 time (19 chart fields on every grid, float32; the last three are the parts of the
@@ -1101,7 +1102,7 @@ that the original mode makes the same start whatever levels an analysis has, and
 ## Pressure from the airports
 
 Everything so far starts from an analysis that somebody else made. With `--obs` the modern mode does
-the last step itself: it takes the pressure that some 2,200 airports report and corrects its own
+the last step itself: it takes the pressure that some 2,750 airports report and corrects its own
 state with it. The method is optimum interpolation, as in the NGM's own analysis:
 
     x_a = x_b + K (y - H x_b)        K = B H' (H B H' + R)^-1
@@ -1125,54 +1126,69 @@ pressure.
 * **The wind.** Over a few hundred kilometres the pressure adjusts to the wind and not the wind to
   the pressure. In a test in air at rest, 36% of a correction of the pressure alone is left after
   three hours. With the geostrophic wind added it is 97%.
-* **Little by little.** The correction is fed in over three hours (`--insert`). I had expected this
-  to matter, but in ten forecasts from November it made no difference to put it in at once.
+* **Little by little.** The correction is fed in over three hours (`--insert`). That matters less
+  than I had expected. In ten forecasts from November the errors at the airports were 8% larger
+  three hours after the reports with all of it put in at once, but only 1% larger after twelve.
 * **What an airport usually says.** Reports differ from the model by a fixed amount from place to
   place: heights are not known exactly, altimeter settings are rounded down, and the GFS itself is a
   little low. `tools/fetch_obs.py` takes off the usual difference of each airport, from 48 starts in
-  November 2026. An airport that disagrees with its neighbours by more than four standard errors is
-  left out, which happens to 5 to 12 of them.
+  November 2026. This table goes out of date: in December the airports were already 0.2 hPa lower
+  against the model than it says. For another season make a new one with `tools/station_offsets.py`.
+  An airport that disagrees with its neighbours by more than four standard errors is left out. In
+  the tests below that was 8 of them as a rule, and 38 at most.
 
 **What it is worth.** Two tests with starts from December 2026. A fifth of the airports, some 560,
-were kept from the model for checking. The strength of the wind was chosen on forecasts from
-November.
+were kept from the model for checking, which left it about 2,200. What is said of them is for the
+510 or so that lie within 300 m of the height of the model's ground.
 
 First, 14 forecasts in which the model lives off its own forecast for 12 hours and then gets one set
 of reports (`--errors 1.1,0.3 --fade 0.6`). Beside it is a new start from the GFS analysis at that
 hour, which knows everything that satellites, balloons and aircraft saw. The errors are against the
-GFS analyses on the 91 km grid:
+GFS analyses on the 45 km grid over North America:
 
 | hours after the reports | sea-level pressure, hPa: no new data | airports | new start | 500 mb height, m: no new data | airports | new start |
 |------|------|------|------|------|------|------|
-| 6 h | 2.11 | 1.79 | 1.32 | 13.5 | 12.2 | 8.9 |
-| 12 h | 2.36 | 2.07 | 1.67 | 15.4 | 14.1 | 11.3 |
-| 24 h | 3.25 | 3.04 | 2.28 | 24.8 | 23.4 | 15.9 |
-| 36 h | 3.88 | 3.73 | 3.16 | 29.8 | 29.0 | 24.2 |
+| 6 h | 2.11 | 1.61 | 1.40 | 13.0 | 10.9 | 9.2 |
+| 12 h | 2.34 | 1.97 | 1.82 | 14.3 | 12.4 | 12.1 |
+| 24 h | 3.17 | 2.97 | 2.27 | 22.4 | 20.7 | 14.8 |
+| 36 h | 3.65 | 3.52 | 2.89 | 26.9 | 26.1 | 21.0 |
 
-* Barometers on the ground alone give about 40% of what a whole new analysis gives for the pressure
-  in the first 12 hours, and 30% at 500 mb. NOAA's [Twentieth Century
+* Barometers on the ground alone give about 70% of what a whole new analysis gives for the pressure
+  in the first 12 hours, and more than half at 500 mb. After a day it is a quarter. NOAA's
+  [Twentieth Century
   Reanalysis](https://experts.umn.edu/en/publications/the-twentieth-century-reanalysis-project/)
-  rests on the same idea: it takes in no other reports than those of surface pressure. All 14
-  forecasts are better in pressure up to 18 hours after the reports.
-* Without the wind the gain is much smaller: in ten forecasts from November the pressure got 8%
-  better after 12 hours, and 17% with it.
+  rests on the same idea: it takes in no other reports than those of surface pressure.
+* The pressure is better in all 14 forecasts after 6 hours, in 13 after 12 hours and in 11 after 24
+  and 36.
+* The 91 km grid reaches from the western Pacific to the eastern Atlantic, and half of it is more
+  than 400 km from any airport. There it is 40% of a new analysis in the first 12 hours, and 30% at
+  500 mb.
+* At the airports kept aside the error falls from 1.76 to 1.31 hPa after 6 hours and from 1.82 to
+  1.60 after 12, but after 24 nothing is left of it, where a new start still has 1.81 in place of
+  2.62. The pattern of the pressure is still 9% better then. But the model's mean pressure over the
+  country drifts, and with the correction it is further off by then.
+* The strength of the wind (`--obs-wind`) was chosen with ten forecasts of this kind from November.
+  The pressure 12 hours after the reports was 22% better with all of the wind that balances the
+  correction, 18% with half of it and 10% without.
 * Reports at four times, every three hours, did no better than those at the last time alone.
 
 Second, what the live forecasts would get from it: 20 starts between two analyses, which begin from
 the GFS's own 3-hour forecast, with the reports of the starting hour.
 
-* It brings nothing. At the start the airports that were kept aside fit better, 0.35 hPa in place of
-  0.57. But against the GFS analyses the forecasts are within 1.2% of what they were, from 3 to 45
-  hours, some better and some worse. At the airports kept aside the errors from 3 to 24 hours are
-  0.8% smaller as measured, which is no more than chance. With the usual differences taken off they
-  are 3.9% smaller, in 17 of the 20 starts, but most of that is a shift of the whole country by 0.2
-  hPa. Ten starts from November were 1% worse by either count, which is chance too.
-* The reason is the first three hours. The difference from the airports doubles in them, from 0.5 to
-  1.0 hPa, while the model settles down after its start, and what it was wrong by at the start has
+* Next to nothing. At the start the airports that were kept aside fit better, 0.35 hPa in place of
+  0.57. But against the GFS analyses the errors of the forecasts are within 1.5% of what they were,
+  from 3 to 45 hours, some smaller and some larger.
+* At the airports kept aside the errors from 3 to 24 hours are 0.8% smaller as measured, which is no
+  more than chance. With the usual differences taken off they are 3.9% smaller, in 17 of the 20
+  starts, but most of that is a shift of the whole country by 0.2 hPa, because the table is from
+  November. What is left is a slightly better pattern in the first 12 hours. Ten starts from
+  November do not show it. They were 1% worse, which is chance too.
+* The first three hours explain it. The difference from the airports doubles in them, from 0.57 to
+  1.15 hPa, while the model settles down after its start, and what it was wrong by at the start has
   little to do with what it is wrong by afterwards (correlation 0.2 to 0.35). A better pressure at
   the start is lost in that.
 
-So the live forecasts do not use it. The next step would be a quieter start, for instance with a
+So the live forecasts do not use it. The next thing to try is a quieter start, for instance with a
 digital filter.
 
 Neither yardstick is quite independent: the GFS analyses have seen the same airports.
