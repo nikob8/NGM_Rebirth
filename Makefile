@@ -13,12 +13,17 @@ ngm: $(SRC) src/main.c src/ngm.h src/ngm_rows.h
 omp: $(SRC) src/main.c src/ngm.h src/ngm_rows.h
 	$(CC) $(CFLAGS) -fopenmp -o ngm $(SRC) src/main.c -lm
 
-# WebAssembly build of the core, for running in a browser.  With SIMD instructions, which browsers have had
-# since 2021 (Chrome 91, Firefox 89) or 2023 (Safari 16.4), it runs about twice as fast.
-wasm: $(SRC) src/ngm_wasm.c src/ngm.h src/ngm_rows.h
-	clang --target=wasm32 -msimd128 -mbulk-memory -O3 -DNGM_WASM -nostdlib -ffreestanding -fno-math-errno \
-	  -Wl,--no-entry -Wl,--allow-undefined -Wl,--export-dynamic -Wl,-z,stack-size=1048576 \
-	  -o web/ngm.wasm $(SRC) src/ngm_wasm.c
+# WebAssembly builds of the core, for running in a browser: one for a single processor core and one for several,
+# which needs memory that threads can share (web/sw.js).  With SIMD instructions, which browsers have had since
+# 2021 (Chrome 91, Firefox 89) or 2023 (Safari 16.4), they run about twice as fast.
+WASM    = clang --target=wasm32 -msimd128 -mbulk-memory -O3 -DNGM_WASM -nostdlib -ffreestanding -fno-math-errno \
+          -Wl,--no-entry -Wl,--allow-undefined -Wl,--export-dynamic -Wl,-z,stack-size=1048576
+THREADS = -matomics -fopenmp -Wl,--shared-memory -Wl,--import-memory -Wl,--initial-memory=33554432 \
+          -Wl,--max-memory=1073741824 -Wl,--export=__stack_pointer
+
+wasm: $(SRC) src/ngm_wasm.c src/ngm_threads.c src/ngm.h src/ngm_rows.h
+	$(WASM) -o web/ngm.wasm $(SRC) src/ngm_wasm.c
+	$(WASM) $(THREADS) -o web/ngm-threads.wasm $(SRC) src/ngm_wasm.c src/ngm_threads.c
 
 # the original physics against published tables, the modern rain and snow, the precipitation types and the terrain
 check: $(SRC) tests/check_physics.c tests/radiation_tables.h src/ngm.h src/ngm_rows.h
@@ -26,6 +31,6 @@ check: $(SRC) tests/check_physics.c tests/radiation_tables.h src/ngm.h src/ngm_r
 	./check_physics
 
 clean:
-	rm -f ngm check_physics web/ngm.wasm
+	rm -f ngm check_physics web/ngm.wasm web/ngm-threads.wasm
 
 .PHONY: all omp wasm check clean
