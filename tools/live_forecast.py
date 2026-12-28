@@ -131,6 +131,26 @@ def write_json(path, obj, **kw):
     os.replace(tmp, path)
 
 
+def part_drawn(g):
+    """The part of a grid that a stored chart holds.  Of a grid finer than 91 km it is the part within AREA, all that
+    the map of North America shows; elsewhere the 91 km grid will do.  The 45 km grid reaches far out over both
+    oceans since the end of December 2026, and with all of it the site would get close to the 1 GB that GitHub
+    Pages allows.  What the whole grid is like goes with it, for the page to tell."""
+    if g["dx"] > SCORE_DX:
+        return g
+    part = {"whole": {k: g[k] for k in ("nx", "ny", "x0", "y0")}}
+    for n, at in (("nx", "x0"), ("ny", "y0")):
+        first = max(0, round((AREA[at] - g[at]) / g["dx"]))
+        last = min(g[n] - 1, round((AREA[at] + (AREA[n] - 1) * AREA["dx"] - g[at]) / g["dx"]))
+        part[n], part[at] = last - first + 1, round(g[at] + first * g["dx"], 2)
+    return g if (part["nx"], part["ny"]) == (g["nx"], g["ny"]) else dict(g, **part)
+
+
+def as_stored(meta, fields):
+    """The description of a stored chart: that of the model's frame with fewer fields, and with less of the finest grid."""
+    return dict(meta, fields=fields, grids=[part_drawn(g) for g in meta["grids"]])
+
+
 def grid_key(meta):
     """Frames can only be compared when they are on the same grids with the same fields, from as many layers.
     This short code names that layout; it changes if the model's grids or layers are ever changed.
@@ -324,14 +344,14 @@ class Live:
         for grids in ((), ("--layout", "4"), ("--layers", "16", "--layout", "4"), ("--layers", "16", "--layout", "2")):
             meta, _ = self.model(case, out, 0, grids=grids)
             for fields in (drawn(meta)["fields"], meta["fields"]):
-                if grid_key(dict(meta, fields=fields)) == key:
+                if grid_key(as_stored(meta, fields)) == key:
                     self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)
                     return True
         return False
 
     def store_analysis(self, when, src, meta, key, lead=0):
         path = self.analysis_path(when, key, lead)
-        pack_frame(src, path, meta, drawn(meta, TYPES)["fields"])
+        pack_frame(src, path, meta, drawn(meta, TYPES)["fields"], [part_drawn(g) for g in meta["grids"]])
         j = read_json(path)
         j["grid"] = key
         j["valid"] = iso(when)
@@ -361,9 +381,9 @@ class Live:
         for d in (self.run_dir(run), self.brief_dir(run)):
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d)
-        frames, stored = list(range(0, HOURS + 1, EVERY)), drawn(meta)
+        frames, stored = list(range(0, HOURS + 1, EVERY)), as_stored(meta, drawn(meta)["fields"])
         for h in frames:
-            pack_frame(os.path.join(out, "f_%03d.bin" % h), self.chart(run, h), meta)
+            pack_frame(os.path.join(out, "f_%03d.bin" % h), self.chart(run, h), meta, parts=stored["grids"])
         write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
         self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)

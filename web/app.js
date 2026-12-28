@@ -125,6 +125,8 @@ const scored = (x, y) => {
   const i = (x - AREA.x0) / AREA.dx, j = (y - AREA.y0) / AREA.dx, e = SCORE_EDGE - 0.01;
   return i > e && j > e && i < AREA.nx - 1 - e && j < AREA.ny - 1 - e;
 };
+/* a grid as the model ran it: a live forecast's charts hold only the part of the finest one that AREA shows (live_forecast.py) */
+const whole = (g) => g.whole || g;
 /* the grid that scores are taken on: the 91 km one, which both versions have, or else the finest */
 const scoredGrid = (meta) => meta.grids.reduce((at, g, gi) => (g.dx > 80e3 ? gi : at), 0);
 
@@ -718,7 +720,7 @@ function draw() {
     ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
     S.meta.grids.forEach((g, gi) => {
       if (g.parent < 0) return;
-      const x0 = X(g.x0), y1 = Y(g.y0), x1 = X(g.x0 + (g.nx - 1) * g.dx), y0 = Y(g.y0 + (g.ny - 1) * g.dx);
+      const w = whole(g), x0 = X(w.x0), y1 = Y(w.y0), x1 = X(w.x0 + (w.nx - 1) * g.dx), y0 = Y(w.y0 + (w.ny - 1) * g.dx);
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.fillText('grid ' + 'ABCD'[gi] + ' ' + (g.dx / 1000).toFixed(0) + ' km', x0 + 4, y1 - 3);
     });
@@ -932,7 +934,7 @@ function renderFacts() {
     ['Version', made ? el('span', 'version ' + by.id, by.name) : 'none yet: choose one above and run the forecast'],
     made && ['Numerics', by.numerics],
     made && ['Physics', physics],
-    ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + g.nx + '×' + g.ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
+    ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + whole(g).nx + '×' + whole(g).ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
     ['Layers', m.nz + ', sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
     ['Map', 'polar stereographic, true at 60°N'],

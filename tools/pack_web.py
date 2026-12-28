@@ -95,15 +95,17 @@ def drawn(meta, but=()):
     return dict(meta, fields=[f for f in meta["fields"] if f in DRAWN and f not in but])
 
 
-def pack_frame(src, dst, meta, only=DRAWN):
-    """One chart frame as JSON: the fields named in `only`, in the frame's own order."""
+def pack_frame(src, dst, meta, only=DRAWN, parts=None):
+    """One chart frame as JSON: the fields named in `only`, in the frame's own order, and of each grid
+    the part that is described in `parts`, or all of it."""
     vals = np.fromfile(src, dtype="<f4")
     fields, names, pos = [], [], 0
-    for g in meta["grids"]:
+    for g, p in zip(meta["grids"], parts or meta["grids"]):
         n = g["nx"] * g["ny"]
+        i, j = (round((p[at] - g[at]) / g["dx"]) for at in ("x0", "y0"))
         for name in meta["fields"]:
             if name in only:
-                fields.append(vals[pos:pos + n].reshape(g["ny"], g["nx"]))
+                fields.append(vals[pos:pos + n].reshape(g["ny"], g["nx"])[j:j + p["ny"], i:i + p["nx"]])
                 names.append(name)
             pos += n
     if pos != vals.size:
