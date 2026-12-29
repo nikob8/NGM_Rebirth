@@ -1,0 +1,9 @@
+# what the live forecast job needs beyond the C compiler (see tools/live_forecast.py)
+#
+# requirements-live.txt is made from this list. It has exact versions, the packages that these need
+# themselves, and the fingerprints of all of them, so that pip refuses a file that has been changed.
+# To take newer versions, make it again with uv, https://docs.astral.sh/uv/, leaving out what is newer
+# than a week, since bad releases are mostly found in days:
+#     uv pip compile --upgrade --python-version 3.13 --python-platform linux --generate-hashes --exclude-newer "7 days" tools/requirements-live.in -o tools/requirements-live.txt
+numpy>=1.26,<3
+eccodes>=2.45,<3
