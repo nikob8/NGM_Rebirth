@@ -13,8 +13,8 @@ and it will not reproduce the original's numbers.
   written from the reports that describe them and set up like the operational model of
   1988
 * a 48-hour forecast of the modern mode, with grid points 45 km apart over North America,
-  takes about four and a half minutes on one 2.3 GHz core and 85 s on four, and inside a
-  web browser, as WebAssembly, about seven minutes on one core and two and a quarter on four;
+  takes about five minutes on one 2.3 GHz core and two on four, and inside a web browser, as
+  WebAssembly, about nine minutes on one core and three on four;
   the original mode, on the NGM's own grids of 1985, takes 69 s on one core
 * a small website that starts runs and draws the charts, with or without a server
 * tells rain, snow, sleet and freezing rain apart
@@ -628,7 +628,7 @@ wave. The tables are in the next section. In short:
   temperature. The ground with snow and soil takes off 4, 2 and 6%, and 36% of the error in the temperature
   at the airports. The outermost grid without a wall, the new radiation and what the model has learned,
   which came last, take off another 7, 8 and 1%.
-* **The NGM's physics does worse than the modern one in the winter storms**, and about as well in July.
+* **The NGM's physics does worse than the modern one in the winter storms**, and a little worse in July.
   Sea-level pressure error averaged over the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
@@ -637,6 +637,9 @@ wave. The tables are in the next section. In short:
   | modern | the NGM's | 3.7 | 3.6 | 1.7 |
   | original | modern | 3.0 | 3.5 | 2.0 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
+
+  The second and third rows are from before the outermost grid went beyond the equator and the
+  modern radiation was fitted anew.
 
 * **It makes weaker storms and lighter rain.** With the original numerics and this
   project's physics the 1996 storm reaches 981 hPa at 48 h. With the NGM's physics it
@@ -669,7 +672,8 @@ wave. The tables are in the next section. In short:
   1 m.
 * **On a coarse hemispheric grid, the amount of smoothing decides how fast a wave
   grows.** In the dry baroclinic wave test (`--ideal wave`), lowest surface pressure on
-  grid A, hPa:
+  grid A, hPa. The first row is from before the outermost grid went beyond the equator
+  (`--layout 5` now):
 
   | run | day 8 | day 9 | day 10 |
   |------|------|------|------|
@@ -814,7 +818,8 @@ The Jablonowski-Williamson baroclinic wave test develops in both modes (`--ideal
 more slowly than in the published fine-grid solutions (see the table in the section
 above). With the modern numerics an unperturbed jet stays within 1.3 hPa of its start for six
 days. Such a jet is unstable, so after that small errors begin to grow in it. Ten-day runs with
-all physics stay stable in both modes, an atmosphere at rest over a 3000 m mountain stays at
+all physics stay stable in both modes (in the modern one that was tried with `--layout 5`, whose
+outermost grid ends at the equator), an atmosphere at rest over a 3000 m mountain stays at
 rest in both (surface winds under 0.2 m/s after 48 h),
 and the WebAssembly build agrees with the native one in both, with storm centres within
 0.1 hPa after 48 hours. In the original mode, builds with different compiler options differ by
@@ -1584,7 +1589,11 @@ tropopause for the level at which the cooling by radiation begins, grid-scale ra
 the table at its full strength or beyond, fading it out near the ground, and a second table that follows the
 hour of the day.
 
-**What it costs.** @TODO@
+**What it costs.** Run by turns with the version before, the program takes 10 to 20% longer on one core and
+about a third longer on four, because the outermost grid has 1.7 times the points, and steps of 200 s in place
+of 400. In the browser two days take about 30% longer on one core and 26% longer on four. The model needs 523 MB
+of memory there in place of 424, and with its new table it is 1.0 MB to load, where it was 0.7. Stored charts
+are as large as before.
 
 `tests/check_physics.c` now also checks that the pressure at the edge beyond the equator goes up and down with
 the tide while the air there stays calm, that the table is read as it is written and put in where and when it
@@ -1711,9 +1720,9 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   the NGM's new physics, in July and August 1986, in which it badly misjudged how unstable the
   air was. There were rain bullseyes in 14 of them, most of 2 inches or more. In the ten-day
   idealised run over water the wettest point of grid A collects 460 mm in the original mode and
-  417 mm in the modern one. On the nests single points reach 800 to 900 mm in both: in the original
-  mode in the outer rows where the grids meet, in the modern one south of 5N, where its larger
-  45 km grid now reaches. Before that it had 154 and 332 mm.
+  417 mm in the modern one (with `--layout 5`). On the nests single points reach 800 to 900 mm in
+  both: in the original mode in the outer rows where the grids meet, in the modern one south of 5N,
+  where its larger 45 km grid now reaches. Before that it had 154 and 332 mm.
 * The original mode follows the NGM's documents, but the starting data and the choices
   listed above are this project's own. It shows how a model built to the NGM's description
   behaves, not how the operational NGM would have forecast these cases.
