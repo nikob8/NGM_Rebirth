@@ -378,8 +378,9 @@ static double roughness(double x, double y, double dx, float *hills)
 
 /* A field of the analysis at a place on land, or on water, from the points of the analysis that are of the same
  * kind: those of the four around the place, or else the nearest within `far` grid lengths of these.  A mean of
- * all four would put water of 0 C off a frozen coast, and warm the coast.  If there are none it returns `other`. */
-static double of_its_kind(const NgmAnalysis *A, const float *f, double lat, double lon, int water, int far, double other)
+ * all four would put water of 0 C off a frozen coast, and warm the coast.  If there are none it returns `other`.
+ * A temperature on land goes from the height of the ground in the analysis to that in the model, zs, by `lapse` (K/m). */
+static double of_its_kind(const NgmAnalysis *A, const float *f, double lat, double lon, int water, int far, double other, double zs, double lapse)
 {
     double fi = (lon - A->lon0) / A->dlon, fj = (lat - A->lat0) / A->dlat;
     const int i0 = (int)floor(fi), j0 = (int)floor(fj);
@@ -393,7 +394,7 @@ static double of_its_kind(const NgmAnalysis *A, const float *f, double lat, doub
                 const size_t o = (size_t)(j0 + j) * A->nlon + ((i0 + i) % A->nlon + A->nlon) % A->nlon;
                 if ((A->lsm[o] < 0.5f) != water) continue;
                 const double di = fabs(i - fi), dj = fabs(j - fj), w = r ? 1.0 / (di * di + dj * dj) : (1.0 - di) * (1.0 - dj) + 1e-6;
-                sum += w * f[o];
+                sum += w * (f[o] + lapse * (A->zs[o] - zs));
                 wsum += w;
             }
         if (wsum > 0) return sum / wsum;
@@ -401,9 +402,9 @@ static double of_its_kind(const NgmAnalysis *A, const float *f, double lat, doub
     return other;
 }
 
-/* How wet the ground is, from 0 to 1, is not in the analyses that the model starts from.  The humidity of the air some
- * 50 to 150 hPa above it has to tell: with a wetness of 0.35 everywhere, July afternoons came out right where that air
- * was humid, and 5 degrees too cool where it was dry.  With this one the error is about the same in both. */
+/* How wet the soil is, from 0 to 1, where the analysis does not say it.  The humidity of the air some 50 to 150 hPa above
+ * the ground has to tell: with the same wetness everywhere, July afternoons came out right where that air was humid, and 5
+ * degrees too cool where it was dry.  With this one the error is about the same in both. */
 static double soil_wetness(const NgmModel *M, const NgmGrid *g, size_t ij)
 {
     const size_t n2 = (size_t)g->nx * g->ny;
@@ -418,7 +419,27 @@ static double soil_wetness(const NgmModel *M, const NgmGrid *g, size_t ij)
     }
     double x = (rh / sum - 0.25) / (0.80 - 0.25);
     x = x < 0 ? 0 : (x > 1 ? 1 : x);
-    return 0.02 + (0.35 - 0.02) * x * x;
+    return x * x;
+}
+
+/* The snow and the soil of the modern package at the start, at a grid point on land.  An analysis that does not have them
+ * still tells where snow is likely, by the temperature of the air; and under snow the soil is close to the freezing point,
+ * however cold that air is. */
+static void snow_and_soil(const NgmModel *M, NgmGrid *g, const NgmAnalysis *A, size_t ij)
+{
+    const double ts = g->tg[ij], zs = g->phis[ij] / NGM_G, lat = g->lat[ij], lon = g->lon[ij], lapse = 0.0065;
+    const int snowy = ts < 271.0;
+    if (A->snow) {
+        g->swe[ij] = of_its_kind(A, A->snow, lat, lon, 0, 3, snowy ? 30.0 : 0.0, 0, 0);
+        g->ts1[ij] = of_its_kind(A, A->tsoil[0], lat, lon, 0, 3, ts, zs, lapse);
+        g->ts2[ij] = of_its_kind(A, A->tsoil[1], lat, lon, 0, 3, ts, zs, lapse);
+        g->tdeep[ij] = of_its_kind(A, A->tsoil[2], lat, lon, 0, 3, ts, zs, lapse);
+        g->soilw[ij] = of_its_kind(A, A->soilw, lat, lon, 0, 3, 0.5, 0, 0);
+    } else {
+        g->swe[ij] = snowy ? 30.0 : 0.0;
+        g->ts1[ij] = g->ts2[ij] = g->tdeep[ij] = snowy ? 272.0 : ts;
+        g->soilw[ij] = soil_wetness(M, g, ij);
+    }
 }
 
 /* The air above the highest analysed level, at pressure exp(lntop), in one column (layers n2 numbers apart).
@@ -492,7 +513,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 double share, h = mean_height(g->x0 + (double)(ij % g->nx) * g->dx, g->y0 + (double)(ij / g->nx) * g->dx, g->dx, &share);
                 if (h >= 0) { zs = h; lsm = share; }
             }
-            if (M->cfg.terrain == NGM_TERRAIN_MEAN && A->ice) ice = lsm > 0.5 ? 0.0 : of_its_kind(A, A->ice, lat, g->lon[ij], 1, 3, ice);
+            if (M->cfg.terrain == NGM_TERRAIN_MEAN && A->ice) ice = lsm > 0.5 ? 0.0 : of_its_kind(A, A->ice, lat, g->lon[ij], 1, 3, ice, 0, 0);
             g->phis[ij] = NGM_G * (zs > 0 ? zs : 0.0);
             g->land[ij] = lsm;
             g->ice[ij] = ice;
@@ -603,7 +624,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 /* of land from land, and of water from water; a lake that the analysis has no water near is as cold
                  * as the air there, and frozen if that is colder than the sea can be */
                 const int water = g->land[ij] <= 0.5;
-                const double t = of_its_kind(A, A->tsfc, lat, lon, water, water ? 3 : 1, 0.0);
+                const double t = of_its_kind(A, A->tsfc, lat, lon, water, water ? 3 : 1, 0.0, g->phis[ij] / NGM_G, water ? 0 : 0.0065);
                 if (t > 180.0 && t < 340.0) ts = t;
                 else if (water && ts < 271.35) g->ice[ij] = 1.0;
             }
@@ -615,7 +636,6 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
             int snowy = (land > 0.5 && ts < 271.0) || ice > 0.5;
             g->alb[ij] = land > 0.5 ? (snowy ? 0.55 : 0.18) : (ice > 0.5 ? 0.60 : 0.07);
             g->wet[ij] = land > 0.5 ? (snowy ? 0.8 : 0.35) : 1.0;
-            if (M->cfg.package == NGM_PKG_MODERN && land > 0.5 && !snowy) g->wet[ij] = soil_wetness(M, g, ij);
             /* effective roughness of the grid square: its plants and its hills.  The modern package has a map of both, and most
              * of the hills' share is a drag of its own there (ngm_drag.c). */
             if (land <= 0.5) g->z0[ij] = ice > 0.5 ? 0.01 : 1e-4;
@@ -625,10 +645,13 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                 if (land > 0.5) {
                     const double length = plants > 0 ? plants : 0.1;
                     g->z0[ij] = length + 0.001 * fmin(g->hills[ij], 1000.0);
-                    /* snow is bright on open land, but not under trees, and bare ground is brighter than plants */
+                    /* forests are darker than fields, and bare ground is the brightest, as in ERA5 */
                     const double open = fmin(fmax(log(0.8 / length) / log(8.0), 0), 1), bare = fmin(fmax(log(0.1 / length) / log(8.0), 0), 1);
-                    g->alb[ij] = snowy ? 0.30 + 0.40 * open : 0.18 + 0.12 * bare;
+                    g->open[ij] = (float)open;
+                    g->alb[ij] = 0.145 + 0.04 * open + 0.06 * bare;
+                    snow_and_soil(M, g, A, ij);
                 }
+                ngm_ground_start(g, ij);
             }
         }
         if (gi == 0) {
@@ -678,6 +701,8 @@ int ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int date[
     if (nlat < 2 || nlon < 2 || nlev < 3 || nlev > 64 || nlat > 4000 || nlon > 8000) return -2;
     size_t n2 = (size_t)nlat * nlon, total = nlev + 5 * n2 * nlev + 4 * n2;
     if (nbytes < 66 + total * sizeof(float)) return -3;
+    const int ground = nbytes >= 66 + (total + 5 * n2) * sizeof(float);       /* snow and soil too, which older files do not have */
+    if (ground) total += 5 * n2;
     float *f = (float *)malloc(total * sizeof(float));
     if (!f) return -4;
     memcpy(f, b + 66, total * sizeof(float));
@@ -694,7 +719,12 @@ int ngm_parse_analysis(const void *buf, size_t nbytes, NgmAnalysis *a, int date[
     a->zs = p; p += n2;
     a->lsm = p; p += n2;
     a->tsfc = p; p += n2;
-    a->ice = p;
+    a->ice = p; p += n2;
+    if (ground) {
+        a->snow = p; p += n2;
+        for (int i = 0; i < 3; i++) { a->tsoil[i] = p; p += n2; }
+        a->soilw = p;
+    }
     *owned = f;
     return 0;
 }

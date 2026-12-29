@@ -46,10 +46,14 @@ static real *ralloc(size_t n) { return (real *)calloc(n ? n : 1, sizeof(real)); 
 /* configuration                                                       */
 /* ------------------------------------------------------------------ */
 
-/* The layers, from the top.  Modern numerics: 24, thin at the top and at the ground (23 hPa there) like the NGM's */
-static const double layers_modern[24] = { 0.023, 0.025, 0.027, 0.030, 0.033, 0.037, 0.041, 0.045, 0.051, 0.056, 0.063, 0.069,
-                                          0.069, 0.063, 0.056, 0.051, 0.045, 0.041, 0.037, 0.033, 0.030, 0.027, 0.025, 0.023 };
-/* and the 16, half as thick again, that it had until the end of December 2026 */
+/* The layers, from the top.  Modern numerics: 25, thin at the top and at the ground like the NGM's.  The lowest is 7 hPa
+ * thick, some 55 m, for the air that cools by the ground on a clear night */
+static const double layers_modern[25] = { 0.023, 0.025, 0.027, 0.030, 0.033, 0.037, 0.041, 0.045, 0.051, 0.056, 0.063, 0.069, 0.069,
+                                          0.063, 0.056, 0.051, 0.045, 0.041, 0.037, 0.033, 0.030, 0.027, 0.025, 0.016, 0.007 };
+/* the 24 that it had before, in the last days of December 2026, with one layer in place of the lowest two */
+static const double layers_24[24] = { 0.023, 0.025, 0.027, 0.030, 0.033, 0.037, 0.041, 0.045, 0.051, 0.056, 0.063, 0.069,
+                                      0.069, 0.063, 0.056, 0.051, 0.045, 0.041, 0.037, 0.033, 0.030, 0.027, 0.025, 0.023 };
+/* and the 16, half as thick again, that it had until then */
 static const double layers_2026[16] = { 0.035, 0.040, 0.046, 0.054, 0.063, 0.074, 0.087, 0.101,
                                         0.101, 0.087, 0.074, 0.063, 0.054, 0.046, 0.040, 0.035 };
 /* Original numerics: the operational NGM's own layers, read from figure 2 of Hoke et al.
@@ -65,11 +69,11 @@ static void set_layers(NgmConfig *c, int nz, const double *ds)
     c->sigh[nz] = 1.0;
 }
 
-/* the number of layers with the modern numerics, 24 or 16; returns 0 for any other */
+/* the number of layers with the modern numerics, 25, 24 or 16; returns 0 for any other */
 int ngm_set_layers(NgmConfig *c, int nz)
 {
-    if (nz != 24 && nz != 16) return 0;
-    set_layers(c, nz, nz == 24 ? layers_modern : layers_2026);
+    if (nz != 25 && nz != 24 && nz != 16) return 0;
+    set_layers(c, nz, nz == 25 ? layers_modern : nz == 24 ? layers_24 : layers_2026);
     return 1;
 }
 
@@ -128,7 +132,7 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
     if (c->numerics == NGM_NUM_ORIGINAL) set_layers(c, 16, layers_ngm);
-    else set_layers(c, 24, layers_modern);
+    else set_layers(c, 25, layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
@@ -329,14 +333,14 @@ NgmModel *ngm_create(const NgmConfig *c)
                         &g->phis, &g->land, &g->z0, &g->tg, &g->tdeep, &g->alb, &g->wet, &g->ice,
                         &g->ps, &g->ps0, &g->dps, &g->sk, &g->s1, &g->phps, &g->w1, &g->w2,
                         &g->prec, &g->precc, &g->frozen[0], &g->frozen[1], &g->frozen[2],
-                        &g->cldfrac, &g->shf, &g->lhf };
+                        &g->cldfrac, &g->shf, &g->lhf, &g->swe, &g->tsnow, &g->ts1, &g->ts2, &g->soilw };
         for (size_t i = 0; i < sizeof(a2) / sizeof(a2[0]); i++) *a2[i] = ralloc(n2);
         real **a3[] = { &g->u, &g->v, &g->th, &g->q, &g->q0, &g->thvp, &g->phip };
         for (size_t i = 0; i < sizeof(a3) / sizeof(a3[0]); i++) *a3[i] = ralloc(n3);
         if (c->package == NGM_PKG_ORIGINAL) { g->radh = ralloc(n3); g->swnet = ralloc(n2); g->lwdn = ralloc(n2); }
         g->wf = ralloc(n2 * (nz + 1));
         if (M->nf > 4) { g->qi = ralloc(n3); g->sdot = (float *)calloc(n3 + n2, sizeof(float)); }
-        if (c->package == NGM_PKG_MODERN) g->hills = (float *)calloc(n2, sizeof(float));
+        if (c->package == NGM_PKG_MODERN) { g->hills = (float *)calloc(n2, sizeof(float)); g->open = (float *)calloc(n2, sizeof(float)); }
         g->covered = (unsigned char *)calloc(n2, 1);
         setup_geometry(M, g);
         if (s->parent < 0) setup_equator(M, g);
@@ -366,11 +370,11 @@ void ngm_destroy(NgmModel *M)
         real *a[] = { g->lat, g->lon, g->mapf, g->rmap, g->map2, g->cor, g->dmdx, g->dmdy, g->phis, g->land,
                       g->z0, g->tg, g->tdeep, g->alb, g->wet, g->ice, g->ps, g->ps0, g->dps, g->sk, g->s1,
                       g->phps, g->w1, g->w2, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
-                      g->cldfrac, g->shf, g->lhf,
+                      g->cldfrac, g->shf, g->lhf, g->swe, g->tsnow, g->ts1, g->ts2, g->soilw,
                       g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bw, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
         free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bpar); free(g->covered);
-        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->hills, g->sdot };
+        float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->hills, g->open, g->sdot };
         for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
         free(g->col);
         if (g->ud) ngm_lw_free(g);

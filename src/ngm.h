@@ -1,7 +1,7 @@
 /*
  * ngm.h - a compact re-creation of the NMC Nested Grid Model (NGM)
  *
- * Hydrostatic primitive equations, sigma coordinate, 16 or 24 layers, nested
+ * Hydrostatic primitive equations, sigma coordinate, 16 or 25 layers, nested
  * polar-stereographic grids with two-way interaction, NGM-style physics.
  *
  * Two sets of numerics share everything else: "modern" (fourth-order differences
@@ -159,6 +159,10 @@ typedef struct {
     float *fm, *fm2, *fcor, *fmx, *fmy;   /* modern: mapf, map2, cor, dmdx and dmdy in single precision */
     float *fsun, *fsunc, *fsuns;          /* modern package: sine of the latitude; its cosine times that and the sine of the longitude */
     float *hills;                         /* modern package: height of the mountains within the grid square above the mean ground (m) */
+    /* modern package: what lies under the air (ngm_ground.c) */
+    float *open;                          /* how open the land is: 0 in a forest, 1 in fields and deserts */
+    real *swe, *tsnow;                    /* water in the snow on the ground (kg/m2), and the temperature of the snow (K) */
+    real *ts1, *ts2, *soilw;              /* temperature of the soil 0-7 and 7-28 cm deep (tdeep: 28-100 cm), and how wet it is, 0..1 */
     int *col, ncol;                       /* the points whose physics this grid does itself */
     float *sdot;                          /* with qi: sigma-dot times surface pressure at the interfaces in the last step (Pa/s) */
 
@@ -272,6 +276,8 @@ typedef struct {
     const float *plev;               /* hPa, any order                                */
     const float *z, *t, *u, *v, *q;  /* [nlev][nlat][nlon]; z in m, q in kg/kg        */
     const float *zs, *lsm, *tsfc, *ice; /* [nlat][nlon]; terrain (m), land 0..1, K   */
+    const float *snow, *tsoil[3], *soilw; /* the same; water in the snow (kg/m2), temperature of the soil 0-7, 7-28 and 28-100 cm
+                                           * deep (K), and how wet it is, from 0, where plants wilt, to 1.  0 if there are none */
 } NgmAnalysis;
 
 /* output fields */
@@ -295,6 +301,9 @@ enum {
     NGM_F_SNOW,       /* the parts of NGM_F_PRECIP that fell as snow, */
     NGM_F_SLEET,      /* as sleet (ice pellets)                       */
     NGM_F_FRZRAIN,    /* and as freezing rain, mm of water            */
+    NGM_F_T2M,        /* temperature 2 m above the ground, deg C      */
+    NGM_F_U10,        /* wind 10 m above it, earth-relative m/s       */
+    NGM_F_V10,
     NGM_F_COUNT
 };
 
@@ -305,7 +314,7 @@ enum {
 #define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, and B a little larger, for the modern numerics */
 void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics, and what goes with them */
-int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 24 layers (the default) or 16 */
+int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 25 layers (the default), 24 or 16 */
 NgmModel *ngm_create(const NgmConfig *c);
 void   ngm_destroy(NgmModel *M);
 void   ngm_step(NgmModel *M);                           /* one outermost-grid time step */
@@ -324,6 +333,8 @@ void   ngm_vertical_motion(NgmModel *M, NgmGrid *g);   /* fills dps and wf */
 void   ngm_rk_setup(NgmModel *M);                  /* once every grid exists */
 void   ngm_rk_free(NgmModel *M);
 void   ngm_rk_step(NgmModel *M, NgmGrid *g);       /* one step of the dynamics of one grid, with the filter */
+
+void   ngm_ground_start(NgmGrid *g, size_t ij);    /* modern package: what lies under the surface, at the start (ngm_ground.c) */
 
 /* original numerics (ngm_lw.c) */
 void   ngm_lw_setup(NgmModel *M, NgmGrid *g);      /* allocate the staggered-grid arrays of one grid */
