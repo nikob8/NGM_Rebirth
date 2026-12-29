@@ -220,6 +220,9 @@ Things to know:
   there for the [globe](https://github.com/nikob8/atmospheric-website) that shows the live forecasts too.
 * A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
   or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
+* The newest forecast also has files with the wind at 850, 700, 500, 300 and 200 mb for every hour, which only the
+  globe uses: `w_000.json` and so on, beside its charts and packed like them, with the fields `u850`, `v850` and
+  so on. `winds` in `live/index.json` says which forecast has them.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
   renew themselves to prevent that. If one is ever paused all the same, GitHub
   sends an email, and the **Enable workflow** button on the Actions tab restarts it.

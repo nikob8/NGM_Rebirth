@@ -249,3 +249,19 @@ void ngm_stats(NgmModel *M, int gi, double *psmin, double *psmax, double *vmax, 
     }
     *psmin = mn; *psmax = mx; *vmax = sqrt(vm); *mass = ms / ar;
 }
+
+#ifndef NGM_WASM
+/* the wind at pressure P (Pa), as its parts towards the east and the north; below the lowest layer it is that of this layer */
+void ngm_wind_at(NgmModel *M, int gi, double P, float *east, float *north)
+{
+    const NgmGrid *g = &M->g[gi];
+    Col c = { M, g, 0, (size_t)g->nx * g->ny, 0, 0 };
+    for (size_t ij = 0; ij < c.n2; ij++) {
+        c.ij = ij; c.ps = g->ps[ij];
+        const double lam = (g->lon[ij] - M->cfg.lonc - 90.0) * NGM_D2R, s = sin(lam), cs = cos(lam);
+        const double u = layer_at(&c, g->u, P), v = layer_at(&c, g->v, P);
+        east[ij] = (float)(-u * s + v * cs);
+        north[ij] = (float)(-u * cs - v * s);
+    }
+}
+#endif
