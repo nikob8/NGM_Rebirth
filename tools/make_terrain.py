@@ -52,7 +52,7 @@ RE = 6.3712e6 * (1.0 + np.sin(np.radians(60.0)))    # the model's map: polar ste
 LONC = -105.0
 DX = 363018.56 / 4                  # the coarser table's spacing on the map
 # each table: spacing in units of DX, points along x and y, and the first point in steps from the pole
-OUTER = (2.0, 145, 145, -72, -72)           # the hemispheric grid, for the roughness only
+OUTER = (2.0, 187, 187, -93, -93)           # the outermost grid, for the roughness only
 TABLES = [(1.0, 149, 133, -66, -110),       # grid C of 1985, the larger inner grid of 1991, and the still larger one of now
           (0.5, 281, 213, -124, -208)]      # the grid that is twice as fine
 PER_BOX = 10                        # samples along each side of a box

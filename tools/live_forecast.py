@@ -84,6 +84,7 @@ ALSO.update({"%s%d" % (part, level): step for level in HEIGHTS for part, step in
 CYCLE = 12                  # hours between the forecasts that are scored: 00 and 12 UTC, as the NGM ran
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
+HEMISPHERE = {"nx": 145, "ny": 145, "dx": 181509.28, "x0": -13068668.16, "y0": -13068668.16}      # as far as the equator
 SCORE_DX = 80e3             # scores are taken on the finest grid that is no finer than this (m): the 91 km one
 # Whatever grids a forecast ran on, the area that is scored is the NGM's grid C of 1985, less its edge.
 AREA = {"nx": 85, "ny": 83, "dx": 90754.64, "x0": -3085657.76, "y0": -8893954.72}
@@ -141,13 +142,15 @@ def part_drawn(g):
     """The part of a grid that a stored chart holds.  Of a grid finer than 91 km it is the part within AREA, all that
     the map of North America shows; elsewhere the 91 km grid will do.  The 45 km grid reaches far out over both
     oceans since the end of December 2026, and with all of it the site would get close to the 1 GB that GitHub
-    Pages allows.  What the whole grid is like goes with it, for the page to tell."""
-    if g["dx"] > SCORE_DX:
+    Pages allows.  Of the outermost grid, which goes on beyond the equator since then, it is the part that it had
+    before.  What the whole grid is like goes with it, for the page to tell."""
+    if g["dx"] > SCORE_DX and g["parent"] >= 0:
         return g
+    area = AREA if g["parent"] >= 0 else HEMISPHERE
     part = {"whole": {k: g[k] for k in ("nx", "ny", "x0", "y0")}}
     for n, at in (("nx", "x0"), ("ny", "y0")):
-        first = max(0, round((AREA[at] - g[at]) / g["dx"]))
-        last = min(g[n] - 1, round((AREA[at] + (AREA[n] - 1) * AREA["dx"] - g[at]) / g["dx"]))
+        first = max(0, round((area[at] - g[at]) / g["dx"]))
+        last = min(g[n] - 1, round((area[at] + (area[n] - 1) * area["dx"] - g[at]) / g["dx"]))
         part[n], part[at] = last - first + 1, round(g[at] + first * g["dx"], 2)
     return g if (part["nx"], part["ny"]) == (g["nx"], g["ny"]) else dict(g, **part)
 

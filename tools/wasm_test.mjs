@@ -24,7 +24,7 @@ async function run(args) {
   const analysis = args.find((a) => a !== 'original' && !a.includes('=')) || 'cases/superstorm93/analysis_000.ngma';
 
   const module = new WebAssembly.Module(fs.readFileSync(threads > 1 ? 'web/ngm-threads.wasm' : 'web/ngm.wasm'));
-  const shared = threads > 1 ? new WebAssembly.Memory({ initial: 512, maximum: 8192, shared: true }) : null;
+  const shared = threads > 1 ? new WebAssembly.Memory({ initial: 512, maximum: 12288, shared: true }) : null;
   const w = new WebAssembly.Instance(module, { env: shared ? { ...math, memory: shared } : math }).exports, memory = shared || w.memory;
   const helpers = Array.from({ length: threads - 1 }, (_, i) => new Worker(fileURLToPath(import.meta.url), { workerData: { module, memory, id: i + 1 } }));
   await Promise.all(helpers.map((h) => new Promise((ready, failed) => { h.once('message', ready); h.once('error', failed); })));
@@ -32,7 +32,7 @@ async function run(args) {
 
   const an = fs.readFileSync(analysis);
   w.ngm_w_reset();
-  w.ngm_w_config(original ? 2 : 5, -1, -1, -1, -1);          // the grids that go with each version
+  w.ngm_w_config(original ? 2 : 6, -1, -1, -1, -1);          // the grids that go with each version
   if (original) w.ngm_w_numerics(1);
   const p = w.ngm_w_alloc(an.length);
   new Uint8Array(memory.buffer, p, an.length).set(an);

@@ -472,7 +472,7 @@ static void check_terrain(void)
     NgmModel *M[2];
     for (int n = 0; n < 2; n++) {
         NgmConfig cfg;
-        ngm_default_config(&cfg, n ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE);
+        ngm_default_config(&cfg, n ? NGM_LAYOUT_1985 : NGM_LAYOUT_WIDE);
         ngm_set_numerics(&cfg, n ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN);
         cfg.physics = 0;
         M[n] = ngm_create(&cfg);
@@ -682,7 +682,7 @@ static void check_start(void)
     for (int n = 0; n < N; n++) ground[n] = T0;
     const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, none, none, none, none, none, ground, none };
     NgmConfig cfg;
-    ngm_default_config(&cfg, NGM_LAYOUT_FINE);
+    ngm_default_config(&cfg, NGM_LAYOUT_WIDE);
     NgmModel *M = ngm_create(&cfg);
     if (!M || ngm_init_analysis(M, &A)) { puts("  no model"); failures++; return; }
     const int filter = M->unsettled;
@@ -1068,6 +1068,124 @@ static void check_tropics(void)
     ngm_destroy(M[1]);
 }
 
+/* ------------------------------------------------------------------ */
+/* beyond the equator, and what the model has learned                  */
+/* ------------------------------------------------------------------ */
+
+/* the same air at rest everywhere, 6.5 C colder with every kilometre, but dt warmer */
+static int calm(NgmModel *M, double dt)
+{
+    enum { NLAT = 19, NLON = 36, NLEV = 13, N = NLAT * NLON };
+    static const float plev[NLEV] = { 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 };
+    static float z[NLEV * N], t[NLEV * N], none[NLEV * N], ground[N];
+    const double lapse = 0.0065, T0 = 288 + dt, p0 = 1013.25;
+    for (int n = 0; n < NLEV * N; n++) {
+        t[n] = T0 * pow(plev[n / N] / p0, NGM_RD * lapse / NGM_G);
+        z[n] = (T0 - t[n]) / lapse;
+    }
+    for (int n = 0; n < N; n++) ground[n] = T0;
+    const NgmAnalysis A = { NLAT, NLON, NLEV, -90, 10, 0, 10, plev, z, t, none, none, none, none, none, ground, none };
+    return ngm_init_analysis(M, &A);
+}
+
+static NgmModel *wide(int physics)
+{
+    NgmConfig c;
+    ngm_default_config(&c, NGM_LAYOUT_WIDE + 1);
+    c.physics = physics; c.quiet = 0;
+    c.year = 2001; c.month = 7; c.day = 20; c.hour = 0;
+    return ngm_create(&c);
+}
+
+/* With no wall at the equator the outermost grid ends at 18S, and there the tide of the air comes in: its pressure is highest at
+ * 10 in the morning and in the evening, and goes round the globe with the sun.  Air at rest has no other reason to move. */
+static void check_edge(void)
+{
+    puts("The outermost grid beyond the equator, over air at rest; what the tide does right at its edge in brackets");
+    NgmModel *M = wide(0);
+    if (!M || calm(M, 0)) { puts("  no model"); failures++; return; }
+    const NgmGrid *g = &M->g[0];
+    const size_t n2 = (size_t)g->nx * g->ny;
+    real *was = (real *)malloc(n2 * sizeof(real));
+    memcpy(was, g->ps, n2 * sizeof(real));
+    while (M->time < 6 * 3600 - 1) ngm_step(M);         /* half a swing later */
+    double most = 0, least = 0, wind = 0;
+    for (size_t ij = 0; ij < n2; ij++) {
+        if (g->isghost[ij] || g->lat[ij] > -16.5) continue;
+        most = fmax(most, g->ps[ij] - was[ij]);
+        least = fmin(least, g->ps[ij] - was[ij]);
+        for (int k = 4; k < M->nz; k++) wind = fmax(wind, hypot(g->u[k * n2 + ij], g->v[k * n2 + ij]));
+    }
+    const double c = cos(17.3 * NGM_D2R), swing = 0.01 * 1013 * 100 * 2 * NGM_G * 10.5 * c * c * c / (NGM_RD * 299);
+    printf("  after 6 hours the pressure there is up to %.2f hPa higher and %.2f lower [%.2f], and the wind at most %.1f m/s", 0.01 * most, -0.01 * least, swing, wind);
+    verdict(0.01 * fmin(most, -least) > 0.75 * swing && 0.01 * fmax(most, -least) < 1.05 * swing && wind < 2);
+    free(was);
+    ngm_destroy(M);
+}
+
+/* The table of what the model gets wrong every time: is it read as it is written, is it put in, and only where it belongs?
+ * And does a run that follows the analyses note what it is given? */
+static void check_learned(void)
+{
+    puts("What the model has learned to take out");
+    NgmModel *M[2];
+    for (int i = 0; i < 2; i++) {
+        if (!(M[i] = wide(1))) { puts("  no model"); failures++; return; }
+        M[i]->cfg.learned = i;
+        calm(M[i], 0);
+    }
+    /* at a point of the table: the one nearest to 45N 105W, and row 1 + 4 x 12 + 2, the potential temperature of layer 13 */
+    const NgmGrid *a = &M[1]->g[0], *b = &M[1]->g[1];
+    const int n = ngm_learned_side, row = 1 + 4 * 12 + 2, ni = n / 2, nj = n / 2 - 7;
+    const double year = 2 * NGM_PI * 201 / 365.25, wave[5] = { 1, cos(year), sin(year), cos(2 * year), sin(2 * year) };
+    double sum = 0;
+    for (int p = 0; p < ngm_learned_patterns; p++)
+        for (int w = 0; w < 5; w++) sum += wave[w] * ngm_learned_weight[(p * (1 + 4 * ngm_learned_layers) + row) * 5 + w] * ngm_learned_pattern[(p * n + nj) * n + ni];
+    sum *= ngm_learned_unit[row];
+    const double x = (ni - n / 2) * 4 * a->dx, y = (nj - n / 2) * 4 * a->dx;
+    double found[2] = { 0, 0 };
+    for (int i = 0; i < 2 && a->lacks && b->lacks; i++) {
+        const NgmGrid *g = i ? b : a;
+        const int at = (int)((y - g->y0) / g->dx + 0.5) * g->nx + (int)((x - g->x0) / g->dx + 0.5);
+        found[i] = 86400 * g->lacks[(size_t)row * g->nx * g->ny + at];
+    }
+    printf("  the middle layer near 45N 105W on 20 July: %+.3f and %+.3f C a day on the two grids [%+.3f]", found[0], found[1], sum);
+    verdict(ngm_learned_patterns > 0 && fabs(found[0] - sum) < 1e-4 && fabs(found[1] - sum) < 1e-4 && !M[0]->g[0].lacks);
+    while (M[1]->time < 2 * M[1]->g[0].dt - 1) for (int i = 0; i < 2; i++) ngm_step(M[i]);
+    const size_t n2 = (size_t)a->nx * a->ny;
+    double off = 0, given = 0;
+    for (size_t ij = 0; ij < n2; ij++) {
+        if (a->isghost[ij] || a->lat[ij] < 0) continue;
+        const size_t o = 12 * n2 + ij;
+        const double should = 2 * a->dt * a->lacks[row * n2 + ij], is = a->th[o] - M[0]->g[0].th[o];
+        off += (is - should) * (is - should); given += should * should;
+    }
+    printf("  put in with the physics: off by %.0f%% of it after a step of that [less than 10]", 100 * sqrt(off / given));
+    verdict(off < 0.01 * given);
+    ngm_destroy(M[0]);
+    ngm_destroy(M[1]);
+
+    NgmConfig c;
+    ngm_default_config(&c, NGM_LAYOUT_FINE);
+    NgmModel *F = wide(0), *A = wide(0), *O = ngm_create(&c);
+    if (!F || !A || !O) { puts("  no model"); failures++; return; }
+    calm(O, 0);
+    printf("  not on the grids that end at the equator");
+    verdict(!O->g[0].lacks);
+    ngm_destroy(O);
+    calm(F, 0); calm(A, 1);
+    if (ngm_follow_begin(F, F, 6 * 3600.0)) { puts("  no memory"); failures++; return; }
+    ngm_follow_on(F, A, 6 * 3600.0);
+    const NgmGrid *f = &F->g[0];
+    const size_t at = 12 * n2 + (size_t)(f->ny / 2) * f->nx + f->nx / 2;
+    const double was = f->th[at], goal = A->g[0].th[at];
+    while (F->time < 6 * 3600 - 1) ngm_step(F);
+    printf("  following an analysis that gets 1 C warmer in 6 hours, within 6 hours: %.3f of it at the pole [%.3f]", (f->th[at] - was) / (goal - was), exp(-1));
+    verdict(fabs((f->th[at] - was) / (goal - was) - exp(-1)) < 0.02);
+    ngm_destroy(F);
+    ngm_destroy(A);
+}
+
 int main(void)
 {
     puts("The operational NGM's physics; published values in brackets");
@@ -1085,6 +1203,8 @@ int main(void)
     check_filter();
     check_quiet_start();
     check_tropics();
+    check_edge();
+    check_learned();
     printf("\n%s\n", failures ? "SOME CHECKS FAILED" : "all checks passed");
     return failures != 0;
 }
