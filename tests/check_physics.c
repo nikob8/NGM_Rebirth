@@ -605,6 +605,14 @@ static void check_ground(void)
     printf("  a wind of 5 m/s at %.0f m is %.2f m/s at 10 m [%.2f]; over ground 8 C colder than the air it is %.2f there, and at 2 m the air is %.1f C warmer than the ground",
            zl, wind[0], neutral, wind[1], temperature[1]);
     verdict(fabs(wind[0] - neutral) < 0.02 && wind[1] < 0.8 * wind[0] && fabs(temperature[0]) < 0.01 && temperature[1] > 1 && temperature[1] < 6);
+
+    /* the same air as the soundings have it, with as much water as it can hold at 0 C, where the formula has 6.112 hPa */
+    const double p = M->sigf[M->nz - 1] * g->ps[ij];
+    double has[4];
+    g->q[low_layer] = NGM_EPS * 611.2 / (p - (1 - NGM_EPS) * 611.2);
+    for (int f = 0; f < 4; f++) { ngm_diag_layer(M, 0, "tduv"[f], M->nz - 1, out); has[f] = out[ij]; }
+    printf("  a sounding there has %.2f C [6.85], a dew point of %.2f C [0] and a wind of %.2f m/s [5]", has[0], has[0] - has[1], hypot(has[2], has[3]));
+    verdict(fabs(has[0] - 6.85) < 0.01 && fabs(has[1] - 6.85) < 0.01 && fabs(hypot(has[2], has[3]) - 5) < 0.01);
     free(out);
     ngm_destroy(M);
 }

@@ -97,6 +97,38 @@ static void write_also(NgmModel *M, const char *dir, int hour, const Also *also,
     rename(tmp, path);
 }
 
+/* what --soundings writes, to s_HHH.bin: the pressure and the height of the ground, and then the temperature, how far the dew point is below it, and
+ * the wind towards the east and the north, each near the ground first and then in the layers from the lowest up to about 100 hPa.  Of all grids but
+ * the finest, unless it is the only one: the next one lies under it and has its averages */
+#define TOP 0.08
+static const char *const air[] = { "t", "dew", "u", "v" };
+static void write_soundings(NgmModel *M, const char *dir, int hour)
+{
+    char path[1024], tmp[1040];
+    snprintf(path, sizeof path, "%s/s_%03d.bin", dir, hour);
+    snprintf(tmp, sizeof tmp, "%s.part", path);
+    FILE *fp = fopen(tmp, "wb");
+    if (!fp) { fprintf(stderr, "cannot write %s\n", tmp); return; }
+    for (int gi = 0; gi < (M->ngrids > 1 ? M->ngrids - 1 : 1); gi++) {
+        const size_t n2 = (size_t)M->g[gi].nx * M->g[gi].ny;
+        float *b = (float *)malloc(n2 * sizeof(float));
+        ngm_diag(M, gi, NGM_F_PSFC, b); fwrite(b, sizeof(float), n2, fp);
+        ngm_diag(M, gi, NGM_F_ZS, b); fwrite(b, sizeof(float), n2, fp);
+        for (int part = 0; part < 4; part++) {
+            if (part < 2) ngm_diag_layer(M, gi, air[part][0], M->nz, b);
+            else ngm_diag(M, gi, part == 2 ? NGM_F_U10 : NGM_F_V10, b);
+            fwrite(b, sizeof(float), n2, fp);
+            for (int k = M->nz - 1; k >= 0 && M->sigf[k] > TOP; k--) {
+                ngm_diag_layer(M, gi, air[part][0], k, b);
+                fwrite(b, sizeof(float), n2, fp);
+            }
+        }
+        free(b);
+    }
+    fclose(fp);
+    rename(tmp, path);
+}
+
 /* root-mean-square difference of a field between two models on one grid, away from the edges */
 static double rmse(NgmModel *A, NgmModel *B, int gi, int field, double *bias)
 {
@@ -225,6 +257,9 @@ static void usage(void)
          "  --also F,F,...   write these fields too, to w_HHH.bin: those of the frames by the names in meta.json,\n"
          "                   or u, v, z and avor with a pressure in hPa, such as z850, for the wind towards the\n"
          "                   east and the north, the height and the absolute vorticity there\n"
+         "  --soundings H    write the air above every point too, every H hours, to s_HHH.bin: temperature, dew\n"
+         "                   point and wind near the ground and in the layers up to about 100 hPa, on all grids\n"
+         "                   but the finest.  \"air\" and \"sigma\" in meta.json say what is in it\n"
          "  --layout N       the grids: 5 for 182, 91 and 45 km (default with the modern numerics), 4 for\n"
          "                   the same with the smaller 45 km grid of the end of December 2026,\n"
          "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
@@ -274,7 +309,7 @@ int main(int argc, char **argv)
     NgmAssim as;
     ngm_assim_defaults(&as);
     Also also[MAX_ALSO];
-    int nalso = 0;
+    int nalso = 0, soundings = 0;
     double quiet_start = -1, hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
     int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
@@ -292,6 +327,10 @@ int main(int argc, char **argv)
             char *p = strtok(argv[++i], ",");
             for (nalso = 0; p && nalso < MAX_ALSO && read_also(p, &also[nalso]); nalso++) p = strtok(0, ",");
             if (p || !nalso) { fprintf(stderr, "bad --also: 1 to %d names, such as u10,v10,z850,avor850\n", MAX_ALSO); return 2; }
+        }
+        else if (!strcmp(a, "--soundings")) {
+            soundings = atoi(v); i++;
+            if (soundings < 1) { fprintf(stderr, "bad --soundings: a number of hours, 1 or more\n"); return 2; }
         }
         else if (!strcmp(a, "--layout")) { layout = atoi(v); i++; }
         else if (!strcmp(a, "--layers")) { layers = atoi(v); i++; }
@@ -424,6 +463,14 @@ int main(int argc, char **argv)
     for (int f = 0; f < NGM_F_COUNT; f++) fprintf(fp, "%s\"%s\"", f ? "," : "", ngm_field_name(f));
     if (nalso) fprintf(fp, "],\n \"also\": [");
     for (int k = 0; k < nalso; k++) fprintf(fp, "%s\"%s\"", k ? "," : "", also[k].name);
+    if (soundings) {
+        int n = 0;
+        fprintf(fp, "],\n \"sigma\": [1");
+        for (int k = M->nz - 1; k >= 0 && M->sigf[k] > TOP; k--, n++) fprintf(fp, ",%.5f", M->sigf[k]);
+        fprintf(fp, "],\n \"air\": [\"psfc\",\"zs\"");
+        for (int part = 0; part < 4; part++)
+            for (int k = 0; k <= n; k++) fprintf(fp, ",\"%s@%d\"", air[part], k);
+    }
     fprintf(fp, "],\n \"grids\": [\n");
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
@@ -452,6 +499,7 @@ int main(int argc, char **argv)
     double t0 = now();
     write_frame(M, out, "f", 0);
     if (nalso) write_also(M, out, 0, also, nalso);
+    if (soundings) write_soundings(M, out, 0);
     if (V) write_frame(V, out, "a", 0);
     write_status(out, hours > 0 ? "running" : "done", 0, hours, 0, "");
     if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast  %s numerics, %s physics\n", title, M->ngrids, c.dt0, hours,
@@ -478,6 +526,7 @@ int main(int argc, char **argv)
         }
         if (!verify_only) write_frame(M, out, "f", hr);
         if (!verify_only && nalso) write_also(M, out, hr, also, nalso);
+        if (!verify_only && soundings && hr % soundings == 0) write_soundings(M, out, hr);
         double a, b, v, m;
         ngm_stats(M, M->ngrids - 1, &a, &b, &v, &m);
         if (!quiet) printf("  +%3d h   ps %6.1f..%6.1f hPa   max wind %5.1f m/s   %5.1f s\n", hr, a / 100, b / 100, v, now() - t0);
