@@ -183,7 +183,7 @@ static void usage(void)
          "                   the same with the smaller 45 km grid of the end of December 2026,\n"
          "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
          "                   the outermost or the outer two of these, 3 for the 1991 set-up, 182 and 91 km\n"
-         "  --layers N       modern: 24 (default), or the 16 that it had until the end of December 2026\n"
+         "  --layers N       modern: 25 (default), or the 24 or 16 that it had until the end of December 2026\n"
          "  --numerics NAME  modern (default): fourth-order differences, Runge-Kutta, weak filter\n"
          "                   original: the NGM's own Lax-Wendroff scheme on its staggered grid,\n"
          "                   with its smoothing, nesting and layers (Phillips 1979, Hoke et al. 1989)\n"
@@ -302,7 +302,7 @@ int main(int argc, char **argv)
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
     if (layers && (numerics != NGM_NUM_MODERN || !ngm_set_layers(&c, layers))) {
-        fprintf(stderr, "--layers must be 24 or 16, and goes with the modern numerics only\n");
+        fprintf(stderr, "--layers must be 25, 24 or 16, and goes with the modern numerics only\n");
         return 2;
     }
     if (package >= 0) c.package = package;

@@ -1,11 +1,11 @@
 {
- "title": "/home/user/lab/e15/jan1996",
+ "title": "cases/blizzard96",
  "start": "1996-01-06T12:00Z",
  "hours": 48,
  "every": 3,
  "lonc": -105,
  "re": 11888821.053,
- "nz": 24,
+ "nz": 25,
  "dt": 400,
  "verification": true,
  "numerics": "modern",
@@ -22,7 +22,8 @@
   "omega700",
   "t850",
   "tsfc",
-  "wind250"
+  "wind250",
+  "t2m"
  ],
  "grids": [
   {

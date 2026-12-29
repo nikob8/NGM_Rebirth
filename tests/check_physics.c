@@ -8,6 +8,7 @@
  *
  * Prints each result with the published one in brackets and fails if any is out of range.
  */
+#include <stddef.h>
 #include <stdio.h>
 #include "ngm_rows.h"
 #include "radiation_tables.h"
@@ -229,12 +230,31 @@ static void check_moist(void)
         moist_column(M, &a, c[i].ground, i < 2 ? 0.20 : 0.15, c[i].low, c[i].high);
         contents(M, g, &a, &w0, &h0);
         a.rain[0] = 0;
-        ngm_convection(M, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
+        ngm_convection(M, g, &at, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
         contents(M, g, &a, &w, &h);
         const double lost = w0 - w - a.rain[0], heat = (h - h0) / NGM_LV;
         printf("  %-30s %.2f mm;  water %+.4f, energy %+.4f", c[i].air, a.rain[0], lost, heat);
         verdict((a.rain[0] > 0) == c[i].rains && fabs(lost) < 0.002 && fabs(heat) < 0.002);
     }
+    /* dry air under the cloud takes up some of the rain, but does not get moister than 70 % on land */
+    static Air was;
+    moist_column(M, &a, 308, 0.25, 0.40, 0.70);
+    contents(M, g, &a, &w0, &h0);
+    was = a;
+    g->land[0] = 1;
+    ngm_convection(M, g, &at, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
+    g->land[0] = 0;
+    contents(M, g, &a, &w, &h);
+    double dried = 0, moist = 0;
+    for (int k = 0; k < M->nz; k++) {
+        const double dq = a.q[k][0] - was.q[k][0], dh = NGM_CP * (a.T[k][0] - was.T[k][0]) + NGM_LV * dq;
+        if (dq <= 0 || fabs(dh) > 0.01 * NGM_LV * dq) continue;             /* a layer of the cloud */
+        dried += dq * M->dsig[k] * a.ps[0] / NGM_G;
+        moist = fmax(moist, a.q[k][0] / ngm_qsat(a.T[k][0], M->sigf[k] * a.ps[0]));
+    }
+    printf("  %-30s %.2f of %.2f mm get to the ground;  water %+.4f, energy %+.4f", "showers over dry land", a.rain[0], a.rain[0] + dried,
+           w0 - w - a.rain[0], (h - h0) / NGM_LV);
+    verdict(a.rain[0] > 0 && dried > 0.2 * a.rain[0] && moist < 0.701 && fabs(w0 - w - a.rain[0]) < 0.002 && fabs(h - h0) < 0.002 * NGM_LV);
 
     const size_t n2 = (size_t)g->nx * g->ny;
     static const struct { const char *air; double ground, low, high, snow[2], soon[2]; } s[] = {
@@ -493,7 +513,9 @@ static void check_terrain(void)
     for (int ij = 0; ij < nx * g->ny; ij++) {
         if (g->lat[ij] <= 25 || fabs(g->lon[ij] + 110) > 65) continue;
         const int water = g->land[ij] <= 0.5, ice = g->ice[ij] > 0.5;
-        apart &= fabs(g->tg[ij] - (water && !ice ? 282 : 262)) < 0.01 && !(ice && !water);
+        /* the land of the analysis lies at sea level, and the mountains of the model are colder by their height */
+        const double own = water ? (ice ? 262 : 282) : 262 - 0.0065 * g->phis[ij] / NGM_G;
+        apart &= fabs(g->tg[ij] - own) < 0.01 && !(ice && !water);
         frozen += ice;
     }
     printf("  land and water have temperatures of their own, right up to the coast");
@@ -519,8 +541,129 @@ static void check_terrain(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* the ground of the modern package                                    */
+/* ------------------------------------------------------------------ */
+
+/* One point of open land.  Where heat comes and goes once a day its soil warms and cools about as an even, deep ground does.
+ * Snow in the sun stays at 0 C until it has melted.  And if the ground is as warm as the air, the wind grows with the
+ * logarithm of the height, while on a clear night the air at 2 m is between the two. */
+static void check_ground(void)
+{
+    puts("\nThe ground of the modern physics; formulas in brackets");
+    NgmConfig cfg;
+    ngm_default_config(&cfg, 0);
+    NgmModel *M = ngm_create(&cfg);
+    NgmGrid *g = &M->g[0];
+    const int at = 0, day = 86400, dt = 300;
+    const double turn = 2 * M_PI / day, holds = 2.2e6, wet = 0.5, passes = 0.5 + wet;
+    float cover = 0, gains, loses = 0;
+    g->land[0] = 1; g->open[0] = 1; g->soilw[0] = wet;
+    g->tg[0] = g->ts1[0] = g->ts2[0] = g->tdeep[0] = 290;
+    double low = 1e3, high = 0;
+    for (int n = 0; n < 10 * day / dt; n++) {
+        gains = 100 * sin(turn * (n + 0.5) * dt);
+        ngm_ground_step(g, &at, 1, dt, &cover, &gains, &loses);
+        if (n >= 9 * day / dt) { low = fmin(low, g->ts1[0]); high = fmax(high, g->ts1[0]); }
+    }
+    /* the mean of a wave that dies away with depth d, over the upper 7 cm */
+    const double d = sqrt(2 * passes / (holds * turn)), h = 0.07 / d;
+    const double wave = 100 / sqrt(turn * holds * passes) * hypot(1 - exp(-h) * cos(h), exp(-h) * sin(h)) / (M_SQRT2 * h);
+    printf("  soil 0-7 cm deep, with 100 W/m2 up and down once a day: %.1f C up and down [%.1f]", 0.5 * (high - low), wave);
+    verdict(fabs(0.5 * (high - low) / wave - 1) < 0.25);
+
+    cover = 1; gains = 100;
+    g->swe[0] = 40;
+    g->tg[0] = g->tsnow[0] = g->ts1[0] = g->ts2[0] = g->tdeep[0] = 273.15;
+    high = 0;
+    for (int n = 0; n < 6 * 3600 / dt; n++) {
+        ngm_ground_step(g, &at, 1, dt, &cover, &gains, &loses);
+        high = fmax(high, g->tg[0]);
+    }
+    const double melts = 100 * 6 * 3600 / 3.34e5;
+    printf("  snow with 100 W/m2 for 6 h: %.2f mm of water melt [%.2f], at %.2f C", 40 - g->swe[0], melts, high - 273.15);
+    verdict(fabs(40 - g->swe[0] - melts) < 0.02 * melts && fabs(high - 273.15) < 0.01);
+
+    /* air of 280 K above ground as warm for its pressure, and above ground 8 degrees colder */
+    const size_t n2 = (size_t)g->nx * g->ny, ij = n2 / 2, low_layer = (M->nz - 1) * n2 + ij;
+    float *out = malloc(n2 * sizeof(float));
+    ngm_init_rest_at(M, 0, 40.0, -100.0, 5e5, 0);
+    ngm_diag(M, 0, NGM_F_T2M, out);
+    const double sk = g->sk[ij], th = 280 / (M->ck[M->nz - 1] * sk), z0 = 0.1, zl = NGM_RD * 280 / NGM_G * -log(M->sigf[M->nz - 1]);
+    double wind[2], temperature[2];
+    for (int i = 0; i < 2; i++) {
+        g->land[ij] = 1; g->open[ij] = 1; g->hills[ij] = 0; g->z0[ij] = z0;
+        g->th[low_layer] = th; g->q[low_layer] = 0; g->u[low_layer] = 3; g->v[low_layer] = 4;
+        g->tg[ij] = th * sk - 8 * i;
+        g->time = 3600;
+        double at10[2];
+        for (int f = 0; f < 2; f++) { ngm_diag(M, 0, NGM_F_U10 + f, out); at10[f] = out[ij]; }
+        wind[i] = hypot(at10[0], at10[1]);
+        ngm_diag(M, 0, NGM_F_T2M, out);
+        temperature[i] = out[ij] + 273.15 - g->tg[ij];
+    }
+    const double neutral = 5 * log(10 / z0) / log(zl / z0);
+    printf("  a wind of 5 m/s at %.0f m is %.2f m/s at 10 m [%.2f]; over ground 8 C colder than the air it is %.2f there, and at 2 m the air is %.1f C warmer than the ground",
+           zl, wind[0], neutral, wind[1], temperature[1]);
+    verdict(fabs(wind[0] - neutral) < 0.02 && wind[1] < 0.8 * wind[0] && fabs(temperature[0]) < 0.01 && temperature[1] > 1 && temperature[1] < 6);
+    free(out);
+    ngm_destroy(M);
+}
+
+/* ------------------------------------------------------------------ */
 /* the start                                                           */
 /* ------------------------------------------------------------------ */
+
+/* The same with 100 kg/m2 of snow, soil that is 12, 10 and 8 degrees warmer than the air and rather dry, read from a file
+ * in memory: on the 91 km grid's land they must be the same but for the temperatures, which go to the height of the mountains.
+ * Without them, as in older files, the ground has no snow where the air is too warm for it. */
+static void check_ground_start(const NgmAnalysis *A, double T0, double lapse)
+{
+    const size_t n2 = (size_t)A->nlat * A->nlon, level = n2 * A->nlev, shorter = 66 + (A->nlev + 5 * level + 4 * n2) * sizeof(float);
+    unsigned char *file = malloc(shorter + 5 * n2 * sizeof(float));
+    const int dims[3] = { A->nlat, A->nlon, A->nlev }, date[4] = { 1993, 3, 12, 12 };
+    const double geo[4] = { A->lat0, A->dlat, A->lon0, A->dlon };
+    memcpy(file, "NGMA1\n", 6);
+    memcpy(file + 6, dims, 12);
+    memcpy(file + 18, geo, 32);
+    memcpy(file + 50, date, 16);
+    float *to = malloc(shorter + 5 * n2 * sizeof(float)), *p = to;
+    const float *fields[10] = { A->plev, A->z, A->t, A->u, A->v, A->q, A->zs, A->lsm, A->tsfc, A->ice };
+    for (int f = 0; f < 10; f++) { const size_t len = f == 0 ? (size_t)A->nlev : f < 6 ? level : n2; memcpy(p, fields[f], len * sizeof(float)); p += len; }
+    for (size_t n = 0; n < n2; n++) p[(ptrdiff_t)n - 3 * (ptrdiff_t)n2] = 1;         /* land everywhere */
+    const float more[5] = { 100, T0 + 12, T0 + 10, T0 + 8, 0.3f };
+    for (int f = 0; f < 5; f++) for (size_t n = 0; n < n2; n++) *p++ = more[f];
+    memcpy(file + 66, to, (p - to) * sizeof(float));
+    double worst[2] = { 0, 0 };
+    int land[2] = { 0, 0 };
+    for (int with = 0; with < 2; with++) {
+        NgmAnalysis B;
+        NgmConfig cfg;
+        int read[4];
+        float *owned = 0;
+        ngm_default_config(&cfg, NGM_LAYOUT_1991);
+        NgmModel *M = ngm_create(&cfg);
+        if (!M || ngm_parse_analysis(file, shorter + with * 5 * n2 * sizeof(float), &B, read, &owned) || ngm_init_analysis(M, &B)) { puts("  no model"); failures++; return; }
+        const NgmGrid *g = &M->g[1];
+        for (size_t ij = 0; ij < (size_t)g->nx * g->ny; ij++) {
+            /* its outer rows come from the coarser grid, and towards the equator the start becomes the mean of north and south */
+            const int i = ij % g->nx, j = ij / g->nx, edge = NGM_NBAND;
+            if (g->land[ij] <= 0.5 || g->lat[ij] < 20 || i < edge || j < edge || i >= g->nx - edge || j >= g->ny - edge) continue;
+            const double here = T0 - lapse * g->phis[ij] / NGM_G;
+            land[with]++;
+            worst[with] = fmax(worst[with], fabs(g->tg[ij] - here));
+            if (with) {
+                worst[1] = fmax(worst[1], fmax(fabs(g->swe[ij] - 100), fabs(g->soilw[ij] - 0.3)));
+                worst[1] = fmax(worst[1], fmax(fabs(g->ts1[ij] - here - 12), fmax(fabs(g->ts2[ij] - here - 10), fabs(g->tdeep[ij] - here - 8))));
+            } else if (here > 271 && g->swe[ij] > 0) worst[0] = 99;
+        }
+        free(owned);
+        ngm_destroy(M);
+    }
+    printf("  snow and soil from the analysis: %.3f off at most;  the ground without them %.3f", worst[1], worst[0]);
+    verdict(land[0] > 1000 && land[1] == land[0] && worst[0] < 0.02 && worst[1] < 0.02);
+    free(to);
+    free(file);
+}
 
 /* How closely the modern mode reads an analysis.  This one is of an atmosphere at rest that gets 6.5 degrees colder with
  * every kilometre.  It has thirteen levels, and the model must find the pressure at the height of its mountains, the
@@ -563,6 +706,7 @@ static void check_start(void)
     verdict(pressure < 0.02 && temperature < 0.05 && height < 1);
     free(z500);
     ngm_destroy(M);
+    check_ground_start(&A, T0, lapse);
 
     puts("The original mode, from that analysis and from one with ten more levels");
     enum { MORE = 23 };
@@ -933,6 +1077,7 @@ int main(void)
     check_conservation();
     check_moist();
     check_drag();
+    check_ground();
     check_types();
     check_terrain();
     check_start();

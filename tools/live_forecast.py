@@ -340,20 +340,22 @@ class Live:
         except fetch_gfs.NotAvailable:
             return False
         out = os.path.join(self.work, "an_" + rid(when))
-        # The forecasts stored until the end of December 2026 have a smaller 45 km grid, the older of them 16 layers too,
-        # and the oldest the grids of 1985 and all of the model's fields.  The last of them is scored in the first days
-        # of 2027; after that the options can go.
-        for grids in ((), ("--layout", "4"), ("--layers", "16", "--layout", "4"), ("--layers", "16", "--layout", "2")):
+        # The forecasts stored until the end of December 2026 have 24 layers and no temperature at 2 m, the older of them
+        # a smaller 45 km grid too, then 16 layers, and the oldest the grids of 1985 and all of the model's fields.  The
+        # last of them is scored in the first days of 2027; after that the options can go.
+        new = ("t2m", "u10", "v10")
+        for grids in ((), ("--layers", "24"), ("--layers", "24", "--layout", "4"), ("--layers", "16", "--layout", "4"),
+                      ("--layers", "16", "--layout", "2")):
             meta, _ = self.model(case, out, 0, grids=grids)
-            for fields in (drawn(meta)["fields"], meta["fields"]):
+            for fields in (drawn(meta)["fields"], drawn(meta, new)["fields"], [f for f in meta["fields"] if f not in new]):
                 if grid_key(as_stored(meta, fields)) == key:
-                    self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key)
+                    self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, but=[f for f in new if f not in fields])
                     return True
         return False
 
-    def store_analysis(self, when, src, meta, key, lead=0):
+    def store_analysis(self, when, src, meta, key, lead=0, but=()):
         path = self.analysis_path(when, key, lead)
-        pack_frame(src, path, meta, drawn(meta, FORECAST_ONLY)["fields"], [part_drawn(g) for g in meta["grids"]])
+        pack_frame(src, path, meta, drawn(meta, [*FORECAST_ONLY, *but])["fields"], [part_drawn(g) for g in meta["grids"]])
         j = read_json(path)
         j["grid"] = key
         j["valid"] = iso(when)

@@ -53,7 +53,7 @@ const PRODUCTS = [
       { field: 'mslp', every: 4, color: INK, width: 1.2, label: true, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
     ],
     marks: 'mslp',
-    tip: [['mslp', 'Pressure', 'hPa', 1], ['precip12', 'Precipitation', 'mm', 1], ['thick', 'Thickness', 'm', 0], ['tsfc', 'Air temperature', '°C', 1]],
+    tip: [['mslp', 'Pressure', 'hPa', 1], ['precip12', 'Precipitation', 'mm', 1], ['thick', 'Thickness', 'm', 0], ['t2m', 'Air temperature', '°C', 1]],
     diff: { field: 'mslp', label: 'Sea-level pressure, forecast minus analysis', unit: 'hPa', ...div([2, 4, 8, 12]) },
   },
   {
@@ -62,12 +62,23 @@ const PRODUCTS = [
     types: [[1, [0.1, 0.4, 1.5, 4]], [3, [0.25, 1, 4, 10]]],      /* mm at which the shades begin, for what fell in one hour and in three or more */
     lines: [
       { field: 'mslp', every: 4, color: INK2, width: 0.9, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
-      { field: 'tsfc', levels: [0], color: INK, width: 2, label: true, key: '0 °C in the lowest layer', unit: '°C' },
+      { field: 't2m', levels: [0], color: INK, width: 2, label: true, key: '0 °C near the ground', unit: '°C' },
       { field: 't850', levels: [0], dash: [7, 5], color: INK, width: 1.6, label: true, key: '0 °C at 850 mb', unit: '°C' },
     ],
     marks: 'mslp',
-    tip: [['tsfc', 'Air temperature', '°C', 1], ['t850', '850 mb temperature', '°C', 1]],
-    diff: { field: 'tsfc', label: 'Air temperature in the lowest layer, forecast minus analysis', unit: '°C', ...div([1, 2, 4, 8]) },
+    tip: [['t2m', 'Air temperature', '°C', 1], ['t850', '850 mb temperature', '°C', 1]],
+    diff: { field: 't2m', label: 'Temperature near the ground, forecast minus analysis', unit: '°C', ...div([1, 2, 4, 8]) },
+  },
+  {
+    id: 't2m', tab: 'Temperature',
+    title: 'Temperature near the ground and sea-level pressure',
+    fill: { field: 't2m', label: 'Temperature near the ground', unit: '°C', ...div([3, 10, 20, 30], NEUTRAL) },
+    lines: [
+      { field: 'mslp', every: 4, color: INK2, width: 1, key: 'Sea-level pressure every 4 hPa', unit: 'hPa' },
+      { field: 't2m', levels: [0], color: INK, width: 2, label: true, key: '0 °C near the ground', unit: '°C' },
+    ],
+    tip: [['t2m', 'Air temperature', '°C', 1], ['mslp', 'Pressure', 'hPa', 1]],
+    diff: { field: 't2m', label: 'Temperature near the ground, forecast minus analysis', unit: '°C', ...div([1, 2, 4, 8]) },
   },
   {
     id: 'z500', tab: '500 mb',
@@ -115,8 +126,8 @@ const PRODUCTS = [
   },
 ];
 
-const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land', 'snow', 'sleet', 'frzrain'];      /* in the order of the model's own list (ngm.h) */
-const UNDRAWN = ['usfc', 'vsfc', 'psfc', 'zs', 'land'];      /* those that no chart needs */
+const FIELDS = ['mslp', 'z500', 'avor500', 'thick', 'z700', 'rh', 'precip', 'omega700', 't850', 'tsfc', 'usfc', 'vsfc', 'wind250', 'psfc', 'zs', 'land', 'snow', 'sleet', 'frzrain', 't2m', 'u10', 'v10'];      /* in the order of the model's own list (ngm.h) */
+const UNDRAWN = ['tsfc', 'usfc', 'vsfc', 'psfc', 'zs', 'land', 'u10', 'v10'];      /* those that no chart needs */
 const EDGE = 3;       /* rows at a nest edge that are not drawn */
 /* Whatever grids a forecast ran on, the map and the scores cover the NGM's grid C of 1985 */
 const AREA = { nx: 85, ny: 83, dx: 90754.64, x0: -3085657.76, y0: -8893954.72 };
@@ -140,7 +151,7 @@ const VERSIONS = {
     about: 'modern numerics and updated physics, both this project\'s own',
     layout: 5,            /* the grids it runs on unless told otherwise (ngm.h) */
     numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
-    physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, the drag of small mountains, and simpler radiation',
+    physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, a ground with snow, soil and plants, the drag of small mountains, and simpler radiation',
   },
   original: {
     id: 'original', name: 'Original NGM',
@@ -187,6 +198,7 @@ function parseFrame(meta, { values, fields }) {
   return meta.grids.map((g) => {
     const n = g.nx * g.ny, o = {};
     for (const f of names) { o[f] = values.subarray(pos, pos + n); pos += n; }
+    if (!o.t2m) o.t2m = o.tsfc;      /* charts from before the end of December 2026 have the temperature of the lowest layer */
     return o;
   });
 }

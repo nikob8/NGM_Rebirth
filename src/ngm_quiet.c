@@ -24,7 +24,7 @@
 #include "ngm.h"
 
 #define FILTERED 6
-#define HELD 14
+#define HELD 18
 struct NgmQuiet {
     int half, n;                          /* steps from the start to the middle, and those done so far */
     double total;                         /* sum of the weights */
@@ -46,7 +46,7 @@ static int filtered(const NgmModel *M, NgmGrid *g, real **x, size_t *len)
 static void held(NgmGrid *g, real **x)
 {
     real *all[HELD] = { g->tg, g->tdeep, g->alb, g->wet, g->ice, g->z0, g->prec, g->precc, g->frozen[0], g->frozen[1], g->frozen[2],
-                        g->cldfrac, g->shf, g->lhf };
+                        g->cldfrac, g->shf, g->lhf, g->swe, g->tsnow, g->ts1, g->ts2 };
     memcpy(x, all, sizeof all);
 }
 

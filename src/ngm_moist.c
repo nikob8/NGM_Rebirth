@@ -3,7 +3,8 @@
  *
  *   convection       Betts-Miller-Janjic: where air from near the ground would rise through a deep cloud, the
  *                    column is drawn towards the temperatures and humidities that are observed around such clouds,
- *                    and what water that sets free rains out; shallow clouds only mix
+ *                    and what water that sets free rains out; shallow clouds only mix.  Where the air below the
+ *                    cloud is dry, some or all of the rain evaporates there
  *   cloud            water beyond 95 % humidity condenses.  Below -5 C, and where snow falls through the cloud, it
  *                    becomes snow, and the colder it is, down to -20 C, the drier the air in which it does
  *   on the way down  rain evaporates, snow sublimates, and it melts where the wet bulb is above freezing; each
@@ -12,7 +13,8 @@
  *                    the while the wind carries it along
  *
  * References: Betts (1986), Betts and Miller (1986), Janjic (1994), and NCEP's own version of the scheme
- * (module_CU_BMJ of the WRF model); van Leer (1974) for the drift.
+ * (module_CU_BMJ of the WRF model); Kessler (1969) for showers that evaporate, with the numbers that Roeckner and
+ * others (1992) give; van Leer (1974) for the drift.
  */
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("no-trapping-math")      /* as in ngm_phys.c */
@@ -36,7 +38,8 @@
 #define DRY_BASE   -3875.0f
 #define DRY_FREEZE -5875.0f
 #define DRY_TOP    -1875.0f
-#define SLOW 0.70f                  /* and only this much of it for the least efficient clouds (NCEP: 0.85) */
+#define SLOW 0.85f                  /* and only this much of it for the least efficient clouds, as at NCEP */
+#define SHOWERS 0.05f               /* the part of a grid square that it rains on */
 
 /* temperature (K) at which air of temperature t and relative humidity rh is saturated once lifted (Bolton 1980) */
 static inline float lifted(float t, float rh) { return 1 / (1 / (t - 55) - log1(rh) * (1.0f / 2840)) + 55; }
@@ -205,9 +208,26 @@ static float convect(int lb, int lt, const float *p, const float *dp, const floa
     return r * wet / (LV * G);
 }
 
-/* Convection in n columns over dt seconds.  The rain (kg/m2) goes to rain.  sat: about the saturation humidity, good
- * enough to choose the columns by. */
-void ngm_convection(const NgmModel *M, int n, float dt, const float *ps, Row *z, Row *T, Row *q, Row *sat, float *rain)
+/* What reaches the ground of the rain (kg/m2 in dt seconds) from a cloud whose base is in layer lb.  In the layers below it
+ * evaporates, the faster the drier they are, until their humidity is `moist`. */
+static float below(int lb, int kb, const float *p, const float *dp, float ps, float dt, float moist, float *T, float *q, float rain)
+{
+    for (int k = lb + 1; k <= kb && rain > 0; k++) {
+        const float s = moist * qsat1(T[k], p[k]), m = dp[k] / G, flux = rain / (SHOWERS * dt);
+        const float rate = SHOWERS * 5.44e-4f * exp1(0.5777f * log1(most(flux * __builtin_sqrtf(p[k] / ps) / 5.09e-3f, 1e-6f)));      /* 1/s */
+        /* evaporation cools the air, which is then saturated with less */
+        const float w = 1 / (1 + LV * (float)(NGM_LV / NGM_CP / NGM_RV) * s / (T[k] * T[k]));
+        const float e = least(most(s - q[k], 0) * w * (1 - exp1(-least(rate * dt / w, 20))), rain / m);
+        q[k] += e;
+        T[k] -= LV / CP * e;
+        rain -= e * m;
+    }
+    return most(rain, 0);
+}
+
+/* Convection over dt seconds in the n columns at the grid points at[].  The rain (kg/m2) goes to rain.  sat: about the
+ * saturation humidity, good enough to choose the columns by. */
+void ngm_convection(const NgmModel *M, const NgmGrid *g, const int *at, int n, float dt, const float *ps, Row *z, Row *T, Row *q, Row *sat, float *rain)
 {
     const int nz = M->nz, kb = nz - 1;
     Row high, low;
@@ -236,6 +256,7 @@ void ngm_convection(const NgmModel *M, int n, float dt, const float *ps, Row *z,
         }
         int did = 0;
         rain[i] = convect((int)base[c], (int)top[c], p1, dp1, tm1, pc[c], dt, T1, q1, &did);
+        if (rain[i] > 0) rain[i] = below((int)base[c], kb, p1, dp1, pc[c], dt, g->land[at[i]] > 0.5 ? 0.7f : 0.9f, T1, q1, rain[i]);
         if (did) for (int k = 0; k < nz; k++) { T[k][i] = T1[k]; q[k][i] = q1[k]; }
     }
 }

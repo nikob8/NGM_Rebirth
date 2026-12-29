@@ -1,12 +1,12 @@
 /*
  * ngm_diag.c - output fields on pressure levels and summary statistics
  */
-#include "ngm.h"
+#include "ngm_rows.h"
 
 static const char *names[NGM_F_COUNT] = {
     "mslp", "z500", "avor500", "thick", "z700", "rh", "precip", "omega700",
     "t850", "tsfc", "usfc", "vsfc", "wind250", "psfc", "zs", "land",
-    "snow", "sleet", "frzrain"
+    "snow", "sleet", "frzrain", "t2m", "u10", "v10"
 };
 
 const char *ngm_field_name(int f) { return (f >= 0 && f < NGM_F_COUNT) ? names[f] : "?"; }
@@ -112,6 +112,25 @@ static double temp_at(const Col *c, double P)
     return t_of(c, k) + f * (t_of(c, k + 1) - t_of(c, k));
 }
 
+/* Between the ground and the lowest layer, 30 m up and more: the temperature 2 m above the ground (K), and the wind 10 m
+ * above it as a share of that of the layer, by the exchange between the two (Geleyn 1988).  At the start the temperature of
+ * the ground is that of the analysis at 2 m. */
+static double at_2m(const Col *c, double *wind)
+{
+    const NgmGrid *g = c->g;
+    const int kb = c->M->nz - 1, land = g->land[c->ij] > 0.5, solid = land || g->ice[c->ij] > 0.5;
+    const size_t o = (size_t)kb * c->n2 + c->ij;
+    const double T = t_of(c, kb), q = g->q[o], sk = g->sk[c->ij], ts = g->tg[c->ij], v = sqrt(g->u[o] * g->u[o] + g->v[o] * g->v[o]);
+    const double zl = NGM_RD * T * (1 + 0.608 * q) / NGM_G * -log(c->M->sigf[kb]), th = T / (c->M->ck[kb] * sk);
+    const double thv = th * (1 + 0.608 * q), ground = ts / sk * (1 + 0.608 * (solid ? q : ngm_qsat(ts, c->ps)));
+    const Exchange x = exchange((float)zl, (float)fmax(v, 1.0), (float)thv, (float)ground, solid, (float)g->z0[c->ij],
+                                land && g->hills ? g->hills[c->ij] : 0, land && g->open ? g->open[c->ij] : 1);
+#define SHARE(z, n, b) ((log(1 + (z) / zl * (exp(n) - 1)) - (x.rib >= 0 ? (z) / zl * ((n) - (b)) : log(1 + (z) / zl * (exp((n) - (b)) - 1)))) / (b))
+    *wind = SHARE(10, x.nm, x.bm);
+    if (g->time <= 0) return ts;
+    return (ts / sk + SHARE(2, x.nh, x.bh) * (th - ts / sk)) * sk;       /* at the pressure of the ground: 2 m make 0.02 degrees */
+}
+
 void ngm_diag(NgmModel *M, int gi, int field, float *out)
 {
     NgmGrid *g = &M->g[gi];
@@ -125,6 +144,7 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
         else ngm_vertical_motion(M, g);
         break;
     case NGM_F_MSLP: case NGM_F_Z500: case NGM_F_THICK: case NGM_F_Z700: case NGM_F_RH700: case NGM_F_T850: case NGM_F_TSFC:
+    case NGM_F_T2M: case NGM_F_U10: case NGM_F_V10:
         ngm_hydrostatic(M, g);      /* temperature and heights */
     }
 
@@ -190,10 +210,12 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
             v = 10.0 * (M->sigf[k] * (g->dps[ij] + adv) + sd);
             break;
         }
-        case NGM_F_USFC: case NGM_F_VSFC: {
+        case NGM_F_T2M: { double wind; v = at_2m(&c, &wind) - 273.15; break; }
+        case NGM_F_USFC: case NGM_F_VSFC: case NGM_F_U10: case NGM_F_V10: {
             double lam = (g->lon[ij] - M->cfg.lonc - 90.0) * NGM_D2R, s = sin(lam), cs = cos(lam);
-            double ug = g->u[(size_t)(nz - 1) * n2 + ij], vg = g->v[(size_t)(nz - 1) * n2 + ij];
-            v = field == NGM_F_USFC ? (-ug * s + vg * cs) : (-ug * cs - vg * s);
+            double ug = g->u[(size_t)(nz - 1) * n2 + ij], vg = g->v[(size_t)(nz - 1) * n2 + ij], wind = 1;
+            if (field == NGM_F_U10 || field == NGM_F_V10) at_2m(&c, &wind);
+            v = wind * (field == NGM_F_USFC || field == NGM_F_U10 ? (-ug * s + vg * cs) : (-ug * cs - vg * s));
             break;
         }
         case NGM_F_WIND250: {
