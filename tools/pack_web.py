@@ -97,9 +97,9 @@ def drawn(meta, but=()):
     return dict(meta, fields=[f for f in meta["fields"] if f in DRAWN and f not in but])
 
 
-def pack_frame(src, dst, meta, only=DRAWN, parts=None):
+def pack_frame(src, dst, meta, only=DRAWN, parts=None, steps=DRAWN):
     """One chart frame as JSON: the fields named in `only`, in the frame's own order, and of each grid
-    the part that is described in `parts`, or all of it."""
+    the part that is described in `parts`, or all of it.  `steps` holds what each is rounded to."""
     vals = np.fromfile(src, dtype="<f4")
     fields, names, pos = [], [], 0
     for g, p in zip(meta["grids"], parts or meta["grids"]):
@@ -115,7 +115,7 @@ def pack_frame(src, dst, meta, only=DRAWN, parts=None):
     if not all(np.isfinite(a).all() for a in fields):
         sys.exit(src + " has values that are not numbers")
     out = {"format": "ngm-frame-d8", "fields": names[:len(names) // len(meta["grids"])]}
-    out.update(pack_fields(fields, [DRAWN[name] for name in names]))
+    out.update(pack_fields(fields, [steps[name] for name in names]))
     with open(dst, "w") as f:
         json.dump(out, f, separators=(",", ":"))
 

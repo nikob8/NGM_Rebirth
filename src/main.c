@@ -54,6 +54,28 @@ static void write_frame(NgmModel *M, const char *dir, const char *prefix, int ho
     rename(tmp, path);
 }
 
+#define MAX_WINDS 10
+/* the wind at some pressures (hPa): for every grid and pressure all of its parts towards the east, then those towards the north */
+static void write_winds(NgmModel *M, const char *dir, int hour, const double *at, int n)
+{
+    char path[1024], tmp[1040];
+    snprintf(path, sizeof path, "%s/w_%03d.bin", dir, hour);
+    snprintf(tmp, sizeof tmp, "%s.part", path);
+    FILE *fp = fopen(tmp, "wb");
+    if (!fp) { fprintf(stderr, "cannot write %s\n", tmp); return; }
+    for (int gi = 0; gi < M->ngrids; gi++) {
+        size_t n2 = (size_t)M->g[gi].nx * M->g[gi].ny;
+        float *b = (float *)malloc(2 * n2 * sizeof(float));
+        for (int k = 0; k < n; k++) {
+            ngm_wind_at(M, gi, 100.0 * at[k], b, b + n2);
+            fwrite(b, sizeof(float), 2 * n2, fp);
+        }
+        free(b);
+    }
+    fclose(fp);
+    rename(tmp, path);
+}
+
 /* root-mean-square difference of a field between two models on one grid, away from the edges */
 static double rmse(NgmModel *A, NgmModel *B, int gi, int field, double *bias)
 {
@@ -179,6 +201,8 @@ static void usage(void)
          "  --out DIR        where to write frames (default runs/latest)\n"
          "  --hours H        forecast length (default 48)\n"
          "  --every H        hours between output frames (default 3)\n"
+         "  --winds P,P,...  write the wind at these pressures too, in hPa and at most 10 (w_HHH.bin: for every\n"
+         "                   grid and pressure its parts towards the east and the north)\n"
          "  --layout N       the grids: 5 for 182, 91 and 45 km (default with the modern numerics), 4 for\n"
          "                   the same with the smaller 45 km grid of the end of December 2026,\n"
          "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
@@ -227,6 +251,8 @@ int main(int argc, char **argv)
     const char *casedir = 0, *ideal = 0, *out = "runs/latest", *obsfile = 0;
     NgmAssim as;
     ngm_assim_defaults(&as);
+    double winds[MAX_WINDS];
+    int nwinds = 0;
     double quiet_start = -1, hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
     int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
@@ -240,6 +266,16 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--hours")) { hours = atof(v); i++; }
         else if (!strcmp(a, "--verify-only")) verify_only = 1;
         else if (!strcmp(a, "--every")) { every = atof(v); i++; }
+        else if (!strcmp(a, "--winds")) {
+            char *p = argv[++i], *end;
+            for (nwinds = 0; nwinds < MAX_WINDS; p = end + 1) {
+                winds[nwinds] = strtod(p, &end);
+                if (end == p || !(winds[nwinds] >= 1 && winds[nwinds] <= 1100)) { nwinds = 0; break; }
+                nwinds++;
+                if (*end != ',') break;
+            }
+            if (!nwinds || *end) { fprintf(stderr, "bad --winds: 1 to %d pressures in hPa, such as 850,500,250\n", MAX_WINDS); return 2; }
+        }
         else if (!strcmp(a, "--layout")) { layout = atoi(v); i++; }
         else if (!strcmp(a, "--layers")) { layers = atoi(v); i++; }
         else if (!strcmp(a, "--numerics")) {
@@ -354,6 +390,7 @@ int main(int argc, char **argv)
     for (int h = 0; h <= 24 * 31; h++) {
         snprintf(path, sizeof path, "%s/f_%03d.bin", out, h); remove(path);
         snprintf(path, sizeof path, "%s/a_%03d.bin", out, h); remove(path);
+        snprintf(path, sizeof path, "%s/w_%03d.bin", out, h); remove(path);
     }
     snprintf(path, sizeof path, "%s/scores.csv", out); remove(path);
 
@@ -368,6 +405,8 @@ int main(int argc, char **argv)
     if (casedir) fprintf(fp, " \"terrain\": \"%s\",\n", c.terrain == NGM_TERRAIN_SMOOTH ? "smooth" : "mean");
     fprintf(fp, " \"fields\": [");
     for (int f = 0; f < NGM_F_COUNT; f++) fprintf(fp, "%s\"%s\"", f ? "," : "", ngm_field_name(f));
+    if (nwinds) fprintf(fp, "],\n \"winds\": [");
+    for (int k = 0; k < nwinds; k++) fprintf(fp, "%s%g", k ? "," : "", winds[k]);
     fprintf(fp, "],\n \"grids\": [\n");
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
@@ -395,6 +434,7 @@ int main(int argc, char **argv)
     const long nout = (long)(hours / every + 0.5);
     double t0 = now();
     write_frame(M, out, "f", 0);
+    if (nwinds) write_winds(M, out, 0, winds, nwinds);
     if (V) write_frame(V, out, "a", 0);
     write_status(out, hours > 0 ? "running" : "done", 0, hours, 0, "");
     if (!quiet) printf("NGM  %s  grids %d  dt %.0f s  %g h forecast  %s numerics, %s physics\n", title, M->ngrids, c.dt0, hours,
@@ -420,6 +460,7 @@ int main(int argc, char **argv)
             return 3;
         }
         if (!verify_only) write_frame(M, out, "f", hr);
+        if (!verify_only && nwinds) write_winds(M, out, hr, winds, nwinds);
         double a, b, v, m;
         ngm_stats(M, M->ngrids - 1, &a, &b, &v, &m);
         if (!quiet) printf("  +%3d h   ps %6.1f..%6.1f hPa   max wind %5.1f m/s   %5.1f s\n", hr, a / 100, b / 100, v, now() - t0);
