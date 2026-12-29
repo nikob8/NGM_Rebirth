@@ -256,6 +256,30 @@ static void check_moist(void)
            w0 - w - a.rain[0], (h - h0) / NGM_LV);
     verdict(a.rain[0] > 0 && dried > 0.2 * a.rain[0] && moist < 0.701 && fabs(w0 - w - a.rain[0]) < 0.002 && fabs(h - h0) < 0.002 * NGM_LV);
 
+    /* over low land showers start, and rain more, where they do not over the sea or on mountains */
+    static const struct { const char *air; double ground, high, ps, more[2]; } l[] = {
+        { "dry air above",       298, 0.40, 1.0e5, { 0.01, 0.20 } },
+        { "moist air above",     301, 0.80, 1.0e5, { 0.10, 0.50 } },
+        { "the same, at 800 mb", 301, 0.80, 8.0e4, { 0.00, 0.00 } } };
+    for (int i = 0; i < 3; i++) {
+        double fell[2], gone = 0;
+        for (int land = 0; land < 2; land++) {
+            moist_column(M, &a, l[i].ground, 0.20, 0.92, l[i].high);
+            a.ps[0] = l[i].ps;
+            for (int k = 0; k < M->nz; k++) { a.q[k][0] *= 1.0e5 / l[i].ps; a.sat[k][0] *= 1.0e5 / l[i].ps; }
+            contents(M, g, &a, &w0, &h0);
+            a.rain[0] = 0;
+            g->land[0] = land;
+            ngm_convection(M, g, &at, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
+            contents(M, g, &a, &w, &h);
+            fell[land] = a.rain[0];
+            gone = fmax(gone, fmax(fabs(w0 - w - a.rain[0]), fabs(h - h0) / NGM_LV));
+        }
+        g->land[0] = 0;
+        printf("  over land and sea, %-19s %.2f and %.2f mm;  lost %.4f", l[i].air, fell[1], fell[0], gone);
+        verdict(fell[1] - fell[0] >= l[i].more[0] && fell[1] - fell[0] <= l[i].more[1] && gone < 0.002);
+    }
+
     const size_t n2 = (size_t)g->nx * g->ny;
     static const struct { const char *air; double ground, low, high, snow[2], soon[2]; } s[] = {
         { "snowstorm",              268, 1.05, 1.10, { 0.99, 1.01 }, { 0.1, 0.4 } },
