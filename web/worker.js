@@ -23,7 +23,7 @@ async function compiled(name) {
 
 async function withThreads(threads) {
   const module = await compiled('ngm-threads.wasm');
-  const memory = new WebAssembly.Memory({ initial: 32 * 1048576 / PAGE, maximum: 512 * 1048576 / PAGE, shared: true });
+  const memory = new WebAssembly.Memory({ initial: 32 * 1048576 / PAGE, maximum: 768 * 1048576 / PAGE, shared: true });
   const w = (await WebAssembly.instantiate(module, { env: { ...maths, memory } })).exports;
   const helper = (id) => new Promise((ready, failed) => {
     const h = new Worker('worker.js');
