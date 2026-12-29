@@ -26,14 +26,13 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The fields of a packed chart, and the steps they are rounded to.  The page draws all but those of the lowest layer: tsfc, its
-# temperature, which it drew until the end of December 2026, and usfc and vsfc, its wind, which is for other sites:
-# https://github.com/nikob8/atmospheric-website shows it on a globe.
+# The fields of a packed chart, and the steps they are rounded to.  The page draws all but tsfc, the temperature of the lowest
+# layer, which it drew until the end of December 2026.
 DRAWN = {"mslp": 0.05, "z500": 0.5, "avor500": 0.1, "thick": 1, "z700": 0.5, "rh": 1, "precip": 0.02, "omega700": 0.1,
-         "t850": 0.1, "tsfc": 0.1, "usfc": 0.2, "vsfc": 0.2, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02,
+         "t850": 0.1, "tsfc": 0.1, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02,
          "t2m": 0.1}
 TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these
-FORECAST_ONLY = TYPES + ["usfc", "vsfc"]        # analyses are packed without these: nothing here needs their wind
+FORECAST_ONLY = TYPES + ["usfc", "vsfc"]        # analyses are packed without these.  The two winds are in some charts of 29 December 2026
 
 
 def pack_analysis(src, dst):

@@ -131,6 +131,26 @@ static double at_2m(const Col *c, double *wind)
     return (ts / sk + SHARE(2, x.nh, x.bh) * (th - ts / sk)) * sk;       /* at the pressure of the ground: 2 m make 0.02 degrees */
 }
 
+/* absolute vorticity at pressure P, 1e-5/s */
+static void vorticity_at(NgmModel *M, NgmGrid *g, double P, float *out)
+{
+    const int nx = g->nx, ny = g->ny;
+    Col c = { M, g, 0, (size_t)nx * ny, 0, 0 };
+    real *u = g->w1, *v = g->w2;
+    for (size_t ij = 0; ij < c.n2; ij++) {
+        c.ij = ij; c.ps = g->ps[ij];
+        u[ij] = layer_at(&c, g->u, P) * g->rmap[ij];
+        v[ij] = layer_at(&c, g->v, P) * g->rmap[ij];
+    }
+    for (int j = 0; j < ny; j++)
+        for (int i = 0; i < nx; i++) {
+            int ii = i < 1 ? 1 : (i > nx - 2 ? nx - 2 : i), jj = j < 1 ? 1 : (j > ny - 2 ? ny - 2 : j);
+            int ij = jj * nx + ii;
+            double zeta = g->map2[ij] * ((v[ij + 1] - v[ij - 1]) - (u[ij + nx] - u[ij - nx])) / (2.0 * g->dx);
+            out[j * nx + i] = (float)((zeta + g->cor[ij]) * 1.0e5);
+        }
+}
+
 void ngm_diag(NgmModel *M, int gi, int field, float *out)
 {
     NgmGrid *g = &M->g[gi];
@@ -149,19 +169,7 @@ void ngm_diag(NgmModel *M, int gi, int field, float *out)
     }
 
     if (field == NGM_F_AVOR500) {
-        real *u5 = g->w1, *v5 = g->w2;
-        for (size_t ij = 0; ij < n2; ij++) {
-            c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
-            u5[ij] = layer_at(&c, g->u, 5.0e4) * g->rmap[ij];
-            v5[ij] = layer_at(&c, g->v, 5.0e4) * g->rmap[ij];
-        }
-        for (int j = 0; j < ny; j++)
-            for (int i = 0; i < nx; i++) {
-                int ii = i < 1 ? 1 : (i > nx - 2 ? nx - 2 : i), jj = j < 1 ? 1 : (j > ny - 2 ? ny - 2 : j);
-                int ij = jj * nx + ii;
-                double zeta = g->map2[ij] * ((v5[ij + 1] - v5[ij - 1]) - (u5[ij + nx] - u5[ij - nx])) / (2.0 * g->dx);
-                out[j * nx + i] = (float)((zeta + g->cor[ij]) * 1.0e5);
-            }
+        vorticity_at(M, g, 5.0e4, out);
         return;
     }
 
@@ -251,17 +259,24 @@ void ngm_stats(NgmModel *M, int gi, double *psmin, double *psmax, double *vmax, 
 }
 
 #ifndef NGM_WASM
-/* the wind at pressure P (Pa), as its parts towards the east and the north; below the lowest layer it is that of this layer */
-void ngm_wind_at(NgmModel *M, int gi, double P, float *east, float *north)
+/* at pressure P (Pa): 'u' or 'v', the wind towards the east or the north (m/s), 'z', the height (m), or 'a', the absolute vorticity
+ * (1e-5/s).  Below the lowest layer the wind is that of this layer, and above the highest one that of the highest. */
+void ngm_diag_at(NgmModel *M, int gi, char part, double P, float *out)
 {
-    const NgmGrid *g = &M->g[gi];
+    NgmGrid *g = &M->g[gi];
     Col c = { M, g, 0, (size_t)g->nx * g->ny, 0, 0 };
+    if (part == 'a') { vorticity_at(M, g, P, out); return; }
+    if (part == 'z') ngm_hydrostatic(M, g);
     for (size_t ij = 0; ij < c.n2; ij++) {
-        c.ij = ij; c.ps = g->ps[ij];
+        c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
+        if (part == 'z') {          /* above the middle of the highest layer by the temperature of that layer */
+            const double up = fmin(0.0, log(P / p_of(&c, 0)));
+            out[ij] = (float)(height_at(&c, P) - NGM_RD * t_of(&c, 0) * up / NGM_G);
+            continue;
+        }
         const double lam = (g->lon[ij] - M->cfg.lonc - 90.0) * NGM_D2R, s = sin(lam), cs = cos(lam);
         const double u = layer_at(&c, g->u, P), v = layer_at(&c, g->v, P);
-        east[ij] = (float)(-u * s + v * cs);
-        north[ij] = (float)(-u * cs - v * s);
+        out[ij] = (float)(part == 'u' ? -u * s + v * cs : -u * cs - v * s);
     }
 }
 #endif

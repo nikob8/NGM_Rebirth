@@ -75,8 +75,12 @@ HOURS = 48                  # forecast length
 EVERY = 1                   # hours between stored charts
 THINNED = 3                 # the same for all but the newest HOURLY forecasts
 HOURLY = 4
-WINDS = [850, 700, 500, 300, 200]   # hPa at which the newest forecast has its wind too, for the globe (see README.md)
-WIND_STEP = 0.5             # m/s, what that is rounded to
+# What the newest forecast has besides its charts, for the globe (see README.md), and what it is rounded to: the wind 10 m above the
+# ground and at the pressures of WINDS (hPa), and the height and vorticity at those of HEIGHTS.  The charts have the ones at 500 hPa.
+WINDS, HEIGHTS = [850, 700, 500, 300, 200], [850, 700, 300]
+ALSO = {"u10": 0.2, "v10": 0.2}
+ALSO.update({"%s%d" % (part, level): 0.5 for level in WINDS for part in "uv"})
+ALSO.update({"%s%d" % (part, level): step for level in HEIGHTS for part, step in (("z", 0.5), ("avor", 0.1))})
 CYCLE = 12                  # hours between the forecasts that are scored: 00 and 12 UTC, as the NGM ran
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
@@ -262,13 +266,12 @@ class Live:
     def chart(self, run, hour):
         return os.path.join(self.brief_dir(run) if hour % THINNED else self.run_dir(run), "f_%03d.json" % hour)
 
-    def wind_chart(self, run, hour):
+    def extra(self, run, hour):
         return os.path.join(self.brief_dir(run), "w_%03d.json" % hour)
 
-    def drop_winds(self, run):
-        """Forget the wind at the pressures of WINDS: only the newest forecast has it, because it takes more than half as much
-        room as the charts."""
-        there = [p for p in (self.wind_chart(run, h) for h in range(0, HOURS + 1, EVERY)) if os.path.exists(p)]
+    def drop_extras(self, run):
+        """Forget what is in ALSO: only the newest forecast has it, because it takes as much room as the charts."""
+        there = [p for p in (self.extra(run, h) for h in range(0, HOURS + 1, EVERY)) if os.path.exists(p)]
         if run.pop("winds", None) or there:         # an older copy of `brief` can bring files back that the list no longer has
             self.changed = True
         for path in there:
@@ -278,8 +281,8 @@ class Live:
         """Take out of the list what is gone from the disk because `brief` was lost."""
         kept = []
         for r in self.index["runs"]:
-            if not all(os.path.exists(self.wind_chart(r, h)) for h in r["frames"]):
-                self.drop_winds(r)
+            if not all(os.path.exists(self.extra(r, h)) for h in r["frames"]):
+                self.drop_extras(r)
             there = [h for h in r["frames"] if os.path.exists(self.chart(r, h))]
             if there != r["frames"]:
                 self.changed = True
@@ -307,13 +310,13 @@ class Live:
             self.ngma[when, lead] = d
         return self.ngma[when, lead]
 
-    def model(self, case, out, hours, numerics="modern", grids=(), every=THINNED, winds=()):
+    def model(self, case, out, hours, numerics="modern", grids=(), every=THINNED, also=()):
         """Run the model, on the grids and layers of the version unless `grids` holds options for others.
-        `winds`: the pressures at which it writes the wind too."""
+        `also`: the names of fields to write too, in files of their own."""
         os.makedirs(out, exist_ok=True)
         try:
             p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(every),
-                                "--numerics", numerics, "--quiet", *grids, *(["--winds", ",".join(map(str, winds))] if winds else [])],
+                                "--numerics", numerics, "--quiet", *grids, *(["--also", ",".join(also)] if also else [])],
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
         except subprocess.TimeoutExpired as e:
             raise RuntimeError("the model took longer than half an hour") from e
@@ -391,7 +394,7 @@ class Live:
 
     def compute(self, when, lead):
         case, out = self.download(when, lead), os.path.join(self.work, "run_" + rid(when))
-        return (when, case, out) + self.model(case, out, HOURS, every=EVERY, winds=WINDS)
+        return (when, case, out) + self.model(case, out, HOURS, every=EVERY, also=ALSO)
 
     def store(self, when, lead, case, out, meta, status):
         source = "GFS analysis of " + when.strftime("%H UTC %d %b %Y") if not lead \
@@ -402,14 +405,13 @@ class Live:
         for d in (self.run_dir(run), self.brief_dir(run)):
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d)
-        winds = {"%s%d" % (part, level): WIND_STEP for level in meta.pop("winds") for part in "uv"}
+        extra = dict(meta, fields=meta.pop("also"))
         newest = all(r["id"] <= run["id"] for r in self.index["runs"])
         frames, stored = list(range(0, HOURS + 1, EVERY)), as_stored(meta, drawn(meta)["fields"])
         for h in frames:
             pack_frame(os.path.join(out, "f_%03d.bin" % h), self.chart(run, h), meta, parts=stored["grids"])
             if newest:
-                pack_frame(os.path.join(out, "w_%03d.bin" % h), self.wind_chart(run, h), dict(meta, fields=list(winds)),
-                           winds, stored["grids"], winds)
+                pack_frame(os.path.join(out, "w_%03d.bin" % h), self.extra(run, h), extra, ALSO, stored["grids"], ALSO)
         write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
         self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)
@@ -578,14 +580,14 @@ class Live:
     def prune(self, keep, scored, now):
         """Keep the newest forecasts, and of those that go into the track record some more: older ones go
         once scored (or once too old to be scored).  Only the newest keep a chart for every hour, and
-        only the very newest the wind at the pressures of WINDS."""
+        only the very newest what is in ALSO."""
         runs, kept = self.index["runs"], []
         record = [r["id"] for r in runs if is_scored(r)]
         for i, r in enumerate(runs):
             full = all(str(lead) in r["verification"] for lead in LEADS)
             stale = now - from_rid(r["id"]) > dt.timedelta(days=7)
             if i:
-                self.drop_winds(r)
+                self.drop_extras(r)
             if i < keep or r["id"] in record[:scored] or (r["id"] in record and not (full or stale)):
                 kept.append(r)
                 if i >= HOURLY and r["every"] < THINNED:

@@ -215,14 +215,13 @@ Things to know:
   away what has been replaced on a branch. If the cache is lost, the forecasts of the past 12
   hours from the other starts are made again, and those from 00 and 12 UTC keep a chart for
   every third hour.
-* The charts of a forecast also hold the wind near the ground, the mean of the lowest layer, which is 55 m
-  thick, as its parts towards the east and the north (`usfc` and `vsfc`). The page does not draw it. It is
-  there for the [globe](https://github.com/nikob8/atmospheric-website) that shows the live forecasts too.
 * A start that was missed is filled in by the next pass, if it is no more than 12 hours back,
   or a day for 00 and 12 UTC. For a forecast right away, use **Run workflow**.
-* The newest forecast also has files with the wind at 850, 700, 500, 300 and 200 mb for every hour, which only the
-  globe uses: `w_000.json` and so on, beside its charts and packed like them, with the fields `u850`, `v850` and
-  so on. `winds` in `live/index.json` says which forecast has them.
+* A [globe](https://github.com/nikob8/atmospheric-website) on another site shows the live forecasts too. For it the
+  newest forecast has more files, for every hour: `w_000.json` and so on, beside its charts and packed like them.
+  They hold the wind 10 m above the ground (`u10` and `v10`, towards the east and the north) and at 850, 700, 500,
+  300 and 200 mb (`u850` and so on), and the height and the absolute vorticity at 850, 700 and 300 mb (`z850`,
+  `avor850`). `winds` in `live/index.json` says which forecast has these files.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
   renew themselves to prevent that. If one is ever paused all the same, GitHub
   sends an email, and the **Enable workflow** button on the Actions tab restarts it.
