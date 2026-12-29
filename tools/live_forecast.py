@@ -430,7 +430,7 @@ class Live:
             if newest:
                 pack_frame(os.path.join(out, "w_%03d.bin" % h), self.extra(run, h), extra, ALSO, stored["grids"], ALSO)
             if newest and h % SOUNDINGS == 0:
-                pack_frame(os.path.join(out, "s_%03d.bin" % h), self.sounding(run, h), air, fine, steps=fine)
+                pack_frame(os.path.join(out, "s_%03d.bin" % h), self.sounding(run, h), air, fine, stored["grids"], fine)
         write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
         self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)
