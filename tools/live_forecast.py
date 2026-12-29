@@ -68,7 +68,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_gfs                                    # noqa: E402
-from pack_web import TYPES, drawn, pack_analysis, pack_frame, unpack_fields      # noqa: E402
+from pack_web import FORECAST_ONLY, TYPES, drawn, pack_analysis, pack_frame, unpack_fields      # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOURS = 48                  # forecast length
@@ -154,10 +154,12 @@ def as_stored(meta, fields):
 def grid_key(meta):
     """Frames can only be compared when they are on the same grids with the same fields, from as many layers.
     This short code names that layout; it changes if the model's grids or layers are ever changed.
-    The precipitation types are left out of it: an analysis has none, and it serves the
-    forecasts from before the model told them apart as well as those after."""
+    The precipitation types and the wind near the ground are left out of it: an analysis is stored without, and
+    it serves the forecasts from before these were stored as well as those after."""
+    # the oldest forecasts were stored with all of the model's fields, and their code has the wind in it
+    without = TYPES if "psfc" in meta["fields"] else FORECAST_ONLY
     text = ";".join("%dx%d@%.0f,%.0f,%.0f" % (g["nx"], g["ny"], g["dx"], g["x0"], g["y0"]) for g in meta["grids"]) \
-        + ";" + ",".join(f for f in meta["fields"] if f not in TYPES)
+        + ";" + ",".join(f for f in meta["fields"] if f not in without)
     if meta["nz"] != 16:                # as many as every forecast had until the end of December 2026
         text += ";%d" % meta["nz"]
     return hashlib.sha1(text.encode()).hexdigest()[:8]
@@ -351,7 +353,7 @@ class Live:
 
     def store_analysis(self, when, src, meta, key, lead=0):
         path = self.analysis_path(when, key, lead)
-        pack_frame(src, path, meta, drawn(meta, TYPES)["fields"], [part_drawn(g) for g in meta["grids"]])
+        pack_frame(src, path, meta, drawn(meta, FORECAST_ONLY)["fields"], [part_drawn(g) for g in meta["grids"]])
         j = read_json(path)
         j["grid"] = key
         j["valid"] = iso(when)
