@@ -14,7 +14,8 @@ With --hours the analyses for the following hours are fetched as well, to score
 a forecast against once those times have passed.
 
 Only the fields the model needs are downloaded (about 9 MB per time), using the
-index file that sits beside each GFS file.  The data comes from NOAA's open data
+index file that sits beside each GFS file.  Among them are the snow on the ground and
+the temperature and moisture of the soil, which only the modern mode reads.  The data comes from NOAA's open data
 bucket on Amazon S3, with NOAA's own NOMADS server as the fallback.
 
 Needs: numpy, eccodes  (pip install numpy eccodes)
@@ -45,6 +46,10 @@ SOURCES = [
 LEVELS = [50, 70, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 925, 950, 975, 1000]
 V3D = ["HGT", "TMP", "UGRD", "VGRD", "SPFH"]          # the order the model reads them in
 V2D = [("HGT", "surface"), ("LAND", "surface"), ("TMP", "surface"), ("ICEC", "surface"), ("TMP", "2 m above ground")]
+# snow and soil: these come last in the file, and files without them are read as well
+DEPTHS = ["0-0.1 m below ground", "0.1-0.4 m below ground", "0.4-1 m below ground"]
+GROUND = [("WEASD", "surface"), ("WILT", "surface"), ("FLDCP", "surface")] + [(v, d) for v in ("TSOIL", "SOILW") for d in DEPTHS]
+ROOTS = [0.35, 0.40, 0.25]              # the share of each depth in what plants can draw on
 LAT_SOUTH = -30.0     # the model is hemispheric; keep a margin south of the equator
 SOURCE_TEXT = "GFS analysis (NOAA / NCEP), 1 degree"
 AGENT = "ngm-fetch"
@@ -118,15 +123,16 @@ def fetch_fields(when, quiet=False, lead=0):
     """Download and decode the fields of the analysis for one time, or with `lead` those of the
     GFS's own forecast for it from that many hours before.  Returns (lat, lon, {key: array}, source name)."""
     what = "%s%s" % (when.strftime("%Y-%m-%d %H UTC"), ", the %d h forecast," % lead if lead else "")
-    wanted = {(v, "%d mb" % p) for v in V3D for p in LEVELS} | set(V2D)
+    needed = {(v, "%d mb" % p) for v in V3D for p in LEVELS} | set(V2D)
+    wanted = needed | set(GROUND)
     problem = None
     for name, pattern in SOURCES:
         url = file_url(pattern, when - dt.timedelta(hours=lead), lead)
         try:
             rows = [r for r in read_index(url) if (r["var"], r["level"]) in wanted]
             found = {(r["var"], r["level"]) for r in rows}
-            if found != wanted:
-                raise OSError("the GFS file lacks " + ", ".join(sorted("%s %s" % k for k in wanted - found)))
+            if needed - found:
+                raise OSError("the GFS file lacks " + ", ".join(sorted("%s %s" % k for k in needed - found)))
             # neighbouring fields are fetched in one request
             groups = []
             for r in sorted(rows, key=lambda r: r["start"]):
@@ -221,8 +227,23 @@ def due(now, hours, stored):
     return out
 
 
+def snow_and_soil(fld, land, air):
+    """The state of the ground on land: water in the snow (kg/m2), the temperature of the soil at three depths (K; that of
+    the air where there is none) and how wet it is, from 0 (plants can draw no more) to 1 (all that it can hold).
+    Nothing if the file has not got all of it."""
+    if not all(k in fld for k in GROUND):
+        return []
+    root = sum(w * fld[("SOILW", d)] for w, d in zip(ROOTS, DEPTHS))
+    dry, full = fld[("WILT", "surface")], fld[("FLDCP", "surface")]
+    with np.errstate(invalid="ignore"):
+        wet = np.clip((root - dry) / np.maximum(full - dry, 0.02), 0, 1)
+    fields = [fld[("WEASD", "surface")]] + [fld[("TSOIL", d)] for d in DEPTHS] + [wet]
+    return [np.where((land > 0.5) & np.isfinite(x), x, other) for x, other in zip(fields, (0, air, air, air, 0.5))]
+
+
 def write_ngma(path, when, lat, lon, plev, f3, f2):
-    """f3: z,t,u,v,q as [lev,lat,lon]; f2: zs,lsm,tsfc,ice as [lat,lon].  Same layout as fetch_era5.py."""
+    """f3: z,t,u,v,q as [lev,lat,lon]; f2: zs,lsm,tsfc,ice as [lat,lon], and the five of snow_and_soil() if there are any.
+    Same layout as fetch_era5.py."""
     tmp = path + ".part"
     with open(tmp, "wb") as f:
         f.write(b"NGMA1\n")
@@ -258,7 +279,8 @@ def fetch_analysis(when, path, quiet=False, lead=0):
     # sea points get the water (or ice) surface temperature, land points the air temperature,
     # which is how the ERA5 cases are built
     tsfc = np.where((land < 0.5) & np.isfinite(skin), skin, t2m)
-    write_ngma(path, when, lat[keep], lon, LEVELS, f3, [zs, land, tsfc, ice])
+    ground = snow_and_soil({k: fld[k][keep] for k in GROUND if k in fld}, land, tsfc)
+    write_ngma(path, when, lat[keep], lon, LEVELS, f3, [zs, land, tsfc, ice] + ground)
     return source
 
 

@@ -7,6 +7,10 @@ from the public WeatherBench 2 archive on Google Cloud Storage over plain HTTPS
 and writes one small binary file per time for the model to read.  The 1.5 degree
 resolution is close to that of the analyses the NGM was started from.
 
+The start also gets the snow on the ground and the temperature and moisture of the
+soil, which only the modern mode reads.  They come from the full ERA5 in Google's
+public ARCO archive.
+
     python3 tools/fetch_era5.py 1993-03-12T12 --hours 48 --out cases/superstorm93
 
 Needs: numpy, numcodecs  (pip install numpy numcodecs)
@@ -19,6 +23,8 @@ import json
 import os
 import struct
 import sys
+import time
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -27,12 +33,21 @@ from numcodecs import Blosc
 BASE = ("https://storage.googleapis.com/weatherbench2/datasets/era5/"
         "1959-2022-6h-240x121_equiangular_with_poles_conservative.zarr")
 EPOCH = dt.datetime(1959, 1, 1)       # the archive counts hours from here
+# every hour on ERA5's own grid of 0.25 degree, one file per field and hour
+FULL = "https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
+FULL_EPOCH = dt.datetime(1900, 1, 1)
 G = 9.80665
 LAT_SOUTH = -30.0     # the model is hemispheric; keep a margin south of the equator
 
 V3D = ["geopotential", "temperature", "u_component_of_wind", "v_component_of_wind", "specific_humidity"]
 V2D = ["sea_surface_temperature", "2m_temperature", "sea_ice_cover"]
 VFIX = ["geopotential_at_surface", "land_sea_mask"]
+SOIL_T = ["soil_temperature_level_%d" % i for i in (1, 2, 3)]           # 0-7, 7-28 and 28-100 cm down
+SOIL_W = ["volumetric_soil_water_layer_%d" % i for i in (1, 2, 3)]
+ROOTS = [0.35, 0.40, 0.25]            # the share of each depth in what plants can draw on
+# how much water the soil holds when plants can draw no more, and when it is full, by ERA5's type of soil (0: none)
+DRY = [0.059, 0.059, 0.151, 0.133, 0.279, 0.335, 0.267, 0.151]
+WET = [0.244, 0.244, 0.347, 0.383, 0.448, 0.541, 0.663, 0.347]
 
 
 def get(url, cache_dir, name, quiet=False):
@@ -86,8 +101,54 @@ class Store:
         return a[tindex % n]
 
 
+def full_field(var, when, cache_dir, codec):
+    """One field of the full ERA5 at one hour, [lat, lon] from south to north."""
+    key = "%s/%d.0.0" % (var, (when - FULL_EPOCH).total_seconds() // 3600)
+    for wait in (2, 4, 8, None):
+        try:
+            raw = get(FULL + "/" + key, cache_dir, key)
+            break
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+    return np.frombuffer(codec.decode(raw), "<f4").reshape(721, 1440)[::-1].astype(np.float64)
+
+
+def snow_and_soil(when, lat, lon, air, cache_dir, codec):
+    """The state of the ground on land, as means over the land in the square around each point: water in the snow (kg/m2),
+    the temperature of the soil at three depths (K; that of the air where there is no land), and how wet the soil is,
+    from 0 (plants can draw no more) to 1 (all that it can hold)."""
+    f = {v: full_field(v, when, cache_dir, codec) for v in ["snow_depth", "land_sea_mask", "soil_type"] + SOIL_T + SOIL_W}
+    land = f["land_sea_mask"] > 0.5
+    kind = np.clip(np.rint(np.nan_to_num(f["soil_type"])), 0, 7).astype(int)
+    root = sum(w * f[v] for w, v in zip(ROOTS, SOIL_W))
+    dry, full = np.array(DRY)[kind], np.array(WET)[kind]
+    wetness = np.clip((root - dry) / (full - dry), 0, 1)
+
+    n = int(round((lat[1] - lat[0]) / 0.25))            # points of the fine grid in a square, whose edges count half
+    share = np.ones(n + 1)
+    share[[0, -1]] = 0.5
+    rows, cols = np.rint((lat + 90) / 0.25).astype(int) - n // 2, np.rint(lon / 0.25).astype(int) - n // 2
+
+    def coarse(x, other):
+        x = np.where(land & np.isfinite(x), x, 0.0)
+        total, weight = np.zeros((2, len(lat), len(lon)))
+        for a, wa in enumerate(share):
+            j = rows + a
+            inside = (j >= 0) & (j <= 720)
+            for b, wb in enumerate(share):
+                at = np.ix_(np.clip(j, 0, 720), (cols + b) % 1440)
+                w = wa * wb * land[at] * inside[:, None]
+                total += w * x[at]
+                weight += w
+        return np.where(weight > 0, total / np.maximum(weight, 1e-9), other)
+
+    return [coarse(1000 * f["snow_depth"], 0.0)] + [coarse(f[v], air) for v in SOIL_T] + [coarse(wetness, 0.5)]
+
+
 def write_ngma(path, when, lat, lon, plev, f3, f2):
-    """f3: z,t,u,v,q as [lev,lat,lon]; f2: zs,lsm,tsfc,ice as [lat,lon]."""
+    """f3: z,t,u,v,q as [lev,lat,lon]; f2: zs,lsm,tsfc,ice as [lat,lon], and the five of snow_and_soil() if there are any."""
     with open(path, "wb") as f:
         f.write(b"NGMA1\n")
         f.write(struct.pack("<3i", len(lat), len(lon), len(plev)))
@@ -171,7 +232,13 @@ def main():
         # the water's temperature on open water only: ERA5 has one under sea ice too, and on land with some water nearby
         tsfc = np.where(np.isfinite(sst) & (lsm < 0.5) & (ice < 0.5), sst, t2m)
         name = "analysis_%03d.ngma" % h
-        write_ngma(os.path.join(a.out, name), when, lat_k, lon, lev, f3, [zs, lsm, tsfc, ice])
+        ground = []
+        if h == 0:                          # only a start needs it
+            try:
+                ground = snow_and_soil(when, lat_k, lon, tsfc, cache, st.codec)
+            except OSError as e:
+                print("  no snow and soil (%s).  The model will go by the temperature and the humidity of the air." % e, flush=True)
+        write_ngma(os.path.join(a.out, name), when, lat_k, lon, lev, f3, [zs, lsm, tsfc, ice] + ground)
         files.append({"hour": h, "file": name, "valid": when.strftime("%Y-%m-%dT%H:00Z")})
 
     meta = {
