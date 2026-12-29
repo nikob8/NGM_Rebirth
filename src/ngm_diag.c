@@ -114,7 +114,7 @@ static double temp_at(const Col *c, double P)
 
 /* Between the ground and the lowest layer, 30 m up and more: the temperature 2 m above the ground (K), and the wind 10 m
  * above it as a share of that of the layer, by the exchange between the two (Geleyn 1988).  At the start the temperature of
- * the ground is that of the analysis at 2 m. */
+ * the ground is that of the analysis at 2 m, but only on land: that of the sea and of its ice is their own. */
 static double at_2m(const Col *c, double *wind)
 {
     const NgmGrid *g = c->g;
@@ -127,7 +127,7 @@ static double at_2m(const Col *c, double *wind)
                                 land && g->hills ? g->hills[c->ij] : 0, land && g->open ? g->open[c->ij] : 1);
 #define SHARE(z, n, b) ((log(1 + (z) / zl * (exp(n) - 1)) - (x.rib >= 0 ? (z) / zl * ((n) - (b)) : log(1 + (z) / zl * (exp((n) - (b)) - 1)))) / (b))
     *wind = SHARE(10, x.nm, x.bm);
-    if (g->time <= 0) return ts;
+    if (g->time <= 0 && land) return ts;
     return (ts / sk + SHARE(2, x.nh, x.bh) * (th - ts / sk)) * sk;       /* at the pressure of the ground: 2 m make 0.02 degrees */
 }
 
