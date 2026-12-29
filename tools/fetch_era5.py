@@ -37,7 +37,7 @@ EPOCH = dt.datetime(1959, 1, 1)       # the archive counts hours from here
 FULL = "https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
 FULL_EPOCH = dt.datetime(1900, 1, 1)
 G = 9.80665
-LAT_SOUTH = -30.0     # the model is hemispheric; keep a margin south of the equator
+LAT_SOUTH = -30.0     # the modern mode goes on to 18S, and needs what lies beyond that edge too
 
 V3D = ["geopotential", "temperature", "u_component_of_wind", "v_component_of_wind", "specific_humidity"]
 V2D = ["sea_surface_temperature", "2m_temperature", "sea_ice_cover"]

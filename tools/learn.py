@@ -7,7 +7,7 @@ learn.py - find out what the Updated NGM gets wrong every time, and write src/ng
 
 For each date in DATES this fetches ERA5's analyses, one every six hours for two days (fetch_era5.py), and lets the
 model follow them (--follow, see src/ngm_learn.c).  What that takes, on average over the two days, is what the model
-lacks.  On one date most of it is chance.  The dates are six in every month, spread over the years 1981 to 2020 by lot,
+lacks.  On one date about half of it is chance.  The dates are six in every month, spread over the years 1981 to 2020 by lot,
 from 00 and 12 UTC alike, and at least twelve days from any date that this project tests its forecasts on.
 
 A fit over all dates gives a mean, a wave of one year and one of half a year for every field, layer and place, each made
@@ -18,6 +18,7 @@ of them the table tells as much about dates that were left out of the fit as wit
 Everything is kept in the work directory, some 50 MB for each date, and a second call goes on where the first one stopped.
 One date takes three to four minutes on one processor core.  The table belongs to the model it was learned from: after a
 change of the physics or the grids delete the notes in the work directory (the cases can stay) and run this again.
+Then build the program anew (make, and make wasm for the page).
 """
 import argparse
 import concurrent.futures

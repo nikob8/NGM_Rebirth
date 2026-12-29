@@ -276,8 +276,9 @@ static void usage(void)
          "  --terrain NAME   mountains under the nested grids: mean (the mean height of the land around each\n"
          "                   point) or smooth (the starting analysis's, which is coarse, smoothed twice).\n"
          "                   Default: mean with the modern numerics, smooth with the original\n"
-         "  --k4 X           modern: strength of the fourth-order filter (default 0.004; the nested grids\n"
-         "                   get 1.5 times that)\n"
+         "  --k4 X           modern: strength of the fourth-order filter at each step (default 0.004; the\n"
+         "                   nested grids get 1.5 times that, and the outermost of --layout 6 and 7, with steps\n"
+         "                   half as long, half)\n"
          "  --radiation MIN  original physics: minutes between radiation calculations (default 60;\n"
          "                   the NGM used 15 on its finest grid from December 1987)\n"
          "  --hold-mean N    original physics: 1 (default) holds the hemispheric mean temperature of each\n"
@@ -289,8 +290,9 @@ static void usage(void)
          "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
          "  --quiet-start H  modern: hours over which a digital filter calms the start from an analysis\n"
          "                   (default 6, at most 24; 0 = none)\n"
-         "  --learned N      modern, with --layout 6 and 7: 1 (default) takes out what the model gets wrong every\n"
-         "                   time, as learned from 72 dates (src/ngm_learned.c), 0 does not\n"
+         "  --learned N      modern, with --layout 6 and 7, 25 layers and the modern physics: 1 (default) takes out\n"
+         "                   what the model gets wrong every time, as learned from 72 dates (src/ngm_learned.c),\n"
+         "                   0 does not\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --obs FILE       modern: assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
          "                   and write how well the model fits them to obs_fit.csv\n"
@@ -455,6 +457,7 @@ int main(int argc, char **argv)
         snprintf(path, sizeof path, "%s/f_%03d.bin", out, h); remove(path);
         snprintf(path, sizeof path, "%s/a_%03d.bin", out, h); remove(path);
         snprintf(path, sizeof path, "%s/w_%03d.bin", out, h); remove(path);
+        snprintf(path, sizeof path, "%s/s_%03d.bin", out, h); remove(path);
     }
     snprintf(path, sizeof path, "%s/scores.csv", out); remove(path);
 

@@ -18,8 +18,8 @@
  * pole in the middle.  They follow the seasons as a mean, a wave of one year and one of half a year.  To keep the table small it
  * is written as a sum of patterns on the map, each with a weight for every field, layer and wave.
  *
- * Over most of the middle latitudes the runs took vapour away, half a millimetre to one and a half in a day: rain that should have
- * fallen.  Taken away like that it would be gone, and it would rain too little.  So the vapour is only moved up and down
+ * Over most of the middle latitudes the runs took vapour away, half a millimetre to one and a half in a day: most of it probably rain
+ * that should have fallen.  Taken away like that it would be gone, and it would rain too little.  So the vapour is only moved up and down
  * there, and what is too much is left for the model to rain out.
  */
 #define WAVES 5

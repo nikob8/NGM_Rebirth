@@ -7,8 +7,9 @@
  * humidity, as in the NGM.
  *
  * Numerics, "modern": unstaggered grid, fourth-order centred differences in the
- * horizontal, second-order in the vertical, three-stage Runge-Kutta steps, and
- * a fourth-order filter once per step (ngm_rk.c).  The NGM itself used a two-step
+ * horizontal, third-order upstream ones in the vertical, three-stage Runge-Kutta
+ * steps, and a fourth-order filter once per step (ngm_rk.c).  The outermost grid
+ * ends in a wall at the equator, or goes on to 18S (ngm_edge.c).  The NGM itself used a two-step
  * Lax-Wendroff scheme on a staggered grid; that is the "original" numerics, in
  * ngm_lw.c, which also has the NGM's own nesting, equator and order of steps.
  */
@@ -740,12 +741,13 @@ static double mean_pressure(const NgmGrid *g, double north)
 
 /* The tropics as a whole.
  *
- * No air crosses the wall at the equator, while much of the heat of the real tropics does, in air that has risen in the
+ * With a wall at the equator no air crosses it, while much of the heat of the real tropics does, in air that has risen in the
  * thunderstorms on the other side.  Left alone, the model's air high up over the tropics cooled by 2 C in two days.  More
  * air flowed in above it, and so the pressure rose there, by 1.5 hPa, and fell farther north.  So once every hour the mean
  * pressure of the tropics, and the mean temperature and moisture of each of their layers, go back by a sixth of the way to
  * what they were at the start.  Every place gets the same correction, and a hurricane goes its way as before.  NMC did the
- * like with the temperature of the whole hemisphere (see ngm_hold_mean). */
+ * like with the temperature of the whole hemisphere (see ngm_hold_mean).  An outermost grid that goes on beyond the equator is
+ * held in the same way. */
 static double tropical(const NgmGrid *g, size_t ij)     /* 1 south of 15N, 0 north of 30N */
 {
     const double lat = fabs(g->lat[ij]);

@@ -151,7 +151,7 @@ const VERSIONS = {
     about: 'modern numerics and updated physics, both this project\'s own',
     layout: 6,            /* the grids it runs on unless told otherwise (ngm.h) */
     numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
-    physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, a ground with snow, soil and plants, the drag of small mountains, simpler radiation, and a correction for what it gets wrong every time',
+    physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, a ground with snow, soil and plants, the drag of small mountains, and simpler radiation',
   },
   original: {
     id: 'original', name: 'Original NGM',
@@ -948,10 +948,12 @@ function renderFacts() {
   if (!m) return;
   const made = S.running || S.stored || S.frames.f.size > 0;     /* until the first run there is only an analysis */
   const by = versionOf(m), physics = m.package ? VERSIONS[m.package].physics : by.physics;
+  /* only with an outermost grid that goes on beyond the equator (src/ngm_learn.c), whose radius on the map is m.re */
+  const learned = physics === VERSIONS.modern.physics && -whole(m.grids[0]).x0 > 1.2 * m.re;
   const rows = [
     ['Version', made ? el('span', 'version ' + by.id, by.name) : 'none yet: choose one above and run the forecast'],
     made && ['Numerics', by.numerics],
-    made && ['Physics', physics],
+    made && ['Physics', physics + (learned ? ', and a correction for what it gets wrong every time' : '')],
     ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + whole(g).nx + '×' + whole(g).ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
     ['Layers', m.nz + ', sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],

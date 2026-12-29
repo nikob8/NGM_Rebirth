@@ -6,8 +6,8 @@ implementation of the same kind of model, written from the published description
 not a port of the original Fortran, apart from the radiation codes that NASA published,
 and it will not reproduce the original's numbers.
 
-* about 7,800 lines of C, and tables of mountains, coasts and plants, with no dependencies
-  beyond the C library
+* about 7,800 lines of C, and tables of mountains, coasts, plants and what the
+  modern mode has learned, with no dependencies beyond the C library
 * two modes to choose between: a modern one, which is the default and what the live
   forecasts use, and the original, with the NGM's own numerics and its own physics,
   written from the reports that describe them and set up like the operational model of
@@ -292,7 +292,9 @@ one in place of the lowest two of now. `--layers 16` gives it the 16 that it had
 read its starting data as it did then.
 
 `--learned 0` leaves in what the modern mode has learned to take out (see "No wall at the equator, and what
-the model has learned"). `--follow 6` is for learning it anew, by way of `tools/learn.py`.
+the model has learned"). It needs 25 layers and an outermost grid to 18°S: with `--layout` 0 to 5, `--layers` 24 or
+16, or `--package original` the model runs without it, so compare such runs with `--learned 0`. `--follow 6` is for
+learning it anew, by way of `tools/learn.py`.
 
 `--hold-mean 0` lets the mean state of the tropics drift in the modern mode (see "Steady errors"), and
 the mean temperature of the hemisphere in the original.
@@ -351,8 +353,9 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
 * Numerics and physics, unless you ask for the original. By default the model uses
   fourth-order centred differences on an unstaggered grid with three-stage Runge-Kutta
   time stepping and a fourth-order filter, and a physics package of this project's own.
-  That package has a simple radiation scheme: solar heating by sun angle and diagnosed
-  cloud, and a cooling rate that depends on temperature. It makes rain and snow in ways that
+  That package has a simple radiation scheme, fitted to ERA5's: sunlight by sun angle, vapour, cloud and the
+  brightness of the ground, and a loss of heat that depends on the temperature of the ground and the air, on vapour and
+  on cloud. It also takes out, as it goes, what it has learned to get wrong every time. It makes rain and snow in ways that
   the NGM did not know, has a ground with snow, soil and plants, and slows the wind down by mountains that
   the grid is too coarse to show and by a map of forests and fields (see "Upgrades to the modern mode"). The NGM's own numerics and
   physics are the other choice. The next section describes both, says what in the original
@@ -367,7 +370,7 @@ analysis on the same grids, and `scores.csv`. `tools/ngmrun.py` reads these in P
   "Pressure from the airports").
 * The modern mode's grids are twice as fine as those of 1985, with points 45 km apart over
   North America and far out over the oceans on both sides of it, and it has 25 layers where the NGM had
-  16 (see "Upgrades to the modern mode").
+  16. Its outermost grid goes on to 18°S, where the NGM's ended at the equator (see "Upgrades to the modern mode").
 * Grid sizes and positions are approximate, because I could not find the exact
   operational grid corners. The nested grids sit 726 km east of a placement centred on
   105W, so that East Coast storms stay inside the fine grid.
@@ -581,7 +584,7 @@ Two weaknesses of the faithful numerics, measured:
   the ten-day wave test the hemisphere gains 1.0 hPa of mean surface pressure, and
   pressure near the pole on the nests rises by 2 hPa in five days. Grid A run by itself
   conserves mass to 0.01 hPa in ten days. In the 48-hour forecasts the hemisphere loses
-  about 0.1 hPa or less. (The modern mode lost 0.4 and 0.3 hPa, and now puts it back.)
+  about 0.1 hPa or less. (The modern mode lost 0.4 and 0.3 hPa, and is now held to the mean of its start.)
 * **Grid A is not smoothed at all**, as in the NGM. Forty-eight-hour forecasts are clean.
   With this project's own physics a grid-scale tropical vortex of 947 hPa formed on grid A
   by day 5 of the ten-day run. With the NGM's physics none does: the deepest low south of
@@ -594,8 +597,8 @@ Both modes were run on two winter storms, on a summer case and on the standard i
 wave. The tables are in the next section. In short:
 
 * **The original mode is behind the modern one, more so in the winter storms than in July.**
-  Its sea-level pressure errors are 0.9 to 3.7 hPa larger in the storms, and 0.3 to 0.5 hPa in
-  July. Its 500 mb height errors are 4 to 13 m larger. The two were even in July until
+  Its sea-level pressure errors are 0.7 to 4.0 hPa larger in the storms, and 0.1 to 0.8 hPa in
+  July. Its 500 mb height errors are 1 to 16 m larger. The two were even in July until
   the modern mode got its new rain and snow.
 * **Over December 2026 the modern mode was well ahead of the original, and the GFS far ahead
   of both.** Both modes were run from the same 50 GFS analyses, 00 UTC 1 December to 12 UTC
@@ -622,14 +625,15 @@ wave. The tables are in the next section. In short:
   and 9% in 500 mb height, but not in 850 mb temperature.
   The quieter start takes off 3% in both, most of it in the first 24 hours. The mended steady errors
   and the larger 45 km grid take off another 21% in pressure, 18% in 500 mb height and 14% in 850 mb
-  temperature. The ground with snow and soil, which came last, takes off 4, 2 and 6%, and 36% of the
-  error in the temperature at the airports.
+  temperature. The ground with snow and soil takes off 4, 2 and 6%, and 36% of the error in the temperature
+  at the airports. The outermost grid without a wall, the new radiation and what the model has learned,
+  which came last, take off another 7, 8 and 1%.
 * **The NGM's physics does worse than the modern one in the winter storms**, and about as well in July.
   Sea-level pressure error averaged over the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
   |------|------|------|------|------|
-  | modern | modern | 2.6 | 1.9 | 1.7 |
+  | modern | modern | 2.7 | 1.8 | 1.5 |
   | modern | the NGM's | 3.7 | 3.6 | 1.7 |
   | original | modern | 3.0 | 3.5 | 2.0 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
@@ -639,14 +643,15 @@ wave. The tables are in the next section. In short:
   reaches 987, against 990 analysed. The heaviest rain drops from 111 to 87 mm in 1993 and
   from 70 to 60 mm around the 1996 storm.
 * **It does not cure the 1993 storm**, which still comes out 4 and 10 hPa too deep at 36 and
-  48 h. The modern mode makes both storms 4 to 11 hPa too deep. So numerical damping is not
+  48 h. The modern mode makes both storms 2 to 13 hPa too deep. So numerical damping is not
   what makes mature storms too deep, and physics is only part of it. The terrain and the grids
   are not the reason either: the modern mode's new mountains changed the centres of the two
   storms by about 1 hPa at most, and its finer grids only that of 1993 at 48 h by more, by 5 hPa
   towards the analysis. Its new rain and snow changed them by 4 hPa at most, in either direction,
   with its 24 layers that of 1993 is 3 to 4 hPa deeper still, the mended steady errors and the larger
-  grid brought it back by 2 hPa at 36 h and by 4 hPa at 48 h, and with its new ground it is 2 to 3 hPa
-  deeper again.
+  grid brought it back by 2 hPa at 36 h and by 4 hPa at 48 h, and with its new ground it was 2 to 3 hPa
+  deeper again. Without the wall at the equator, and with what the model has learned, that of 1993 is
+  another 1 to 2 hPa deeper, and that of 1996 is 2 hPa less deep at 36 h.
   The rest lies in something the modes share, such as the starting data or the coarse analysis
   the storms are measured against.
 * **The NGM's cold bias shows up, more weakly than NMC reported it.** Without the hourly
@@ -1467,49 +1472,60 @@ as they are in the analysis, and that no water is lost where the rain of showers
 
 ### No wall at the equator, and what the model has learned, end of December 2026
 
-After that the heights at 500 mb were what the forecasts were worst at beside the GFS's. Over 2026 their errors
-after two days were 1.54 times as large, and from April to October the ground with snow and soil had made them
-6% worse. Twelve cases from April to October, of the years 1985 to 2015, showed a part of the error to be the
-same every time: heights too high off the West Coast and too low over the Arctic. Most of it did not begin in
-North America. With everything south of 20N held to ERA5 as the forecast went on, the errors over North America
-after two days were 12% smaller at 500 mb and 16% in pressure. What goes wrong in the tropics, over the deserts
-of Africa and Asia and over the western Pacific comes here within two days, as long waves in the upper air. In
-winter the storms' own errors hide this. In summer, when the weather here is weak, it counts for more. So I
-mended three things:
+With the new ground in place, the 500 mb heights were where the model was furthest behind the GFS, by ERA5's
+analyses. Over 2026 its errors there after two days were 1.54 times those of the GFS (1.64 times by the GFS's
+own analyses, which the comparison further down goes by), and from April to October the ground with snow and
+soil had made them 6% larger than before. Twelve trial cases from April to October, of the years 1985 to 2015
+(the four summer cases and eight new ones), showed a part of the error to be the same every time: heights too
+high off the West Coast and too low over the Arctic. And a part of it does not begin in North America. In these
+cases, on the two outer grids, with everything south of 20N held to ERA5 as the forecast went on, the errors
+over North America after two days were 12% smaller at 500 mb and 16% in pressure. So what goes wrong in the
+tropics reaches us within two days, probably as long waves in the upper air. It should count for more in summer,
+when the weather here is weak. So I mended three things:
 
 * **No wall at the equator** (`src/ngm_edge.c`). The outermost grid goes on to 18S. Beyond that the weather
   stays as it was at the start, and over the last 12 degrees the forecast is drawn towards that. Only one thing
   has to change at that edge: the sun raises a tide in the air, twice a day (Chapman and Lindzen, 1970), which
-  moves the 500 mb surface in the tropics up and down by 10 m. Without it such a grid gained up to 25% on the
-  first day and lost most of that again on the second.
+  moves the 500 mb surface in the tropics up and down by 10 m. In three trial cases the errors at 500 mb without
+  this tide were 13% smaller than with the wall after 12 hours, but 12% larger after 24 and 3% larger after 48.
+  With the tide they were 21, 3 and 4% smaller. Air can now flow from one hemisphere to the other. But the mean
+  pressure north of 15N, which in nature changes by only a few tenths of a hPa in two days, is held as it was at
+  the start.
 * **Radiation.** How much sunlight the air takes up and how much heat it gives off are fitted anew to ERA5's, in
-  730,000 columns of air from the pole to the equator, out of ten winter storms and the twelve warm cases. The
-  air over the deserts used to take up 34 W/m² too little sunlight and to give off 26 W/m² too much heat, and in
-  the Arctic it gave off 24 too little. Now high and middle clouds and dry air high up change how much heat
-  leaves, and bright ground sends some of the sunlight through the air once more. The typical error is 24 W/m²
-  for the heat, where it was 37, and 15 for the sunlight, where it was 19.
+  730,000 columns of air from the pole to the equator, out of ten winter storms and these twelve trial cases.
+  The air over the deserts used to take up 34 W/m² too little sunlight and to give off 26 W/m² too much heat,
+  and in the Arctic it gave off 24 too little. Now high and middle clouds and dry air high up change how much
+  heat leaves, and bright ground sends some of the sunlight through the air once more. The typical error is 24
+  W/m² for the heat, where it was 37, and 15 for the sunlight, where it was 19.
 * **What the model gets wrong every time** (`src/ngm_learn.c`). `tools/learn.py` let the model follow ERA5's
   analyses for two days on 72 dates between 1981 and 2020, six in every month, none of them within twelve days
   of a test case. The model noted what it took to keep it there. The mean of that over many dates is what it
   lacks: how much each layer of the air in each place has to be warmed, moistened and pushed in a day (Leith,
-  1978; Danforth and others, 2007). About half of what the model does wrong in a day proved to be the same for
-  the time of the year. This goes into a table (`src/ngm_learned.c`) and is given back as the forecast runs, at
-  seven tenths of its strength. It does not know the weather of the day, and it uses nothing from after the
-  start of the forecast. `--learned 0` turns it off.
+  1978; Danforth and others, 2007). On dates that were left out of the fit, about half of what the model does
+  wrong in a day (counted in mean squares) proved to be the same for the time of the year: six tenths of it for
+  temperature and moisture, but only a quarter for the wind. This goes into a table (`src/ngm_learned.c`) and is
+  given back as the forecast runs, at seven tenths of its strength. It does not know the weather of the day. For
+  a live forecast everything in it lies in the past. For the old storms below it also holds later years.
+  `--learned 0` turns it off.
 
 NCEP has tried the like with the GFS itself (Bhargava and others, 2018). The table belongs to the model as it is
 now. After a change of its physics or its grids it has to be learned again, which takes about an hour on four
 cores.
 
 **Leaving the rain to the model.** Over most of the middle latitudes the table takes vapour out of the air, half
-a millimetre to one and a half in a day. That is rain that should have fallen, and vapour taken away like that
-never falls. The first version of this rained 16% less at the gauges in the cases kept aside than the one before
-it. So where the table would dry a column, it now only moves vapour from one layer to another, and the model has
-to rain out the rest itself. That rain warms the air. With all of this warmth taken off the table's heating the
-upper heights came out too low, with none of it too high, so three tenths come off.
+a millimetre to one and a half in a day. Most of that is probably rain that should have fallen, and vapour taken
+away like that never falls. With the first version of this table the model rained 16% less at the gauges, in the
+cases kept aside, than it had before these changes. So where the table would dry a column, it now only moves
+vapour from one layer to another, and the model has to rain out the rest itself. That rain warms the air, and a
+part of this warmth is already in the heating that the table gives, so it would count twice. With all of it
+taken off the table's heating the upper heights came out too low, and with none of it too high. So three tenths
+of it are taken off.
 
-**What it brings.** Errors before / now against the analyses themselves, for the 15 storms (ERA5) and for the
-twelve starts from December 2026 (GFS):
+**What it brings.** Ten of the 15 storms and the four summer cases are among those that the radiation was fitted
+to, and the strength of the table was settled on four of the storms, four of the starts from December and a few
+warm cases. The 16 cases kept aside, and the 14 starts from April to October 2026 further down, had no part in
+it. Errors before / now against the analyses themselves, for the 15 storms (ERA5) and for the twelve starts from
+December 2026 (GFS):
 
 | lead | storms: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C | December: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
 |------|------|------|------|------|------|------|
@@ -1518,8 +1534,8 @@ twelve starts from December 2026 (GFS):
 | 36 h | 1.87 / 1.65 | 15.7 / 14.0 | 1.46 / 1.37 | 1.93 / 1.73 | 16.6 / 14.8 | 1.42 / 1.41 |
 | 48 h | 2.43 / 2.29 | 21.5 / 19.8 | 1.73 / 1.64 | 2.32 / 2.19 | 20.4 / 19.6 | 1.74 / 1.73 |
 
-and for the twelve cases from April to October, the four summer cases among them, and the 16 cases kept aside
-(ERA5):
+and for twelve cases from April to October (not the trial cases above, but the four summer cases and the eight
+of the cases kept aside that fall in these months) and for all 16 cases kept aside (ERA5):
 
 | lead | April to October: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C | kept aside: sea-level pressure, hPa | 500 mb height, m | 850 mb temperature, °C |
 |------|------|------|------|------|------|------|
@@ -1536,11 +1552,12 @@ and for the twelve cases from April to October, the four summer cases among them
   (pressure / 500 mb height / 850 mb temperature): winter +1 / -4 / -3%, spring -12 / -20 / 0%, summer -17 / -20
   / -12%, autumn -7 / -7 / -3%. They were run twice. The first time showed that it rained too little, and what
   mends that was settled on other cases.
-* The gain is largest after 12 hours, 23% in the storms' 500 mb heights, and 8% after two days. After 24 hours
-  it comes and goes: in the starts from December the heights are 2% worse then.
+* At 500 mb the gain is largest after 12 hours, 23% in the storms, and 8% after two days. At 24 hours it is
+  smaller than at 36: the starts from December gain 24% after 12 hours, lose 2% after 24 and gain 11% after 36.
+  In 850 mb temperature it is smallest after 12 hours, 2% in the storms, and 4 to 6% later on.
 * The GFS stays ahead. After two days the errors at 500 mb are 1.37 times as large as its own in the twelve
   starts from December, where they were 1.42 times, and 1.69 times in 14 starts from April to October 2026,
-  where they were 1.83 times. In 850 mb temperature nothing is gained on it in December (1.50 times, was 1.48).
+  where they were 1.83 times. In 850 mb temperature nothing is gained on it in December (1.5 times, as before).
 * Over the whole hemisphere, in 28 of the cases, the errors after two days are 27 to 38% smaller at 500 mb and
   33 to 36% in pressure from the equator to 20N, and 9 and 4% between 30 and 60N. North of 60N they are 2 and 4%
   larger.
@@ -1548,20 +1565,24 @@ and for the twelve cases from April to October, the four summer cases among them
   storms and 8% in four starts from December. The temperature that the charts show is 4% better in summer and 1
   to 2% in the cases kept aside and in the storms, but 1% worse in December. Winds gain 1% at most, but for 2%
   in summer.
-* **It rains less than before.** At the gauges it is 7% less over 28 cases from all seasons, and the model now
-  has 11% too little, where it had 5%. The four cases from July and August lose the most, 20%. There it now
+* **It rains less than before.** At the gauges it is 7% less over 28 cases from all seasons, and it now has 11%
+  less than was measured, where it was 5%. The four cases from July and August lose the most, 20%. There it now
   rains 27% less than was measured, and 25 mm or more in a day comes only 0.3 times as often as at the gauges,
   where it was 0.45 times. Beside ERA5 the rain is a little better placed than before in summer (correlation
-  0.83, was 0.82) and in the cases kept aside (0.88 in both), and its errors are 10 and 5% smaller. Northern
-  Mexico, where it was too wet, gets 5.0 mm in place of 7.0 (ERA5 has 5.6). The rain and snow of the 15 storms
-  are as before or better placed (correlation 0.754, was 0.754, and 0.781, was 0.750), and new snow is 11% too
-  much, where it was 10%.
+  0.83, was 0.82) and as well as before in the cases kept aside (0.88), and its errors are 10 and 5% smaller. At
+  the gauges it is no better placed (0.47, was 0.48, and 0.65 as before), and heavy rain has become rarer in the
+  cases kept aside as well: 25 mm or more in a day comes 0.53 times as often as measured, where it was 0.67
+  times. The Appalachians lose the most there. They get 4.0 mm a day, where they got 4.9 and 6.5 were measured,
+  and the errors are 14% larger. Northern Mexico, where it was too wet, gets 5.0 mm in place of 7.0 (ERA5 has
+  5.6). The rain and snow of the 15 storms are as before or better placed (correlation 0.754, was 0.754, and
+  0.781, was 0.750), and new snow is 11% too much, where it was 10%.
 * The storm of March 1993 gets worse once more. After two days its errors at 500 mb are 30 m, where they were
   23, and its centre is 1.5 hPa deeper still.
 
-**What did not help**: convection that takes longer to act on the coarser grids, cooling that begins only above
-or at other heights around the tropopause, grid-scale rain that starts at 90% humidity, the table at its full
-strength or beyond, fading it out near the ground, and a second table that follows the hour of the day.
+**What did not help**: convection that takes longer to act on the coarser grids, other heights near the
+tropopause for the level at which the cooling by radiation begins, grid-scale rain that starts at 90% humidity,
+the table at its full strength or beyond, fading it out near the ground, and a second table that follows the
+hour of the day.
 
 **What it costs.** @TODO@
 
@@ -1705,12 +1726,13 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   friction, has winds of 0.7 m/s in the lowest layer after 24 hours in the modern mode
   (root-mean-square over the 45 km grid). The worst place in North America is by the Sierra Nevada,
   with 6 m/s, and the worst of all is in the northern Andes, with 14 m/s.
-* There is too much new snow in the modern mode, 10% more than was measured in the 15 storms before the wall
-  at the equator was gone, and 84% more in the milder cases that were kept aside.
+* There is too much new snow in the modern mode, 11% more than was measured in the 15 storms (10% before the wall
+  at the equator was gone) and 84% more in the milder cases that were kept aside (88% before).
 * In July and August it rains too little in the modern mode: 27% less than at the gauges in four cases, where it was 9%
   less before the model took out what it gets wrong every time. Heavy showers are missing. The model has 25 mm or more in a
-  day only 0.3 times as often as the gauges, and light rain, 2.5 mm or more, 1.2 times as often. Over the whole year it rains 11%
-  less than at the gauges, where it was 5%.
+  day only 0.3 times as often as the gauges, and light rain, 2.5 mm or more, 1.2 times as often. Over 28 cases from
+  all seasons it rains 11% less than at the gauges, where it was 5%. In the Appalachians it rains too little outside the big
+  winter storms: 4.0 mm a day in the cases kept aside, where 6.5 were measured.
 * Only three historical cases have been looked at in full, one of them in summer. The other winter
   storms and summer cases were checked by their errors, their precipitation and its type alone.
   Tropical systems are untested.
@@ -1718,14 +1740,17 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   of the analysis its wetness is a guess from the air above it.
 * Air mass is not conserved exactly in the original mode. Over the two 48-hour storm forecasts the mean
   surface pressure of the hemisphere falls by about 0.1 hPa. In the ten-day wave test it rises by
-  1.0 hPa, where the exchange between the grids is the cause. The modern mode puts back what its
-  numerics lose, about 0.3 hPa in 48 hours.
+  1.0 hPa, where the exchange between the grids is the cause. The modern mode keeps the mean pressure
+  north of 15N as it was at the start. That puts back the 0.3 hPa that its numerics lose in 48 hours, but it
+  also takes out the small changes that are real.
 * Do not read much into the tropics. The original mode softens the terrain near its wall at the equator.
   The modern one, whose wall is gone, does so south of 6S, smooths the forecast more there and draws it to
-  its start. It also holds the mean state of the tropics as it was at the start. Its errors there are a quarter to
-  a third smaller than with the wall.
-* Near the ground it is about 1 °C too warm at the airports of the West and of Canada in winter, and in the West in
-  summer, but for the afternoons. On summer nights elsewhere it is up to half a degree too warm, where it was 1 °C.
+  its start. It also holds the mean state of the tropics as it was at the start. Its errors there, from
+  the equator to 20N, are 27 to 38% smaller than in the version with the wall.
+* Near the ground it is about 1 °C too warm in winter at the airports of Canada and, but for the afternoons, of
+  the West, where it was about half a degree before the model took out what it gets wrong every time. In summer it is
+  about 1 °C too warm in the West, again but for the afternoons. On summer nights elsewhere it is up to half a degree too
+  warm, where it was up to 1.3 °C.
 * The lowest layers over warm seas, and over land near them, came out too moist after two days, by up to
   2 g/kg. What the model has learned takes some of that away, but not its cause.
 * After two days of a winter storm the pressure over the United States is too low, by 0.7 hPa at the
