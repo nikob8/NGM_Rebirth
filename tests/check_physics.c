@@ -1125,6 +1125,16 @@ static void check_edge(void)
 
 /* The table of what the model gets wrong every time: is it read as it is written, is it put in, and only where it belongs?
  * And does a run that follows the analyses note what it is given? */
+/* what the table has for a row at one of its points, per day */
+static double learned_there(int row, int ni, int nj, const double *wave)
+{
+    const int n = ngm_learned_side;
+    double sum = 0;
+    for (int p = 0; p < ngm_learned_patterns; p++)
+        for (int w = 0; w < 5; w++) sum += wave[w] * ngm_learned_weight[(p * (1 + 4 * ngm_learned_layers) + row) * 5 + w] * ngm_learned_pattern[(p * n + nj) * n + ni];
+    return sum * ngm_learned_unit[row];
+}
+
 static void check_learned(void)
 {
     puts("What the model has learned to take out");
@@ -1134,30 +1144,47 @@ static void check_learned(void)
         M[i]->cfg.learned = i;
         calm(M[i], 0);
     }
-    /* at a point of the table: the one nearest to 45N 105W, and row 1 + 4 x 12 + 2, the potential temperature of layer 13 */
+    /* at a point of the table: the one nearest to 45N 105W, and row 1 + 4 x 12, the wind along the grid in layer 13 */
     const NgmGrid *a = &M[1]->g[0], *b = &M[1]->g[1];
-    const int n = ngm_learned_side, row = 1 + 4 * 12 + 2, ni = n / 2, nj = n / 2 - 7;
+    const int n = ngm_learned_side, row = 1 + 4 * 12, ni = n / 2, nj = n / 2 - 7;
     const double year = 2 * NGM_PI * 201 / 365.25, wave[5] = { 1, cos(year), sin(year), cos(2 * year), sin(2 * year) };
-    double sum = 0;
-    for (int p = 0; p < ngm_learned_patterns; p++)
-        for (int w = 0; w < 5; w++) sum += wave[w] * ngm_learned_weight[(p * (1 + 4 * ngm_learned_layers) + row) * 5 + w] * ngm_learned_pattern[(p * n + nj) * n + ni];
-    sum *= ngm_learned_unit[row];
-    const double x = (ni - n / 2) * 4 * a->dx, y = (nj - n / 2) * 4 * a->dx;
-    double found[2] = { 0, 0 };
-    for (int i = 0; i < 2 && a->lacks && b->lacks; i++) {
+    const double there = learned_there(row, ni, nj, wave), x = (ni - n / 2) * 4 * a->dx, y = (nj - n / 2) * 4 * a->dx;
+    if (!a->lacks || !b->lacks) { puts("  nothing learned"); failures++; return; }
+    double found[2];
+    size_t here = 0;
+    for (int i = 1; i >= 0; i--) {
         const NgmGrid *g = i ? b : a;
-        const int at = (int)((y - g->y0) / g->dx + 0.5) * g->nx + (int)((x - g->x0) / g->dx + 0.5);
-        found[i] = 86400 * g->lacks[(size_t)row * g->nx * g->ny + at];
+        here = (size_t)((y - g->y0) / g->dx + 0.5) * g->nx + (size_t)((x - g->x0) / g->dx + 0.5);
+        found[i] = 86400 * g->lacks[(size_t)row * g->nx * g->ny + here];
     }
-    printf("  the middle layer near 45N 105W on 20 July: %+.3f and %+.3f C a day on the two grids [%+.3f]", found[0], found[1], sum);
-    verdict(ngm_learned_patterns > 0 && fabs(found[0] - sum) < 1e-4 && fabs(found[1] - sum) < 1e-4 && !M[0]->g[0].lacks);
+    printf("  the wind halfway up near 45N 105W on 20 July: %+.3f and %+.3f m/s a day on the two grids [%+.3f]", found[0], found[1], there);
+    verdict(ngm_learned_patterns > 0 && fabs(found[0] - there) < 1e-4 && fabs(found[1] - there) < 1e-4 && !M[0]->g[0].lacks);
     while (M[1]->time < 2 * M[1]->g[0].dt - 1) for (int i = 0; i < 2; i++) ngm_step(M[i]);
     const size_t n2 = (size_t)a->nx * a->ny;
+    /* the vapour (mm) and the warmth (W/m2) of the whole column there */
+    const double mass = 100000 / NGM_G;
+    double water[2] = { 0, 0 }, warmth[2] = { 0, 0 }, least = 0;
+    for (int k = 0; k < M[1]->nz; k++) {
+        const double d = mass * M[1]->dsig[k], w = d * NGM_CP * M[1]->ck[k] / 86400;
+        water[0] += d * learned_there(4 + 4 * k, ni, nj, wave);
+        water[1] += d * 86400 * a->lacks[(4 + 4 * k) * n2 + here];
+        warmth[0] += w * learned_there(3 + 4 * k, ni, nj, wave);
+        warmth[1] += w * 86400 * a->lacks[(3 + 4 * k) * n2 + here];
+    }
+    for (size_t ij = 0; ij < n2; ij++) {
+        double sum = 0;
+        for (int k = 0; k < M[1]->nz; k++) sum += mass * M[1]->dsig[k] * 86400 * a->lacks[(4 + 4 * k) * n2 + ij];
+        least = fmin(least, sum);
+    }
+    printf("  its vapour there: %+.2f mm a day in the table, and %+.2f put in; warmth %+.1f and %+.1f W/m2", water[0], water[1], warmth[0], warmth[1]);
+    verdict(water[0] < 0 && fabs(water[1]) < 1e-4 && fabs(warmth[1] - warmth[0] - 0.3 * water[0] * NGM_LV / 86400) < 0.02);
+    printf("  no column loses vapour to it: at worst %.5f mm a day", least);
+    verdict(least > -1e-4);
     double off = 0, given = 0;
     for (size_t ij = 0; ij < n2; ij++) {
         if (a->isghost[ij] || a->lat[ij] < 0) continue;
         const size_t o = 12 * n2 + ij;
-        const double should = 2 * a->dt * a->lacks[row * n2 + ij], is = a->th[o] - M[0]->g[0].th[o];
+        const double should = 2 * a->dt * a->lacks[(row + 2) * n2 + ij], is = a->th[o] - M[0]->g[0].th[o];
         off += (is - should) * (is - should); given += should * should;
     }
     printf("  put in with the physics: off by %.0f%% of it after a step of that [less than 10]", 100 * sqrt(off / given));

@@ -147,7 +147,7 @@ void ngm_quiet_step(NgmModel *M, void (*step)(NgmModel *))
         M->time = time;
         M->nstep = nstep;
         ngm_edge_tide(M);
-    ngm_sync_grids(M);
+        ngm_sync_grids(M);
     }
     ngm_quiet_free(M);
 }

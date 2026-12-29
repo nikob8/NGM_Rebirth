@@ -17,6 +17,10 @@
  * the potential temperature and the moisture of each layer, on points four grid lengths of the outermost grid apart, with the
  * pole in the middle.  They follow the seasons as a mean, a wave of one year and one of half a year.  To keep the table small it
  * is written as a sum of patterns on the map, each with a weight for every field, layer and wave.
+ *
+ * Over most of the middle latitudes the runs took vapour away, half a millimetre to one and a half in a day: rain that should have
+ * fallen.  Taken away like that it would be gone, and it would rain too little.  So the vapour is only moved up and down
+ * there, and what is too much is left for the model to rain out.
  */
 #define WAVES 5
 
@@ -36,6 +40,35 @@ static int between(double x, int n, double *a)
     a[2] = 0.5 * t * (t * (4 - 3 * t) + 1);
     a[3] = 0.5 * t * t * (t - 1);
     return i;
+}
+
+/* Where the changes would take vapour out of a column, they take no more than they add in other layers.  What is left in the air
+ * warms it when it rains out, so some of that warmth comes off the changes of the temperature: with all of it off the 500 mb heights
+ * came out too low, with none too high. */
+#define WARMTH 0.3
+
+static void leave_rain(const NgmModel *M, NgmGrid *g)
+{
+    const size_t n2 = (size_t)g->nx * g->ny;
+    double shape[NGM_NZMAX], sum = 0;           /* where the warmth of rain goes: mostly halfway up */
+    for (int k = 0; k < M->nz; k++) {
+        const double x = (M->sigf[k] - 0.25) / 0.65;
+        shape[k] = x > 0 && x < 1 ? sin(NGM_PI * x) : 0;
+        sum += shape[k] * M->dsig[k];
+    }
+    for (size_t ij = 0; ij < n2; ij++) {
+        double less = 0, more = 0;
+        for (int k = 0; k < M->nz; k++) {
+            const double v = g->lacks[(4 + 4 * k) * n2 + ij] * M->dsig[k];
+            if (v < 0) less -= v; else more += v;
+        }
+        if (less <= more) continue;
+        for (int k = 0; k < M->nz; k++) {
+            float *th = &g->lacks[(3 + 4 * k) * n2 + ij], *q = &g->lacks[(4 + 4 * k) * n2 + ij];
+            if (*q < 0) *q *= (float)(more / less);
+            *th -= (float)(WARMTH * (less - more) * NGM_LV / NGM_CP * shape[k] / sum / M->ck[k]);
+        }
+    }
 }
 
 /* work out for each grid what the model lacks at this time of the year; -1 if out of memory */
@@ -79,6 +112,7 @@ int ngm_learned_start(NgmModel *M)
                 }
             }
         }
+        leave_rain(M, g);
     }
     return 1;
 }
