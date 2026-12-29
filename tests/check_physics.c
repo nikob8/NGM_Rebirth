@@ -513,7 +513,9 @@ static void check_terrain(void)
     for (int ij = 0; ij < nx * g->ny; ij++) {
         if (g->lat[ij] <= 25 || fabs(g->lon[ij] + 110) > 65) continue;
         const int water = g->land[ij] <= 0.5, ice = g->ice[ij] > 0.5;
-        apart &= fabs(g->tg[ij] - (water && !ice ? 282 : 262)) < 0.01 && !(ice && !water);
+        /* the land of the analysis lies at sea level, and the mountains of the model are colder by their height */
+        const double own = water ? (ice ? 262 : 282) : 262 - 0.0065 * g->phis[ij] / NGM_G;
+        apart &= fabs(g->tg[ij] - own) < 0.01 && !(ice && !water);
         frozen += ice;
     }
     printf("  land and water have temperatures of their own, right up to the coast");
