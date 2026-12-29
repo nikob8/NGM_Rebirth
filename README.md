@@ -13,8 +13,8 @@ and it will not reproduce the original's numbers.
   written from the reports that describe them and set up like the operational model of
   1988
 * a 48-hour forecast of the modern mode, with grid points 45 km apart over North America,
-  takes about four and a half minutes on one 2.3 GHz core and 100 s on four, and inside a
-  web browser, as WebAssembly, about seven minutes on one core and two and a half on four;
+  takes about four and a half minutes on one 2.3 GHz core and 85 s on four, and inside a
+  web browser, as WebAssembly, about seven minutes on one core and two and a quarter on four;
   the original mode, on the NGM's own grids of 1985, takes 69 s on one core
 * a small website that starts runs and draws the charts, with or without a server
 * tells rain, snow, sleet and freezing rain apart
@@ -611,20 +611,20 @@ wave. The tables are in the next section. In short:
   and the larger 45 km grid take off another 21% in pressure, 18% in 500 mb height and 14% in 850 mb
   temperature. The ground with snow and soil, which came last, takes off 4, 2 and 6%, and 36% of the
   error in the temperature at the airports.
-* **The NGM's physics does worse than the modern one**, but for July with the original numerics, where
-  the two do equally well. Sea-level pressure error averaged over the four lead times, hPa:
+* **The NGM's physics does worse than the modern one in the winter storms**, and about as well in July.
+  Sea-level pressure error averaged over the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
   |------|------|------|------|------|
-  | modern | modern | 2.4 | 1.9 | 1.6 |
-  | modern | the NGM's | 3.7 | 3.5 | 1.7 |
-  | original | modern | 3.0 | 3.7 | 2.1 |
+  | modern | modern | 2.6 | 1.9 | 1.7 |
+  | modern | the NGM's | 3.7 | 3.6 | 1.7 |
+  | original | modern | 3.0 | 3.5 | 2.0 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
 
 * **It makes weaker storms and lighter rain.** With the original numerics and this
-  project's physics the 1996 storm reaches 982 hPa at 48 h. With the NGM's physics it
-  reaches 987, against 990 analysed. The heaviest rain drops from 116 to 87 mm in 1993 and
-  from 74 to 60 mm around the 1996 storm.
+  project's physics the 1996 storm reaches 981 hPa at 48 h. With the NGM's physics it
+  reaches 987, against 990 analysed. The heaviest rain drops from 111 to 87 mm in 1993 and
+  from 70 to 60 mm around the 1996 storm.
 * **It does not cure the 1993 storm**, which still comes out 4 and 10 hPa too deep at 36 and
   48 h. The modern mode makes both storms 4 to 11 hPa too deep. So numerical damping is not
   what makes mature storms too deep, and physics is only part of it. The terrain and the grids
@@ -661,7 +661,7 @@ wave. The tables are in the next section. In short:
   | original, grid A alone (`--layout 0`) | 986.8 | 971.3 | 947.6 |
   | modern, on the grids of 1985 (`--layout 2`) | 988.1 | 983.6 | 971.1 |
   | modern, grid A of 1985 alone (`--layout 0`) | 989.5 | 980.4 | 967.9 |
-  | the same, filter a quarter as strong (`--k4 0.001`) | 981.1 | 967.2 | 947.9 |
+  | the same, filter a quarter as strong (`--k4 0.001`) | 981.1 | 967.1 | 947.9 |
 
   The published solutions on fine grids deepen fast (Jablonowski and Williamson, 2006, draw
   their day-9 chart on a scale that starts at 940 hPa, and note that coarse grids miss the
@@ -1370,7 +1370,7 @@ guess. In summer the sun was too strong and the ground much too cool at noon. Wh
 * **The snow and the soil of the day.** Snow used to lie wherever the air was colder than -2 °C at the start,
   and the soil was as warm as the air. Both download tools now fetch how much snow there is, how warm the
   soil is at three depths and how wet. A case without them still runs. The model then guesses as it did, but
-  soil under snow is no colder than -1 °C.
+  soil under snow is no colder than -1 °C. The guess costs 0.25 °C at the airports, in winter and in summer.
 * **2 m and 10 m.** The charts have the temperature 2 m above the ground and the wind at 10 m now. They come from
   the exchange between the ground and the lowest layer (Geleyn, 1988). The page draws the temperature in a chart
   of its own, for both modes.
@@ -1403,6 +1403,10 @@ showed, that of the lowest layer, and now the one at 2 m. The mean errors are in
 | 4 summer cases | 3.60 °C (+0.3) | 2.43 °C (+0.4) | -33%, better in all | -10% | -1% |
 | 16 cases kept aside | 3.84 °C (+0.3) | 2.71 °C (+0.1) | -30%, better in all | -9% | -6% |
 
+A part of that is only the chart. The measure that had shown the 8% looks at the lowest layer, and takes out its
+mean difference from the airports at each hour. By that one the errors in temperature are 20% smaller in the
+storms, 24% in December, 16% in the summer cases and 21% in the cases kept aside, again in all 47 of them.
+
 Then against the analyses themselves, before / now, for the 15 storms (ERA5) and for the twelve starts from
 December 2026 (GFS):
 
@@ -1421,7 +1425,8 @@ December 2026 (GFS):
   Their errors are 7% smaller in pressure, in 15 of the 16, and 6% in 850 mb temperature, in 13. But they are
   4% larger in 500 mb height, which is better in only 5 of them. By season (pressure / 500 mb height / 850 mb
   temperature): winter -10 / +2 / -2%, spring -7 / +3 / -9%, summer -11 / +7 / -7%, autumn -1 / +5 / -6%.
-* So the heights at 500 mb gain nothing in the storms, and in the warmer months they lose about half a metre.
+* So the heights at 500 mb gain nothing in the storms and lose in the warmer half of the year. Over the twelve
+  cases from April to October the errors are 6% larger (11.4 m, where they were 10.8), in 11 of the 12.
 * The storm of 27 and 28 December 2026, from the start two days before: at 7 AM Eastern on the 28th the errors
   at 2,500 airports are 3.1 °C, where they were 5.6. Over the Rockies the air near the ground is 1 °C too warm,
   where it was 6, and the high there has 1038 hPa in place of 1033, against 1041 in the GFS's analysis.
@@ -1438,6 +1443,10 @@ December 2026 (GFS):
   first 24 hours, because of the ground above 1,200 m. ERA5's analyses of these cases have only the levels of 850
   and 700 mb to tell the temperature there, which do not show the cold air next to the ground. In December,
   with a level every 50 mb, the high ground gains the most.
+
+**What it costs.** Run by turns with the version before, the program takes about 15% longer, on one core and on
+four. In the browser it takes as long as before: two days in 137 s on four cores. A stored chart takes 6% more
+room.
 
 `tests/check_physics.c` now also checks how the ground warms and cools in a day, how much snow a given heat
 melts, how the wind and the temperature go on from the lowest layer to 10 and 2 m, that snow and soil are read
@@ -1563,10 +1572,9 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   the NGM's new physics, in July and August 1986, in which it badly misjudged how unstable the
   air was. There were rain bullseyes in 14 of them, most of 2 inches or more. In the ten-day
   idealised run over water the wettest point of grid A collects 460 mm in the original mode and
-  376 mm in the modern one. On the nests single points reach about 800 mm in both: in the original
-  mode in the outer rows where the grids meet, in the modern one south of 11N, where its larger
-  45 km grid now reaches. The version before had 154 and 332 mm. In the real cases it now rains less
-  in the tropics than before.
+  417 mm in the modern one. On the nests single points reach 800 to 900 mm in both: in the original
+  mode in the outer rows where the grids meet, in the modern one south of 5N, where its larger
+  45 km grid now reaches. Before that it had 154 and 332 mm.
 * The original mode follows the NGM's documents, but the starting data and the choices
   listed above are this project's own. It shows how a model built to the NGM's description
   behaves, not how the operational NGM would have forecast these cases.
