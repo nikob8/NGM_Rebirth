@@ -127,14 +127,16 @@ typedef struct {
     double dx0;        /* outermost grid spacing at 60N (m)                    */
     double ipole, jpole; /* pole position in outermost-grid index units        */
     double lonc;       /* longitude (deg E) that points straight down the map  */
-    double dt0;        /* outermost grid time step (s); halves on each nest    */
+    double south;      /* modern: how far beyond the equator the outermost grid goes (degrees; ngm_edge.c); 0: it ends in a wall there */
+    double dt0;        /* outermost grid time step (s); halves on each nest, but not from the outermost to the next with `south` */
     int    numerics;   /* NGM_NUM_MODERN or NGM_NUM_ORIGINAL                   */
     int    terrain;    /* NGM_TERRAIN_MEAN or NGM_TERRAIN_SMOOTH; ngm_set_numerics picks the one that belongs to the numerics */
-    double k4;         /* modern: fourth-order filter coefficient per step; the nests get 1.5 times that */
+    double k4;         /* modern: fourth-order filter coefficient per step; the nests get 1.5 times that, and an outermost grid with `south` half */
     double smooth_hours; /* original: hours between passes of the NGM smoothing (0.5 as in 1988; 3 in 1979; 0 = never) */
     int    smooth_outer; /* original: smooth the hemispheric grid too (default 0: the NGM did not) */
     int    package;    /* NGM_PKG_MODERN or NGM_PKG_ORIGINAL; ngm_set_numerics picks the one that belongs to the numerics */
     double quiet;      /* modern: seconds over which a digital filter calms the start from an analysis (21600), 0 = none */
+    int    learned;    /* modern, beyond the equator: 1 = take out what the model gets wrong every time (ngm_learn.c) */
     double rhcrit;     /* modern package: saturation criterion for grid-scale condensation */
     double rad_every;  /* original package: seconds between radiation calculations */
     int    hold_mean;  /* original package: 1 holds the hemispheric mean potential temperature of each
@@ -151,7 +153,7 @@ typedef struct {
     double dx, dt, x0, y0;       /* x0,y0: map coordinates (m) of point (0,0), pole at origin */
     double dtp;                  /* the time that each call of the physics stands for: a step, or two of them */
     double time;                 /* seconds since start                          */
-    int bsub;                    /* which half of the parent step we are in      */
+    int steps, bsub;             /* steps in one of the parent's, and in which of them we are */
 
     /* geometry and surface description, [ny*nx] */
     real *lat, *lon, *mapf, *rmap, *map2, *cor, *dmdx, *dmdy;
@@ -192,6 +194,8 @@ typedef struct {
     int *gidx, *gsrc;
     real *gwx, *gwy, *gex, *gey, *godd;
     unsigned char *isghost;
+    float *lacks;               /* what the model lacks at this time of the year, per second (ngm_learn.c): the surface pressure, and then
+                                 * layer by layer the winds, potential temperature and moisture; else 0 */
     real *sponge;                /* weight of the extra smoothing near the equator */
 
     /* nest boundary band */
@@ -236,10 +240,13 @@ typedef struct {
     long   nstep;
     double thmean[NGM_NZMAX];   /* hemispheric mean potential temperature at the start, for cfg.hold_mean */
     double tropics[1 + 2 * NGM_NZMAX];  /* modern: means near the equator at the start: pressure, then temperature and moisture of the layers */
+    double mass;                /* with cfg.south: the mean pressure north of the tropics at the start (Pa) */
     int    blown;               /* set when the integration has gone unstable    */
     NgmGrid g[NGM_MAXGRIDS];
     struct NgmWork *work;       /* modern: work space of ngm_rk.c                */
     struct NgmIncrement *inc;   /* the correction that observations have asked for (ngm_assim.c), else 0 */
+    struct NgmEdge *edge;       /* with cfg.south: the state at the start near the southern edge (ngm_edge.c), else 0 */
+    struct NgmFollow *follow;   /* a run that follows the analyses, to learn from (ngm_learn.c), else 0 */
     struct NgmQuiet *quiet;     /* the digital filter while it is at work (ngm_quiet.c), else 0 */
     int    unsettled;           /* the filter is to begin with the next step: after ngm_init_analysis, and after ngm_assimilate if that
                                  * has changed the state at once with the filter at work */
@@ -311,7 +318,8 @@ enum {
 #define NGM_LAYOUT_1985 2     /* grids A, B and C at 363, 182 and 91 km; 0: A alone, 1: A and B */
 #define NGM_LAYOUT_1991 3     /* 182 km, and a larger inner grid at 91 km */
 #define NGM_LAYOUT_2026 4     /* A, B and C at 182, 91 and 45 km, as the modern mode had them in the last days of 2026 */
-#define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, and B a little larger, for the modern numerics */
+#define NGM_LAYOUT_FINE 5     /* the same with a larger grid C, and B a little larger */
+#define NGM_LAYOUT_WIDE 6     /* the same with a grid A that goes on to 18S, for the modern numerics; 7: without C */
 void   ngm_default_config(NgmConfig *c, int layout);
 void   ngm_set_numerics(NgmConfig *c, int numerics);   /* choose the numerics, and what goes with them */
 int    ngm_set_layers(NgmConfig *c, int nz);            /* modern numerics: 25 layers (the default), 24 or 16 */
@@ -406,6 +414,29 @@ void   ngm_rad_longwave(int n, const double *pi, const double *p, const double *
                         const double *o3, const double *cld, double Ts, double co2, double *up, double *dn);
 double ngm_rad_solar(int n, const double *pi, const double *T, const double *q, const double *ozone, const double *tau,
                      double cover, double w0, double s0, double mu, double adir, double adif, double *absd);
+
+/* the southern edge of an outermost grid that goes on beyond the equator (ngm_edge.c) */
+void   ngm_edge_start(NgmModel *M, int with_tide);
+void   ngm_edge_tide(NgmModel *M);
+int    ngm_edge_row(const NgmModel *M, int c, const int **at, const float **values);
+void   ngm_edge_draw(NgmModel *M);
+void   ngm_edge_free(NgmModel *M);
+
+/* what the model gets wrong every time (ngm_learn.c, and the table of ngm_learned.c, which tools/learn.py writes) */
+#define NGM_LEARNED_POINTS (47 * 47)
+extern const int ngm_learned_side, ngm_learned_layers, ngm_learned_patterns;
+extern const float ngm_learned_unit[];
+extern const short ngm_learned_weight[];
+extern const signed char ngm_learned_pattern[];
+int    ngm_learned_start(NgmModel *M);
+void   ngm_learned_add(NgmModel *M, NgmGrid *g);
+/* runs that follow the analyses, to find out; not in the browser */
+int    ngm_follow_begin(NgmModel *M, const NgmModel *first, double tau);
+void   ngm_follow_free(NgmModel *M);
+void   ngm_follow_on(NgmModel *M, const NgmModel *A, double to);
+double ngm_follow_until(const NgmModel *M);
+void   ngm_follow_step(NgmModel *M);
+int    ngm_follow_write(const NgmModel *M, const char *path);
 
 /* a quieter start (ngm_quiet.c) */
 int    ngm_quiet_half(const NgmModel *M);

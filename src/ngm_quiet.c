@@ -64,7 +64,8 @@ void ngm_quiet_free(NgmModel *M)
 /* steps from the start of the span to its middle, 0 where there is to be no filter */
 int ngm_quiet_half(const NgmModel *M)
 {
-    const int half = M->cfg.numerics == NGM_NUM_MODERN ? (int)(0.5 * M->cfg.quiet / M->g[0].dt + 0.5) : 0;
+    int half = M->cfg.numerics == NGM_NUM_MODERN ? (int)(0.5 * M->cfg.quiet / M->g[0].dt + 0.5) : 0;
+    if (M->cfg.south > 0) half &= ~1;           /* its outermost grid takes the physics of two steps at once */
     return half < 2 ? 0 : half;
 }
 
@@ -145,6 +146,7 @@ void ngm_quiet_step(NgmModel *M, void (*step)(NgmModel *))
         }
         M->time = time;
         M->nstep = nstep;
+        ngm_edge_tide(M);
         ngm_sync_grids(M);
     }
     ngm_quiet_free(M);

@@ -149,7 +149,7 @@ const VERSIONS = {
   modern: {
     id: 'modern', name: 'Updated NGM',
     about: 'modern numerics and updated physics, both this project\'s own',
-    layout: 5,            /* the grids it runs on unless told otherwise (ngm.h) */
+    layout: 6,            /* the grids it runs on unless told otherwise (ngm.h) */
     numerics: 'updated: fourth-order differences, Runge-Kutta steps, weak filter',
     physics: 'updated: this project\'s own, with Betts-Miller-Janjic convection, snow that drifts and melts on its way down, a ground with snow, soil and plants, the drag of small mountains, and simpler radiation',
   },
@@ -208,14 +208,20 @@ function ontoForecastGrids(frame) {
   const from = S.rawMeta.grids, same = (g, i) => from[i] && ['nx', 'ny', 'dx', 'x0', 'y0'].every((k) => Math.abs(g[k] - from[i][k]) < 1);
   if (from.length === S.meta.grids.length && S.meta.grids.every(same)) return frame;
   return S.meta.grids.map((g) => {
+    const k = from.findIndex((_, i) => same(g, i));
+    if (k >= 0) return frame[k];
     const o = {};
     for (const name of Object.keys(frame[0])) o[name] = new Float32Array(g.nx * g.ny);
     for (let j = 0, k = 0; j < g.ny; j++) {
       for (let i = 0; i < g.nx; i++, k++) {
         const x = g.x0 + i * g.dx, y = g.y0 + j * g.dx;
         for (let gi = from.length - 1; gi >= 0; gi--) {
-          const s = from[gi], fi = (x - s.x0) / s.dx, fj = (y - s.y0) / s.dx;
-          if (gi && (fi < 0 || fj < 0 || fi > s.nx - 1 || fj > s.ny - 1)) continue;
+          const s = from[gi];
+          let fi = (x - s.x0) / s.dx, fj = (y - s.y0) / s.dx;
+          if (fi < 0 || fj < 0 || fi > s.nx - 1 || fj > s.ny - 1) {
+            if (gi) continue;
+            fi = Math.max(0, Math.min(fi, s.nx - 1)); fj = Math.max(0, Math.min(fj, s.ny - 1));     /* far beyond the equator */
+          }
           const i0 = Math.max(0, Math.min(Math.floor(fi), s.nx - 2)), j0 = Math.max(0, Math.min(Math.floor(fj), s.ny - 2));
           const a = fi - i0, b = fj - j0, at = j0 * s.nx + i0;
           for (const name in o) {
@@ -942,10 +948,12 @@ function renderFacts() {
   if (!m) return;
   const made = S.running || S.stored || S.frames.f.size > 0;     /* until the first run there is only an analysis */
   const by = versionOf(m), physics = m.package ? VERSIONS[m.package].physics : by.physics;
+  /* only with an outermost grid that goes on beyond the equator (src/ngm_learn.c), whose radius on the map is m.re */
+  const learned = physics === VERSIONS.modern.physics && -whole(m.grids[0]).x0 > 1.2 * m.re;
   const rows = [
     ['Version', made ? el('span', 'version ' + by.id, by.name) : 'none yet: choose one above and run the forecast'],
     made && ['Numerics', by.numerics],
-    made && ['Physics', physics],
+    made && ['Physics', physics + (learned ? ', and a correction for what it gets wrong every time' : '')],
     ['Grids', m.grids.map((g, i) => 'ABCD'[i] + ' ' + whole(g).nx + '×' + whole(g).ny + ' at ' + (g.dx / 1000).toFixed(0) + ' km').join(', ')],
     ['Layers', m.nz + ', sigma coordinate'],
     made && ['Time step', m.grids.map((g) => Math.round(g.dt) + ' s').join(' / ')],
@@ -1669,8 +1677,9 @@ async function runInBrowser(c, hours, every, layout, numerics, done, fail) {
     }
   };
   /* the outermost grid's time step: 800 s for the modern numerics, the NGM's own 300 s for the
-   * original ones, and half of that where the outermost grid is the 182 km one */
-  const dt = (numerics ? 300 : 800) / (layout >= 3 ? 2 : 1);
+   * original ones, half of that where the outermost grid is the 182 km one, and half of that again
+   * where the modern numerics take it beyond the equator */
+  const dt = (numerics ? 300 : 800) / (layout >= 3 ? 2 : 1) / (layout >= 6 && !numerics ? 2 : 1);
   const msg = { cmd: 'run', layout, numerics, hours, every, dt, fields: FIELDS, leave: UNDRAWN, analysis, ideal: c.ideal === undefined ? 1 : c.ideal };
   w.postMessage(msg, analysis ? [analysis] : []);
 }

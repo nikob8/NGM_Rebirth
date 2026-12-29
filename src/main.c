@@ -260,8 +260,9 @@ static void usage(void)
          "  --soundings H    write the air above every point too, every H hours, to s_HHH.bin: temperature, dew\n"
          "                   point and wind near the ground and in the layers up to about 100 hPa, on all grids\n"
          "                   but the finest.  \"air\" and \"sigma\" in meta.json say what is in it\n"
-         "  --layout N       the grids: 5 for 182, 91 and 45 km (default with the modern numerics), 4 for\n"
-         "                   the same with the smaller 45 km grid of the end of December 2026,\n"
+         "  --layout N       the grids: 6 for 182, 91 and 45 km, with the outermost from the pole to 18 S (default\n"
+         "                   with the modern numerics), 7 without the 45 km one, 5 with a wall at the equator,\n"
+         "                   4 for that with the smaller 45 km grid of the end of December 2026,\n"
          "                   2 for the 363, 182 and 91 km of 1985 (default with the original), 0 or 1 for\n"
          "                   the outermost or the outer two of these, 3 for the 1991 set-up, 182 and 91 km\n"
          "  --layers N       modern: 25 (default), or the 24 or 16 that it had until the end of December 2026\n"
@@ -271,12 +272,13 @@ static void usage(void)
          "  --package NAME   physics: modern or original (the operational NGM's radiation, boundary layer,\n"
          "                   convection and rain).  Default: the one that goes with the numerics\n"
          "  --dt S           time step on the outermost grid, seconds (default 800 for a 363 km grid and\n"
-         "                   400 for a 182 km one; original 300 and 150)\n"
+         "                   400 for a 182 km one, 200 with --layout 6 and 7; original 300 and 150)\n"
          "  --terrain NAME   mountains under the nested grids: mean (the mean height of the land around each\n"
          "                   point) or smooth (the starting analysis's, which is coarse, smoothed twice).\n"
          "                   Default: mean with the modern numerics, smooth with the original\n"
-         "  --k4 X           modern: strength of the fourth-order filter (default 0.004; the nested grids\n"
-         "                   get 1.5 times that)\n"
+         "  --k4 X           modern: strength of the fourth-order filter at each step (default 0.004; the\n"
+         "                   nested grids get 1.5 times that, and the outermost of --layout 6 and 7, with steps\n"
+         "                   half as long, half)\n"
          "  --radiation MIN  original physics: minutes between radiation calculations (default 60;\n"
          "                   the NGM used 15 on its finest grid from December 1987)\n"
          "  --hold-mean N    original physics: 1 (default) holds the hemispheric mean temperature of each\n"
@@ -288,6 +290,9 @@ static void usage(void)
          "  --rhcrit X       modern physics: relative humidity at which grid-scale rain starts (default 0.95)\n"
          "  --quiet-start H  modern: hours over which a digital filter calms the start from an analysis\n"
          "                   (default 6, at most 24; 0 = none)\n"
+         "  --learned N      modern, with --layout 6 and 7, 25 layers and the modern physics: 1 (default) takes out\n"
+         "                   what the model gets wrong every time, as learned from 72 dates (src/ngm_learned.c),\n"
+         "                   0 does not\n"
          "  --physics N      bit mask of physics packages, 0 = none, 63 = all (default)\n"
          "  --obs FILE       modern: assimilate the pressure at airports in FILE (made by tools/fetch_obs.py)\n"
          "                   and write how well the model fits them to obs_fit.csv\n"
@@ -299,6 +304,8 @@ static void usage(void)
          "                   0 = none)\n"
          "  --fade X         how fast the correction fades with height, as sigma to this power (default 2;\n"
          "                   0 = the same at all heights)\n"
+         "  --follow H       draw the forecast to the analyses of the case, which must be 6 hours apart, within H\n"
+         "                   hours, and write what that takes to taken.bin (tools/learn.py); --every has to divide 6 hours\n"
          "  --verify-only    write only the analysis frames (a_HHH.bin), without running the forecast\n"
          "  --quiet          no progress lines\n");
 }
@@ -311,7 +318,7 @@ int main(int argc, char **argv)
     Also also[MAX_ALSO];
     int nalso = 0, soundings = 0;
     double quiet_start = -1, hours = 48, every = 3, dt = 0, k4 = -1, rhcrit = -1, smooth = -1, rad = 0;
-    int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
+    int layout = -1, layers = 0, physics = -1, quiet = 0, verify_only = 0, follow = 0, learned = -1, numerics = NGM_NUM_MODERN, smooth_outer = -1, package = -1, terrain = -1, hold_mean = -1;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : 0;
         if (!strcmp(a, "--quiet")) quiet = 1;
@@ -323,6 +330,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--hours")) { hours = atof(v); i++; }
         else if (!strcmp(a, "--verify-only")) verify_only = 1;
         else if (!strcmp(a, "--every")) { every = atof(v); i++; }
+        else if (!strcmp(a, "--follow")) { follow = atoi(v); i++; }
         else if (!strcmp(a, "--also")) {
             char *p = strtok(argv[++i], ",");
             for (nalso = 0; p && nalso < MAX_ALSO && read_also(p, &also[nalso]); nalso++) p = strtok(0, ",");
@@ -369,6 +377,7 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--quiet-start")) { quiet_start = atof(v); i++; }
+        else if (!strcmp(a, "--learned")) { learned = atoi(v); i++; }
         else if (!strcmp(a, "--physics")) { physics = atoi(v); i++; }
         else { usage(); return 2; }
     }
@@ -390,7 +399,7 @@ int main(int argc, char **argv)
     }
 
     NgmConfig c;
-    if (layout < 0) layout = numerics == NGM_NUM_ORIGINAL ? NGM_LAYOUT_1985 : NGM_LAYOUT_FINE;
+    if (layout < 0) layout = numerics == NGM_NUM_ORIGINAL ? NGM_LAYOUT_1985 : NGM_LAYOUT_WIDE;
     ngm_default_config(&c, layout);
     if (numerics != NGM_NUM_MODERN) ngm_set_numerics(&c, numerics);
     if (layers && (numerics != NGM_NUM_MODERN || !ngm_set_layers(&c, layers))) {
@@ -407,6 +416,7 @@ int main(int argc, char **argv)
     if (k4 >= 0) c.k4 = k4;
     if (rhcrit > 0) c.rhcrit = rhcrit;
     if (quiet_start >= 0) c.quiet = 3600.0 * quiet_start;
+    if (learned >= 0 || follow > 0) c.learned = follow > 0 ? 0 : learned;
     if (physics >= 0) c.physics = physics;
 
     char path[1024];
@@ -447,6 +457,7 @@ int main(int argc, char **argv)
         snprintf(path, sizeof path, "%s/f_%03d.bin", out, h); remove(path);
         snprintf(path, sizeof path, "%s/a_%03d.bin", out, h); remove(path);
         snprintf(path, sizeof path, "%s/w_%03d.bin", out, h); remove(path);
+        snprintf(path, sizeof path, "%s/s_%03d.bin", out, h); remove(path);
     }
     snprintf(path, sizeof path, "%s/scores.csv", out); remove(path);
 
@@ -494,6 +505,8 @@ int main(int argc, char **argv)
         if (take_obs(M, &as, obs, nobs, 0, of, quiet) < 0) { fprintf(stderr, "the assimilation failed\n"); return 1; }
     }
 
+    if (follow > 0 && (!V || verify_only || every > 6 || fabs(6 / every - floor(6 / every + 0.5)) > 1e-6 || ngm_follow_begin(M, V, 3600.0 * follow))) { fprintf(stderr, "--follow needs a --case, and an --every that divides 6 hours\n"); return 2; }
+
     const long per = (long)(every * 3600.0 / c.dt0 + 0.5);
     const long nout = (long)(hours / every + 0.5);
     double t0 = now();
@@ -509,6 +522,15 @@ int main(int argc, char **argv)
     if (casedir) { P = ngm_create(&c); ngm_init_analysis(P, &an.a); }
 
     for (long o = 1; o <= nout; o++) {
+        while (follow > 0 && ngm_follow_until(M) < o * every * 3600.0 - 1) {
+            const int next = (int)(ngm_follow_until(M) / 3600 + 0.5) + 6;
+            AnFile vf;
+            snprintf(path, sizeof path, "%s/analysis_%03d.ngma", casedir, next);
+            if (read_analysis(path, &vf)) { fprintf(stderr, "--follow needs an analysis every 6 hours, and there is no %s\n", path); return 1; }
+            ngm_init_analysis(V, &vf.a);
+            ngm_follow_on(M, V, 3600.0 * next);
+            free(vf.buf);
+        }
         for (long s = 0; s < per && !M->blown && !verify_only; s++) {
             ngm_step(M);
             for (; of && !M->blown && M->time >= 3600.0 * next - 0.5 * c.dt0 - 1.0; next++)      /* at the step nearest to the hour */
@@ -549,6 +571,8 @@ int main(int argc, char **argv)
         write_status(out, o == nout ? "done" : "running", hr, hours, now() - t0, "");
         fflush(stdout);
     }
+    snprintf(path, sizeof path, "%s/taken.bin", out);
+    if (follow > 0 && ngm_follow_write(M, path)) { fprintf(stderr, "cannot write %s\n", path); return 1; }
     if (sc) fclose(sc);
     if (of) fclose(of);
     free(obs);

@@ -39,14 +39,14 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
     const float dt = (float)g->dtp, rdt = 1 / dt, G = (float)NGM_G, RD = (float)NGM_RD, CP = (float)NGM_CP, LV = (float)NGM_LV;
     const int rest = dt < 300 ? 2 : 1;                  /* convection takes its time: every 400 s will do */
     Row T[NZ], q[NZ], u[NZ], v[NZ], z[NZ], ex[NZ], sat[NZ];
-    Row ps, sk, tg, cloud, sunlit, skylit, light, rain, snow, conv, cover, bright;
+    Row ps, sk, tg, cloud, high, middle, sunlit, skylit, light, rain, snow, conv, cover, bright;
 
     EACH {
         const double p = g->ps[at[i]];
         ps[i] = (float)p;
         sk[i] = (float)near_exp(NGM_KAPPA * near_log(p * (1.0 / NGM_P0)));
         tg[i] = (float)g->tg[at[i]];
-        cloud[i] = sunlit[i] = skylit[i] = light[i] = rain[i] = snow[i] = conv[i] = 0;
+        cloud[i] = high[i] = middle[i] = sunlit[i] = skylit[i] = light[i] = rain[i] = snow[i] = conv[i] = 0;
     }
     for (int k = 0; k < nz; k++) {
         const size_t o = (size_t)k * n2;
@@ -70,45 +70,55 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
     EACH z[kb][i] = RD * TV(kb) / G * D->lnr[kb];
     for (int k = kb - 1; k >= 0; k--) EACH z[k][i] = z[k + 1][i] + RD * 0.5f * (TV(k) + TV(k + 1)) / G * D->lnr[k];
 
-    /* ---- the water of the clouds (kg/m2), diagnosed from relative humidity ---- */
+    /* ---- the water of the clouds (kg/m2), and how much of the sky high and middle ones cover, by relative humidity ---- */
     for (int k = 0; k < nz; k++) {
         EACH sat[k][i] = qsat1(T[k][i], P(k));
         if (k < 1 || sf[k] < 0.15f || sf[k] > 0.97f) continue;
         EACH {
-            /* saturation over water, and over ice the more the colder it is from -5 to -20 C, as in ngm_moist.c.  Clouds
-             * begin where the air is at 76% of that, and at 95% they hold as much water as the air does vapour */
+            /* saturation over water, and over ice the more the colder it is from -5 to -20 C, as in ngm_moist.c.  The water of
+             * the clouds begins where the air is at 76% of that, and at 95% they hold as much of it as the air does vapour.  The
+             * part of the sky that high and middle clouds cover, for what leaves at the top, goes from none at 70% to all at 100% */
             const float c = T[k][i] - 273.15f, icy = share((-5 - c) * (1.0f / 15)), full = sat[k][i] * (1 - icy + icy * exp1(0.0098f * least(c, 0)));
             const float x = share((q[k][i] / (full * 0.95f) - 0.80f) * 5);
             cloud[i] += x * x * full * ds[k] * ps[i] / G;
+            if (sf[k] < 0.55f) {
+                const float part = share((q[k][i] / full - 0.7f) * (1 / 0.3f));
+                float *most_of = sf[k] < 0.35f ? high : middle;
+                most_of[i] = most(most_of[i], part * part);
+            }
         }
     }
 
-    /* ---- radiation, fitted to that of ERA5 in winter storms and in summer ---- */
+    /* ---- radiation, fitted to that of ERA5 in winter storms and from April to October ---- */
     ngm_ground_cover(g, at, n, cover, bright);
     if (phys & NGM_PHYS_RADIATION) {
         const float s0 = (float)D->s0, sd = (float)D->sd, cc = (float)(D->cd * D->ch), cs = (float)(D->cd * D->sh);
-        Row vapour, sun, loss, sum, from;
+        Row vapour, dry, mid, upper, sun, loss, sum, from;
         int up = kb, near = kb;                 /* the lowest layers above 0.86 and 0.95 times the pressure at the ground */
-        float mid = 0, taken = 0, given = 0;
+        float taken = 0, half = 0, quarter = 0;
         while (sf[up] > 0.86f) up--;
         while (sf[near] > 0.95f) near--;
-        EACH vapour[i] = loss[i] = sum[i] = 0;
+        EACH vapour[i] = dry[i] = mid[i] = upper[i] = sum[i] = 0;
         for (int k = 0; k < nz; k++) {
             /* what the air takes up and gives off begins at the tropopause: the stratosphere above is in balance with itself */
-            const float w = share((sf[k] - 0.10f) * (1 / 0.15f)) * ds[k], m = sf[k] > 0.35f && sf[k] < 0.65f ? ds[k] : 0;
+            const float w = share((sf[k] - 0.10f) * (1 / 0.15f)) * ds[k], above = sf[k] < 0.6f ? 1 : 0;
+            const float m = sf[k] > 0.35f && sf[k] < 0.65f ? ds[k] : 0, h = sf[k] > 0.15f && sf[k] < 0.35f ? ds[k] : 0;
             EACH {
-                vapour[i] += q[k][i] * ds[k] * ps[i] / G;
-                loss[i] += m * T[k][i];
+                const float water = q[k][i] * ds[k] * ps[i] / G;
+                vapour[i] += water;
+                dry[i] += above * water;
+                mid[i] += m * T[k][i];
+                upper[i] += h * T[k][i];
                 sum[i] += w * (1 + 50 * q[k][i]);
             }
-            mid += m;
-            given += w;
+            half += m;
+            quarter += h;
             taken += share((sf[k] - 0.20f) * (1 / 0.18f)) * ds[k];
         }
         EACH {
             const int ij = at[i];
-            const float cosz = most(g->fsun[ij] * sd + g->fsunc[ij] * cc - g->fsuns[ij] * cs, 0), high = s0 * cosz;
-            light[i] = high * (0.80f + 0.21f * cosz - 0.087f * exp1(0.3f * log1(vapour[i] + 0.1f))) / (1 + 0.26f * exp1(0.72f * log1(cloud[i] + 1e-6f)));
+            const float cosz = most(g->fsun[ij] * sd + g->fsunc[ij] * cc - g->fsuns[ij] * cs, 0), top = s0 * cosz;
+            light[i] = top * (0.80f + 0.21f * cosz - 0.087f * exp1(0.3f * log1(vapour[i] + 0.1f))) / (1 + 0.26f * exp1(0.72f * log1(cloud[i] + 1e-6f)));
             sunlit[i] = (1 - bright[i]) * light[i];
             /* the sky is about as warm as the air near the ground, where most of the vapour is.  A quarter of what it sends
              * down comes from above the shallow cold layer of a clear night.  How much a clear sky radiates goes by all the
@@ -118,11 +128,20 @@ static void bunch(const NgmModel *M, NgmGrid *g, const Today *D, const int *at, 
             const float cloudy = 1 - exp1(-0.35f * __builtin_sqrtf(cloud[i] * exp1(-0.035f * (T[kb][i] - 273.15f))));
             skylit[i] = (float)NGM_SIGSB * Tb * Tb * Tb * Tb * (clear + (1 - clear) * cloudy);
             g->cldfrac[ij] = cloudy;
-            /* sunlight that the vapour and the clouds take up, spread evenly over the troposphere */
-            sun[i] = dt * high * (0.131f + 0.012f * __builtin_sqrtf(vapour[i])) * G / (CP * ps[i] * taken);
-            /* The heat that the troposphere loses by longwave radiation, 1.6 K a day if it has -23 C halfway up, and more if it
-             * is warmer (and so moister).  Moist layers lose more of it than dry ones */
-            loss[i] = dt * (1.62f + 0.0277f * (loss[i] / mid - 250)) * (1.0f / 86400) * given / sum[i];
+            /* sunlight that the vapour, the dust and the clouds take up, spread evenly over the troposphere.  Desert and
+             * sea ice send some of it through the air once more.  Snow on land does so too, but in the fit to ERA5 that did not
+             * show, and so the albedo here is the one without it */
+            sun[i] = dt * top * (0.1076f + 0.0398f * exp1(0.3f * log1(vapour[i] + 1e-3f)) - 0.0307f * cosz + 0.1293f * (float)g->alb[ij]) * G / (CP * ps[i] * taken);
+            /* The heat (W/m2) that the troposphere loses by longwave radiation.  What leaves it at the top comes from the ground
+             * and, more of it, from halfway up; vapour holds some of it back, the most where the air high up is moist, and so do
+             * clouds, the more the colder they are.  The sky's radiation goes down out of it, and the ground's into it.  Moist
+             * layers lose more of it than dry ones */
+#define GLOW(t) ((float)NGM_SIGSB * (t) * (t) * (t) * (t))
+            const float ground = GLOW(tg[i]), air = GLOW(mid[i] / half), cold = GLOW(upper[i] / quarter);
+            const float out = -8.47f + 0.3809f * ground + 0.6244f * air - 15.85f * log1(vapour[i] + 1) - 19.65f * log1(dry[i] + 0.05f)
+                              - 0.1147f * high[i] * (ground - cold) - 0.1225f * middle[i] * (1 - high[i]) * (ground - air);
+            loss[i] = dt * (out + 0.97f * (skylit[i] - ground) + 2 * (tg[i] - T[near][i])) * G / (CP * ps[i]) / sum[i];
+#undef GLOW
             /* ground that is warmer than the air above it heats that as well, and colder ground cools it */
             from[i] = dt * 2 * (tg[i] - T[near][i]) * G / (CP * ps[i] * 0.01125f);
         }

@@ -120,6 +120,7 @@ void ngm_init_baroclinic(NgmModel *M, int moist, double pert_lon, double pert_la
         }
     }
     jw_stagger(M, pert_lon, pert_lat, pert_amp);
+    ngm_edge_start(M, 0);
     ngm_merge_terrain(M);
     ngm_sync_grids(M);
 }
@@ -195,6 +196,7 @@ void ngm_init_rest_at(NgmModel *M, double mountain_height, double lat0, double l
             memset(g->vd, 0, sizeof(real) * n2 * nz);
         }
     }
+    ngm_edge_start(M, 0);
     ngm_sync_grids(M);
 }
 
@@ -283,11 +285,11 @@ static double way_down(const double *lnp, const double *zc, const double *tv, in
 
 /* The model has a wall at the equator with a symmetry condition, so the starting fields
  * are made symmetric there: weight 1 at the equator falling to 0 at 20N, as the NGM did.
- * Returns the weight given to the symmetric part; 0 if the analysis lacks the mirror row. */
-static double sym_weight(const NgmAnalysis *A, double lat)
+ * Returns the weight given to the symmetric part; 0 if the analysis lacks the mirror row, or the model has no wall. */
+static double sym_weight(const NgmModel *M, const NgmAnalysis *A, double lat)
 {
     const double band = 20.0;
-    if (lat >= band) return 0.0;
+    if (lat >= band || M->cfg.south > 0) return 0.0;
     double south = A->dlat > 0 ? A->lat0 : A->lat0 + (A->nlat - 1) * A->dlat;
     if (-lat < south) return 0.0;
     return 0.5 * (1.0 + cos(NGM_PI * lat / band));
@@ -304,7 +306,7 @@ static void analysis_wind(const NgmModel *M, const NgmAnalysis *A, int nl, const
     double uc[64], vc[64];
     LLW w, wm;
     if (lat < 0) lat = -lat;
-    double ws = sym_weight(A, lat);
+    double ws = sym_weight(M, A, lat);
     ll_weights(A, lat, lon, &w);
     ll_weights(A, -lat, lon, &wm);
     for (int l = 0; l < nl; l++) {
@@ -490,6 +492,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
     }
     tmean /= wsum;
 
+    const int wall = !(M->cfg.south > 0);
     /* surface description first, so that terrain can be reconciled between grids */
     for (int gi = 0; gi < M->ngrids; gi++) {
         NgmGrid *g = &M->g[gi];
@@ -497,8 +500,8 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
         const int mean = M->cfg.terrain == NGM_TERRAIN_MEAN && g->parent >= 0;
         for (size_t ij = 0; ij < n2; ij++) {
             LLW w, wm;
-            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij];
-            double ws = sym_weight(A, lat);
+            double lat = g->lat[ij] < 0 && wall ? -g->lat[ij] : g->lat[ij];
+            double ws = sym_weight(M, A, lat);
             ll_weights(A, lat, g->lon[ij], &w);
             ll_weights(A, -lat, g->lon[ij], &wm);
             double zs = ll_get(A->zs, A->nlon, &w);
@@ -520,11 +523,11 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
         }
         /* remove the two-gridlength component the unstaggered grid cannot carry (the table has none) */
         if (!mean) smooth121(g->phis, g->nx, g->ny, g->w1, gi == 0 ? 1 : 2);
-        /* and soften the mountains that stand against the equatorial wall */
+        /* and soften the mountains that stand against the equatorial wall, or the edge */
         memcpy(g->w2, g->phis, sizeof(real) * n2);
         smooth121(g->w2, g->nx, g->ny, g->w1, 4);
         for (size_t ij = 0; ij < n2; ij++) {
-            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij];
+            double lat = wall ? fabs(g->lat[ij]) : fmax(g->lat[ij] + M->cfg.south, 0);
             if (lat < 12.0) g->phis[ij] += 0.5 * (1.0 + cos(NGM_PI * lat / 12.0)) * (g->w2[ij] - g->phis[ij]);
         }
         for (size_t ij = 0; ij < n2; ij++) if (g->phis[ij] < 0) g->phis[ij] = 0;
@@ -536,8 +539,8 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
         const size_t n2 = (size_t)g->nx * g->ny;
         for (size_t ij = 0; ij < n2; ij++) {
             LLW w, wm;
-            double lat = g->lat[ij] < 0 ? -g->lat[ij] : g->lat[ij], lon = g->lon[ij];
-            double ws = sym_weight(A, lat);
+            double lat = g->lat[ij] < 0 && wall ? -g->lat[ij] : g->lat[ij], lon = g->lon[ij];
+            double ws = sym_weight(M, A, lat);
             ll_weights(A, lat, lon, &w);
             ll_weights(A, -lat, lon, &wm);
             for (int l = 0; l < nl; l++) {
@@ -579,7 +582,7 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
             g->ps[ij] = ps;
             double sk = pow(ps / NGM_P0, NGM_KAPPA);
             /* without a mirror row to symmetrise against, at least taper the meridional wind */
-            double taper = (ws > 0 || lat >= 20.0) ? 1.0 : 0.5 * (1.0 - cos(NGM_PI * lat / 20.0));
+            double taper = (!wall || ws > 0 || lat >= 20.0) ? 1.0 : 0.5 * (1.0 - cos(NGM_PI * lat / 20.0));
             for (int k = 0; k < nz; k++) {
                 double lp = log(M->sigf[k] * ps);
                 double T, ue, vn, qv;
@@ -679,6 +682,8 @@ int ngm_init_analysis(NgmModel *M, const NgmAnalysis *A)
                     }
         }
     }
+    ngm_edge_start(M, 1);
+    ngm_learned_start(M);
     ngm_sync_grids(M);
     M->unsettled = ngm_quiet_half(M) > 0;
     return 0;

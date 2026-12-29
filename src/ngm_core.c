@@ -7,8 +7,9 @@
  * humidity, as in the NGM.
  *
  * Numerics, "modern": unstaggered grid, fourth-order centred differences in the
- * horizontal, second-order in the vertical, three-stage Runge-Kutta steps, and
- * a fourth-order filter once per step (ngm_rk.c).  The NGM itself used a two-step
+ * horizontal, third-order upstream ones in the vertical, three-stage Runge-Kutta
+ * steps, and a fourth-order filter once per step (ngm_rk.c).  The outermost grid
+ * ends in a wall at the equator, or goes on to 18S (ngm_edge.c).  The NGM itself used a two-step
  * Lax-Wendroff scheme on a staggered grid; that is the "original" numerics, in
  * ngm_lw.c, which also has the NGM's own nesting, equator and order of steps.
  */
@@ -113,6 +114,15 @@ void ngm_default_config(NgmConfig *c, int layout)
             c->gs[1].ny = 131;
             c->gs[2] = (NgmGridSpec){ 273, 205, 1, 6, 8 };
         }
+    } else if (layout == NGM_LAYOUT_WIDE || layout == NGM_LAYOUT_WIDE + 1) {
+        /* and the same without the wall at the equator */
+        c->south = 18;
+        c->dx0 = 181509.28;
+        c->ipole = 93; c->jpole = 93;
+        c->ngrids = layout == NGM_LAYOUT_WIDE ? 3 : 2;
+        c->gs[0] = (NgmGridSpec){ 187, 187, -1, 0, 0 };
+        c->gs[1] = (NgmGridSpec){ 149, 131, 0, 60, 38 };
+        c->gs[2] = (NgmGridSpec){ 273, 205, 1, 6, 8 };
     } else {
         /* 1985-1991 configuration: A (363 km, hemispheric), B (181.5 km), C (90.75 km) */
         c->dx0 = 363018.56;
@@ -127,7 +137,9 @@ void ngm_default_config(NgmConfig *c, int layout)
 
 /* Choose the numerics, with the time step, the layers and the physics that go with them.  The original
  * scheme is stable up to c dt/dx = 0.71, and the NGM ran it at 300, 150 and 75 s on grids A, B and C of
- * 1985 (Hoke et al. 1989).  The modern one takes steps up to about 880 s there (see ngm_rk_step). */
+ * 1985 (Hoke et al. 1989).  The modern one takes steps up to about 880 s there (see ngm_rk_step).  South of the
+ * equator a grid length on the map stands for less and less, and an outermost grid that goes on there needs steps
+ * half as long. */
 void ngm_set_numerics(NgmConfig *c, int numerics)
 {
     c->numerics = numerics == NGM_NUM_ORIGINAL ? NGM_NUM_ORIGINAL : NGM_NUM_MODERN;
@@ -135,9 +147,12 @@ void ngm_set_numerics(NgmConfig *c, int numerics)
     else set_layers(c, 25, layers_modern);
     const double scale = c->dx0 / 363018.56;
     c->dt0 = (c->numerics == NGM_NUM_ORIGINAL ? 300.0 : 800.0) * scale;
+    if (c->numerics == NGM_NUM_ORIGINAL) c->south = 0;
+    if (c->south > 0) c->dt0 *= 0.5;
     c->package = c->numerics == NGM_NUM_ORIGINAL ? NGM_PKG_ORIGINAL : NGM_PKG_MODERN;
     c->terrain = c->numerics == NGM_NUM_ORIGINAL ? NGM_TERRAIN_SMOOTH : NGM_TERRAIN_MEAN;
     c->quiet = c->numerics == NGM_NUM_ORIGINAL ? 0.0 : 21600.0;
+    c->learned = c->numerics != NGM_NUM_ORIGINAL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -198,11 +213,14 @@ static const double wrel[NGM_NBAND] = { 1.0, 1.0, 0.50, 0.30, 0.17, 0.08, 0.03 }
  * even about the equator, meridional wind is odd.  A ghost point lying a distance d
  * outside the equator is filled from the point max(d, 1.5 gridlengths) inside it, so
  * that the interpolation never reads another ghost point; the odd component is scaled
- * to keep it linear through zero at the equator. */
+ * to keep it linear through zero at the equator.
+ *
+ * An outermost grid that goes on beyond the equator has no mirror points, and what lies beyond its edge
+ * comes from ngm_edge.c. */
 static void setup_equator(NgmModel *M, NgmGrid *g)
 {
     const int nx = g->nx, ny = g->ny, n2 = nx * ny;
-    const double re = M->re, lim = re + 1e-9 * g->dx;
+    const double south = M->cfg.south * NGM_D2R, re = M->re, lim = re * cos(south) / (1 - sin(south)) + 1e-9 * g->dx;
     g->isghost = (unsigned char *)calloc(n2, 1);
     int n = 0;
     for (int ij = 0; ij < n2; ij++) {
@@ -210,12 +228,13 @@ static void setup_equator(NgmModel *M, NgmGrid *g)
         if (sqrt(x * x + y * y) > lim) { g->isghost[ij] = 1; n++; }
     }
     g->nghost = n;
-    /* a belt of extra second-order smoothing next to the equatorial wall */
+    /* a belt of extra second-order smoothing next to the wall, or the edge */
     g->sponge = ralloc(n2);
     for (int ij = 0; ij < n2; ij++) {
-        double lat = g->lat[ij];
+        double lat = g->lat[ij] + M->cfg.south;
         if (lat < 12.0) g->sponge[ij] = lat <= 0 ? 1.0 : 0.5 * (1.0 + cos(NGM_PI * lat / 12.0));
     }
+    if (M->cfg.south > 0) return;
     g->gidx = (int *)malloc(sizeof(int) * (n + 1));
     g->gsrc = (int *)malloc(sizeof(int) * (n + 1));
     g->gwx = ralloc(n); g->gwy = ralloc(n); g->gex = ralloc(n); g->gey = ralloc(n); g->godd = ralloc(n);
@@ -316,18 +335,20 @@ NgmModel *ngm_create(const NgmConfig *c)
         g->id = gi; g->parent = s->parent;
         g->nx = s->nx; g->ny = s->ny; g->pi0 = s->pi0; g->pj0 = s->pj0;
         if (s->parent < 0) {
-            g->dx = c->dx0; g->dt = c->dt0;
+            g->dx = c->dx0; g->dt = c->dt0; g->steps = 1;
             g->x0 = -c->ipole * c->dx0; g->y0 = -c->jpole * c->dx0;
         } else {
             NgmGrid *p = &M->g[s->parent];
-            g->dx = 0.5 * p->dx; g->dt = 0.5 * p->dt;
+            g->steps = c->south > 0 && p->parent < 0 ? 1 : 2;
+            g->dx = 0.5 * p->dx; g->dt = p->dt / g->steps;
             /* the NGM put its coarse points at the centres of the fine grid's squares (ngm_lw.c) */
             const double off = c->numerics == NGM_NUM_ORIGINAL ? 0.25 : 0.0;
             g->x0 = p->x0 + (s->pi0 - off) * p->dx; g->y0 = p->y0 + (s->pj0 - off) * p->dx;
             p->child[p->nchild++] = gi;
         }
-        /* the steps of a grid within a nest are shorter than its physics needs: call it every second one */
-        g->dtp = g->dt * (c->numerics == NGM_NUM_MODERN && s->parent >= 0 && c->gs[s->parent].parent >= 0 ? 2.0 : 1.0);
+        /* the steps of a grid within a nest are shorter than its physics needs, and so are those of an outermost grid that goes
+         * on beyond the equator: call it every second one */
+        g->dtp = g->dt * (c->numerics == NGM_NUM_MODERN && (s->parent < 0 ? c->south > 0 : c->gs[s->parent].parent >= 0) ? 2.0 : 1.0);
         size_t n2 = (size_t)g->nx * g->ny, n3 = n2 * nz;
         real **a2[] = { &g->lat, &g->lon, &g->mapf, &g->rmap, &g->map2, &g->cor, &g->dmdx, &g->dmdy,
                         &g->phis, &g->land, &g->z0, &g->tg, &g->tdeep, &g->alb, &g->wet, &g->ice,
@@ -373,7 +394,7 @@ void ngm_destroy(NgmModel *M)
                       g->cldfrac, g->shf, g->lhf, g->swe, g->tsnow, g->ts1, g->ts2, g->soilw,
                       g->u, g->v, g->th, g->q, g->qi, g->q0, g->thvp, g->phip, g->wf, g->radh, g->swnet, g->lwdn, g->gwx, g->gwy, g->gex, g->gey, g->godd, g->sponge, g->bw, g->bold, g->bnew };
         for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++) free(a[i]);
-        free(g->gidx); free(g->gsrc); free(g->isghost); free(g->bidx); free(g->bpar); free(g->covered);
+        free(g->gidx); free(g->gsrc); free(g->isghost); free(g->lacks); free(g->bidx); free(g->bpar); free(g->covered);
         float *f[] = { g->fm, g->fm2, g->fcor, g->fmx, g->fmy, g->fsun, g->fsunc, g->fsuns, g->hills, g->open, g->sdot };
         for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) free(f[i]);
         free(g->col);
@@ -382,6 +403,8 @@ void ngm_destroy(NgmModel *M)
     ngm_rk_free(M);
     ngm_assim_free(M);
     ngm_quiet_free(M);
+    ngm_edge_free(M);
+    ngm_follow_free(M);
     free(M);
 #else
     (void)M;
@@ -395,6 +418,18 @@ void ngm_destroy(NgmModel *M)
 static void equator_bc(NgmModel *M, NgmGrid *g)
 {
     const int nx = g->nx, n2 = g->nx * g->ny, nz = M->nz, n = g->nghost;
+    if (M->cfg.south > 0) {
+        real *x[4] = { g->u, g->v, g->th, g->q };
+        for (int c = 0; M->edge && c < 1 + 4 * nz; c++) {
+            const int *at;
+            const float *from;
+            const int m = ngm_edge_row(M, c, &at, &from);
+            real *to = c ? x[(c - 1) % 4] + (size_t)((c - 1) / 4) * n2 : g->ps;
+            for (int i = 0; i < m; i++) to[at[i]] = from[i];
+        }
+        if (g->qi) for (size_t i = 0; i < (size_t)n2 * nz; i++) if (g->isghost[i % n2]) g->qi[i] = 0;
+        return;
+    }
     for (int m = 0; m < n; m++) {
         int d = g->gidx[m], s = g->gsrc[m];
         double wx = g->gwx[m], wy = g->gwy[m];
@@ -429,7 +464,7 @@ static void equator_bc(NgmModel *M, NgmGrid *g)
 void ngm_equator_fill(NgmGrid *g, real *f)
 {
     if (g->ud) { ngm_lw_equator_fill(g, f); return; }
-    if (!g->nghost) return;
+    if (!g->gsrc) return;
     const int nx = g->nx, n = g->nghost;
     for (int m = 0; m < n; m++) {
         int d = g->gidx[m], s = g->gsrc[m];
@@ -478,7 +513,7 @@ static void nest_bc(NgmModel *M, NgmGrid *g, double frac, int relax)
     const int nf = M->nf, nb = g->nband, n = relax ? nb : g->nspec, rows = 1 + nf * M->nz, *at = g->bidx;
     const size_t n2 = (size_t)g->nx * g->ny;
     real *x[5] = { g->u, g->v, g->th, g->q, g->qi };
-    const double tau = 0.5 * (g->bsub + frac);
+    const double tau = (g->bsub + frac) / g->steps;
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
@@ -653,19 +688,21 @@ void ngm_vertical_motion(NgmModel *M, NgmGrid *g)
 static void step_grid(NgmModel *M, NgmGrid *g)
 {
     const size_t n2 = (size_t)g->nx * g->ny;
-    const int both = g->dtp > 1.5 * g->dt;        /* the physics takes both halves of the parent's step at once */
-    if (M->cfg.package == NGM_PKG_ORIGINAL && (!both || g->bsub == 0)) {
+    const int both = g->dtp > 1.5 * g->dt;        /* the physics takes two steps at once */
+    const int second = g->parent < 0 ? M->nstep & 1 : g->bsub;
+    if (M->cfg.package == NGM_PKG_ORIGINAL && (!both || !second)) {
         /* its convection works with the moisture that gathers from one call to the next */
         memcpy(g->ps0, g->ps, sizeof(real) * n2);
         memcpy(g->q0, g->q, sizeof(real) * n2 * M->nz);
     }
     ngm_rk_step(M, g);
-    if (M->cfg.physics && (!both || g->bsub == 1)) {
+    if (M->cfg.physics && (!both || second)) {
         if (g->qi) ngm_drift(M, g);
         ngm_physics(M, g);
+        ngm_learned_add(M, g);
     }
     if (M->inc) ngm_feed_in(M, g, g->dt);
-    if (g->parent < 0) equator_bc(M, g);
+    if (g->parent < 0) { ngm_edge_draw(M); equator_bc(M, g); }
     else nest_bc(M, g, 1.0, 1);
     g->time += g->dt;
 }
@@ -678,7 +715,7 @@ static void advance(NgmModel *M, int gi)
     for (int c = 0; c < g->nchild; c++) {
         NgmGrid *ch = &M->g[g->child[c]];
         band_fetch(M, ch, ch->bnew);
-        for (int sub = 0; sub < 2; sub++) {
+        for (int sub = 0; sub < ch->steps; sub++) {
             ch->bsub = sub;
             advance(M, g->child[c]);
         }
@@ -687,15 +724,15 @@ static void advance(NgmModel *M, int gi)
     if (g->parent < 0 && g->nchild) equator_bc(M, g);
 }
 
-/* The mean pressure on the ground of the hemisphere.  With an equator that no air can cross it has to stay as it is, but the
- * modern numerics let some 0.2 hPa a day slip away. */
-static double mean_pressure(const NgmGrid *g)
+/* The mean pressure on the ground of the hemisphere, or of its part north of a latitude.  With an equator that no air can cross
+ * it has to stay as it is, but the modern numerics let some 0.2 hPa a day slip away. */
+static double mean_pressure(const NgmGrid *g, double north)
 {
     double sum = 0, area = 0;
     for (int j = 2; j < g->ny - 2; j++)
         for (int i = 2; i < g->nx - 2; i++) {
             const size_t ij = (size_t)j * g->nx + i;
-            if (g->isghost[ij]) continue;
+            if (g->isghost[ij] || g->lat[ij] < north) continue;
             sum += g->ps[ij] / g->map2[ij];
             area += 1.0 / g->map2[ij];
         }
@@ -704,12 +741,13 @@ static double mean_pressure(const NgmGrid *g)
 
 /* The tropics as a whole.
  *
- * No air crosses the wall at the equator, while much of the heat of the real tropics does, in air that has risen in the
+ * With a wall at the equator no air crosses it, while much of the heat of the real tropics does, in air that has risen in the
  * thunderstorms on the other side.  Left alone, the model's air high up over the tropics cooled by 2 C in two days.  More
  * air flowed in above it, and so the pressure rose there, by 1.5 hPa, and fell farther north.  So once every hour the mean
  * pressure of the tropics, and the mean temperature and moisture of each of their layers, go back by a sixth of the way to
  * what they were at the start.  Every place gets the same correction, and a hurricane goes its way as before.  NMC did the
- * like with the temperature of the whole hemisphere (see ngm_hold_mean). */
+ * like with the temperature of the whole hemisphere (see ngm_hold_mean).  An outermost grid that goes on beyond the equator is
+ * held in the same way. */
 static double tropical(const NgmGrid *g, size_t ij)     /* 1 south of 15N, 0 north of 30N */
 {
     const double lat = fabs(g->lat[ij]);
@@ -762,6 +800,10 @@ static void hold_tropics(NgmModel *M)
     }
 }
 
+/* Where there is no wall, air does flow from one hemisphere to the other, but the mean pressure north of this latitude changes by
+ * only a few tenths of a hPa in two days (ERA5).  It is held as it was at the start. */
+#define NORTH 15.0
+
 static void plain_step(NgmModel *M)
 {
     const int steady = M->cfg.hold_mean && (M->cfg.physics & NGM_PHYS_RADIATION);
@@ -770,15 +812,22 @@ static void plain_step(NgmModel *M)
     if (tropics && M->nstep == 0) tropical_means(M, M->tropics);
     if (M->cfg.numerics == NGM_NUM_ORIGINAL) ngm_lw_step(M);
     else {
-        const double before = mean_pressure(&M->g[0]), hourly = 3600.0 / M->g[0].dt;     /* steps in an hour */
+        const double north = M->cfg.south > 0 ? NORTH : -90, hourly = 3600.0 / M->g[0].dt;     /* steps in an hour */
+        const double before = mean_pressure(&M->g[0], north);
+        if (M->nstep == 0) M->mass = before;
+        ngm_edge_tide(M);
         advance(M, 0);
         if (tropics && floor((M->nstep + 1) / hourly + 1e-6) > floor(M->nstep / hourly + 1e-6)) hold_tropics(M);
-        const double lost = before - mean_pressure(&M->g[0]);
+        const double now = mean_pressure(&M->g[0], north), lost = M->cfg.south > 0 ? M->mass - now : before - now;
         for (int gi = 0; gi < M->ngrids; gi++) {
             NgmGrid *g = &M->g[gi];
-            for (int ij = 0; ij < g->nx * g->ny; ij++) g->ps[ij] += lost;
+            if (M->cfg.south > 0) for (int ij = 0; ij < g->nx * g->ny; ij++) g->ps[ij] += lost * fmin(fmax((g->lat[ij] - north) / 10 + 0.5, 0), 1);
+            else for (int ij = 0; ij < g->nx * g->ny; ij++) g->ps[ij] += lost;
         }
     }
+#ifndef NGM_WASM
+    ngm_follow_step(M);
+#endif
     M->time += M->g[0].dt;
     M->nstep++;
     if (hold) ngm_hold_mean(M);

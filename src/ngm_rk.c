@@ -297,6 +297,18 @@ static void stage_equator(const NgmModel *M, const NgmGrid *g, const Stage *s, i
 {
     const int nx = g->nx, n = g->nghost;
     const size_t n2 = (size_t)nx * g->ny;
+    if (M->edge) {
+        for (int c = 0; c < 1 + 4 * M->nz; c++) {
+            const int f = (c - 1) % 4, *at;
+            const float *from;
+            if (c ? (f < 2) != wind : wind) continue;
+            const int m = ngm_edge_row(M, c, &at, &from);
+            float *to = s->x[c ? f : 0] + (c - 1) / 4 * n2;
+            if (c) for (int i = 0; i < m; i++) to[at[i]] = from[i];
+            else for (int i = 0; i < m; i++) s->ps[at[i]] = from[i];
+        }
+        return;
+    }
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
@@ -329,7 +341,7 @@ static void stage_nest(const NgmModel *M, const NgmGrid *g, const Stage *s, doub
 {
     const int nf = M->nf, n = g->nspec, *at = g->bidx;
     const size_t n2 = (size_t)g->nx * g->ny, nb = g->nband;
-    const double tau = 0.5 * (g->bsub + frac);
+    const double tau = (g->bsub + frac) / g->steps;
     if (!wind) {
         const real *a = g->bold, *b = g->bnew;
         for (int m = 0; m < n; m++) s->ps[at[m]] = a[m] + tau * (b[m] - a[m]);
@@ -365,8 +377,9 @@ static void filter(const NgmModel *M, NgmGrid *g, const Stage *in)
     const int nx = g->nx, ny = g->ny, nz = M->nz;
     const size_t n2 = (size_t)nx * ny;
     /* the nests need more of it: convection works at the scale of their grid, and at 0.004 per step it can
-     * grow from one step to the next until the forecast breaks down */
-    const double k4 = M->cfg.k4 > 0 ? M->cfg.k4 * (g->parent < 0 ? 1.0 : 1.5) : 0.0, k2 = k4 > 0 ? 0.03 : 0.0;
+     * grow from one step to the next until the forecast breaks down.  An outermost grid that goes on beyond the equator
+     * takes twice as many steps, and gets half as much in each */
+    const double k4 = M->cfg.k4 > 0 ? M->cfg.k4 * (g->parent >= 0 ? 1.5 : M->cfg.south > 0 ? 0.5 : 1.0) : 0.0, k2 = k4 > 0 ? 0.03 : 0.0;
     const real *sp = g->sponge;                     /* a belt of second-order smoothing next to the equatorial wall */
     columns(M, g, in->ps);
 #ifdef _OPENMP
