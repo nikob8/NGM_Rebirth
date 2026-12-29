@@ -279,4 +279,33 @@ void ngm_diag_at(NgmModel *M, int gi, char part, double P, float *out)
         out[ij] = (float)(part == 'u' ? -u * s + v * cs : -u * cs - v * s);
     }
 }
+
+/* How far the dew point (over water, Bolton 1980) is below the temperature T (K) at pressure p (Pa) */
+static double below(double T, double q, double p)
+{
+    const double e = fmax(q, 1e-7) * p / (NGM_EPS + (1 - NGM_EPS) * q), l = log(e / 611.2), t = T - 273.15;
+    return fmax(0.0, t - 243.5 * l / (17.67 - l));
+}
+
+/* The air above every point as the model has it, for soundings: 't', the temperature (C), 'd', how far the dew point is below it, or
+ * 'u' or 'v', the wind towards the east or the north (m/s), in the middle of layer k; with k = nz the first two 2 m above the ground */
+void ngm_diag_layer(NgmModel *M, int gi, char part, int k, float *out)
+{
+    NgmGrid *g = &M->g[gi];
+    const int kb = M->nz - 1, low = k > kb;
+    Col c = { M, g, 0, (size_t)g->nx * g->ny, 0, 0 };
+    if (part == 't' || part == 'd') ngm_hydrostatic(M, g);
+    for (size_t ij = 0; ij < c.n2; ij++) {
+        const size_t o = (size_t)(low ? kb : k) * c.n2 + ij;
+        c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
+        if (part == 't' || part == 'd') {
+            double wind;
+            const double T = low ? at_2m(&c, &wind) : t_of(&c, k), p = low ? c.ps : p_of(&c, k);
+            out[ij] = (float)(part == 't' ? T - 273.15 : below(T, g->q[o], p));
+            continue;
+        }
+        const double lam = (g->lon[ij] - M->cfg.lonc - 90.0) * NGM_D2R, s = sin(lam), cs = cos(lam), u = g->u[o], v = g->v[o];
+        out[ij] = (float)(part == 'u' ? -u * s + v * cs : -u * cs - v * s);
+    }
+}
 #endif
