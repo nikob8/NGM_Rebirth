@@ -83,7 +83,7 @@ jobs:
 
       - name: Install the tools
         # only the exact files that the list has fingerprints of, so that nobody can slip in a changed one
-        run: pip install --quiet --require-hashes --only-binary :all: -r tools/requirements-live.txt
+        run: pip install --quiet --require-hashes --only-binary ':all:' -r tools/requirements-live.txt
 
       - name: Build the model
         run: make
