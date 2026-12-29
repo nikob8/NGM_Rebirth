@@ -268,11 +268,11 @@ class Live:
     def drop_winds(self, run):
         """Forget the wind at the pressures of WINDS: only the newest forecast has it, because it takes more than half as much
         room as the charts."""
-        if run.pop("winds", None):
+        there = [p for p in (self.wind_chart(run, h) for h in range(0, HOURS + 1, EVERY)) if os.path.exists(p)]
+        if run.pop("winds", None) or there:         # an older copy of `brief` can bring files back that the list no longer has
             self.changed = True
-            for h in range(0, HOURS + 1, EVERY):
-                if os.path.exists(self.wind_chart(run, h)):
-                    os.remove(self.wind_chart(run, h))
+        for path in there:
+            os.remove(path)
 
     def reconcile(self):
         """Take out of the list what is gone from the disk because `brief` was lost."""
