@@ -260,7 +260,7 @@ void ngm_stats(NgmModel *M, int gi, double *psmin, double *psmax, double *vmax, 
 
 #ifndef NGM_WASM
 /* at pressure P (Pa): 'u' or 'v', the wind towards the east or the north (m/s), 'z', the height (m), or 'a', the absolute vorticity
- * (1e-5/s).  Below the lowest layer the wind is that of this layer. */
+ * (1e-5/s).  Below the lowest layer the wind is that of this layer, and above the highest one that of the highest. */
 void ngm_diag_at(NgmModel *M, int gi, char part, double P, float *out)
 {
     NgmGrid *g = &M->g[gi];
@@ -269,7 +269,11 @@ void ngm_diag_at(NgmModel *M, int gi, char part, double P, float *out)
     if (part == 'z') ngm_hydrostatic(M, g);
     for (size_t ij = 0; ij < c.n2; ij++) {
         c.ij = ij; c.ps = g->ps[ij]; c.zs = g->phis[ij] / NGM_G;
-        if (part == 'z') { out[ij] = (float)height_at(&c, P); continue; }
+        if (part == 'z') {          /* above the middle of the highest layer by the temperature of that layer */
+            const double up = fmin(0.0, log(P / p_of(&c, 0)));
+            out[ij] = (float)(height_at(&c, P) - NGM_RD * t_of(&c, 0) * up / NGM_G);
+            continue;
+        }
         const double lam = (g->lon[ij] - M->cfg.lonc - 90.0) * NGM_D2R, s = sin(lam), cs = cos(lam);
         const double u = layer_at(&c, g->u, P), v = layer_at(&c, g->v, P);
         out[ij] = (float)(part == 'u' ? -u * s + v * cs : -u * cs - v * s);
