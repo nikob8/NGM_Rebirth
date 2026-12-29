@@ -455,6 +455,7 @@ void   ngm_feed_in(NgmModel *M, NgmGrid *g, double dt);                    /* th
 double ngm_pressure_at(NgmModel *M, const NgmGrid *g, size_t ij, double z);  /* pressure of a column at height z (m), after ngm_hydrostatic */
 void   ngm_diag(NgmModel *M, int grid, int field, float *out);
 void   ngm_diag_at(NgmModel *M, int grid, char part, double P, float *out);  /* wind, height or vorticity at a pressure (Pa); not in the browser */
+void   ngm_diag_layer(NgmModel *M, int grid, char part, int layer, float *out);  /* temperature, dew point or wind in a layer; not in the browser */
 void   ngm_stats(NgmModel *M, int grid, double *psmin, double *psmax, double *vmax, double *mass);
 const char *ngm_field_name(int field);
 

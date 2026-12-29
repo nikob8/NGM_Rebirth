@@ -42,7 +42,8 @@ The data folder holds
     analyses/<time>-<grid>.json   GFS analyses on the model's grids, to start from and score against
     analyses/<time>f<hours>-<grid>.json   the same for a GFS forecast that a forecast here started from
     brief/                    what is kept for a day at most, and can be done without: the hourly charts
-                              between those above, the forecasts from the other starts as a whole, and
+                              between those above, the forecasts from the other starts as a whole, what
+                              only the globe on another site shows (w_HHH.json and s_HHH.json), and
                               start/analysis.json, the newest starting analysis, so the page can rerun
                               it in the browser
 The site has all charts of a forecast together, in live/runs/<start>/.  `brief` is apart because the
@@ -81,6 +82,10 @@ WINDS, HEIGHTS = [850, 700, 500, 300, 200], [850, 700, 300]
 ALSO = {"u10": 0.2, "v10": 0.2}
 ALSO.update({"%s%d" % (part, level): 0.5 for level in WINDS for part in "uv"})
 ALSO.update({"%s%d" % (part, level): step for level in HEIGHTS for part, step in (("z", 0.5), ("avor", 0.1))})
+# And every SOUNDINGS hours the air above every point, on the layers of the model, for the skew-Ts there: s_HHH.json.  What each is rounded to goes
+# by the part of its name before the @: t@0 is the temperature 2 m above the ground, and t@1 that of the lowest layer.
+SOUNDINGS = 3
+AIR = {"psfc": 0.1, "zs": 1, "t": 0.1, "dew": 0.1, "u": 0.5, "v": 0.5}
 CYCLE = 12                  # hours between the forecasts that are scored: 00 and 12 UTC, as the NGM ran
 LEADS = [12, 24, 36, 48]    # lead times that are scored
 SCORE_EDGE = 9              # rows at the edge of a grid left out of the scores (as in main.c and app.js)
@@ -272,10 +277,14 @@ class Live:
     def extra(self, run, hour):
         return os.path.join(self.brief_dir(run), "w_%03d.json" % hour)
 
+    def sounding(self, run, hour):
+        return os.path.join(self.brief_dir(run), "s_%03d.json" % hour)
+
     def drop_extras(self, run):
-        """Forget what is in ALSO: only the newest forecast has it, because it takes as much room as the charts."""
-        there = [p for p in (self.extra(run, h) for h in range(0, HOURS + 1, EVERY)) if os.path.exists(p)]
-        if run.pop("winds", None) or there:         # an older copy of `brief` can bring files back that the list no longer has
+        """Forget what is in ALSO, and the soundings: only the newest forecast has them, because they take more room than the charts."""
+        there = [p for h in range(0, HOURS + 1, EVERY) for p in (self.extra(run, h), self.sounding(run, h)) if os.path.exists(p)]
+        had = [run.pop(name, None) for name in ("winds", "soundings")]
+        if any(had) or there:         # an older copy of `brief` can bring files back that the list no longer has
             self.changed = True
         for path in there:
             os.remove(path)
@@ -284,7 +293,8 @@ class Live:
         """Take out of the list what is gone from the disk because `brief` was lost."""
         kept = []
         for r in self.index["runs"]:
-            if not all(os.path.exists(self.extra(r, h)) for h in r["frames"]):
+            more = [self.extra(r, h) for h in r["frames"]] + [self.sounding(r, h) for h in r.get("soundings", [])]
+            if not all(map(os.path.exists, more)):
                 self.drop_extras(r)
             there = [h for h in r["frames"] if os.path.exists(self.chart(r, h))]
             if there != r["frames"]:
@@ -313,13 +323,15 @@ class Live:
             self.ngma[when, lead] = d
         return self.ngma[when, lead]
 
-    def model(self, case, out, hours, numerics="modern", grids=(), every=THINNED, also=()):
+    def model(self, case, out, hours, numerics="modern", grids=(), every=THINNED, also=(), soundings=0):
         """Run the model, on the grids and layers of the version unless `grids` holds options for others.
-        `also`: the names of fields to write too, in files of their own."""
+        `also`: the names of fields to write too, in files of their own.  `soundings`: after how many hours to write the
+        next ones of those, or 0 for none."""
         os.makedirs(out, exist_ok=True)
         try:
             p = subprocess.run([self.exe, "--case", case, "--out", out, "--hours", str(hours), "--every", str(every),
-                                "--numerics", numerics, "--quiet", *grids, *(["--also", ",".join(also)] if also else [])],
+                                "--numerics", numerics, "--quiet", *grids, *(["--also", ",".join(also)] if also else []),
+                                *(["--soundings", str(soundings)] if soundings else [])],
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
         except subprocess.TimeoutExpired as e:
             raise RuntimeError("the model took longer than half an hour") from e
@@ -397,7 +409,7 @@ class Live:
 
     def compute(self, when, lead):
         case, out = self.download(when, lead), os.path.join(self.work, "run_" + rid(when))
-        return (when, case, out) + self.model(case, out, HOURS, every=EVERY, also=ALSO)
+        return (when, case, out) + self.model(case, out, HOURS, every=EVERY, also=ALSO, soundings=SOUNDINGS)
 
     def store(self, when, lead, case, out, meta, status):
         source = "GFS analysis of " + when.strftime("%H UTC %d %b %Y") if not lead \
@@ -409,12 +421,16 @@ class Live:
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d)
         extra = dict(meta, fields=meta.pop("also"))
+        air = dict(meta, fields=meta.pop("air"), grids=meta["grids"][:-1] or meta["grids"])     # without the finest: see write_soundings() in main.c
+        fine = {name: AIR[name.split("@")[0]] for name in air["fields"]}
         newest = all(r["id"] <= run["id"] for r in self.index["runs"])
         frames, stored = list(range(0, HOURS + 1, EVERY)), as_stored(meta, drawn(meta)["fields"])
         for h in frames:
             pack_frame(os.path.join(out, "f_%03d.bin" % h), self.chart(run, h), meta, parts=stored["grids"])
             if newest:
                 pack_frame(os.path.join(out, "w_%03d.bin" % h), self.extra(run, h), extra, ALSO, stored["grids"], ALSO)
+            if newest and h % SOUNDINGS == 0:
+                pack_frame(os.path.join(out, "s_%03d.bin" % h), self.sounding(run, h), air, fine, steps=fine)
         write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
         self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)
@@ -425,7 +441,7 @@ class Live:
             "grid": key, "start_analysis": self.analysis_name(when, key, lead), "leads": verified_at(when), "verification": {},
         }
         if newest:
-            entry["winds"] = WINDS
+            entry["winds"], entry["soundings"] = WINDS, [h for h in frames if h % SOUNDINGS == 0]
         others = [r for r in self.index["runs"] if r["id"] != rid(when)]
         self.index["runs"] = sorted(others + [entry], key=lambda r: r["id"], reverse=True)      # in place of one from a GFS forecast
         if self.index["runs"][0]["id"] == rid(when):

@@ -221,7 +221,12 @@ Things to know:
   newest forecast has more files, for every hour: `w_000.json` and so on, beside its charts and packed like them.
   They hold the wind 10 m above the ground (`u10` and `v10`, towards the east and the north) and at 850, 700, 500,
   300 and 200 mb (`u850` and so on), and the height and the absolute vorticity at 850, 700 and 300 mb (`z850`,
-  `avor850`). `winds` in `live/index.json` says which forecast has these files.
+  `avor850`). `winds` in `live/index.json` says which forecast has these files. For the globe's skew-T diagrams it also has
+  the air above every point, for every third hour: `s_000.json` and so on, on all grids but the finest, with the
+  temperature, how far the dew point is below it, and the wind, near the ground (`t@0`, `dew@0`, `u@0`, `v@0`) and in the
+  layers up to about 100 mb (`t@1` and up). `sigma` in the forecast's `meta.json` says how high each is, as a part of the
+  pressure at the ground, `psfc`. `soundings` in `live/index.json` lists their hours. The model has no humidity
+  of its own 2 m above the ground, so there the dew point is worked out from that of its lowest layer.
 * GitHub pauses the schedule of a repository that sees no activity for 60 days. The jobs
   renew themselves to prevent that. If one is ever paused all the same, GitHub
   sends an email, and the **Enable workflow** button on the Actions tab restarts it.
