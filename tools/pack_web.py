@@ -26,10 +26,12 @@ import tempfile
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The fields of a packed chart, and the steps they are rounded to.  The page draws all but the wind near the ground,
-# usfc and vsfc, which is for other sites: https://github.com/nikob8/atmospheric-website shows it on a globe.
+# The fields of a packed chart, and the steps they are rounded to.  The page draws all but those of the lowest layer: tsfc, its
+# temperature, which it drew until the end of December 2026, and usfc and vsfc, its wind, which is for other sites:
+# https://github.com/nikob8/atmospheric-website shows it on a globe.
 DRAWN = {"mslp": 0.05, "z500": 0.5, "avor500": 0.1, "thick": 1, "z700": 0.5, "rh": 1, "precip": 0.02, "omega700": 0.1,
-         "t850": 0.1, "tsfc": 0.1, "usfc": 0.2, "vsfc": 0.2, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02}
+         "t850": 0.1, "tsfc": 0.1, "usfc": 0.2, "vsfc": 0.2, "wind250": 0.5, "snow": 0.02, "sleet": 0.02, "frzrain": 0.02,
+         "t2m": 0.1}
 TYPES = ["snow", "sleet", "frzrain"]    # precipitation by type: only a forecast has these
 FORECAST_ONLY = TYPES + ["usfc", "vsfc"]        # analyses are packed without these: nothing here needs their wind
 
@@ -46,11 +48,12 @@ def pack_analysis(src, dst):
     vals = np.frombuffer(raw, dtype="<f4", offset=66)
     plev = vals[:nlev]
     n2 = nlat * nlon
-    body = vals[nlev:nlev + (5 * nlev + 4) * n2].reshape(5 * nlev + 4, nlat, nlon)
+    number = (len(vals) - nlev) // n2           # 5 on every level, 4 of the surface, and 5 of snow and soil if it has them
+    body = vals[nlev:nlev + number * n2].reshape(number, nlat, nlon)
     if not np.isfinite(body).all():
         sys.exit(src + " has values that are not numbers")
     moist = [float("%.1e" % max(1e-9, np.percentile(q, 99) / 1000)) for q in body[4 * nlev:5 * nlev]]
-    steps = [0.05] * nlev + [0.02] * nlev + [0.05] * 2 * nlev + moist + [0.1, 0.01, 0.02, 0.01]
+    steps = [0.05] * nlev + [0.02] * nlev + [0.05] * 2 * nlev + moist + [0.1, 0.01, 0.02, 0.01] + [0.5, 0.05, 0.05, 0.05, 0.01]
     out = {
         "format": "ngm-analysis-d8",
         "nlat": nlat, "nlon": nlon, "nlev": nlev,
