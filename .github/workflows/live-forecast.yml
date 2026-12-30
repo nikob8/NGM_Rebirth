@@ -82,7 +82,8 @@ jobs:
           python-version: '3.13'
 
       - name: Install the tools
-        run: pip install --quiet -r tools/requirements-live.txt
+        # only the exact files that the list has fingerprints of, so that nobody can slip in a changed one
+        run: pip install --quiet --require-hashes --only-binary ':all:' -r tools/requirements-live.txt
 
       - name: Build the model
         run: make
