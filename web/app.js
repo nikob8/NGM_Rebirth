@@ -729,6 +729,7 @@ function draw() {
     if (!clear(l[0] - w / 2 - 14, l[1] - 12, w + 28, 24)) continue;
     ctx.strokeText(l[2], l[0], l[1]); ctx.fillText(l[2], l[0], l[1]);
   }
+  drawAirportsOnMap(ctx, X, Y, W, H, clear);
   ctx.restore();
 
   /* nest outlines on the hemisphere view */
@@ -872,6 +873,7 @@ function refresh() {
   renderChoice();
   renderLegend();
   draw();
+  readAirport(-1);      /* its line follows the hour of the map */
 }
 
 /* The player.  Its time axis covers the whole forecast from the start, also while charts are
@@ -1523,6 +1525,7 @@ async function showCase() {
   $('run').disabled = !c || Boolean(c.stored && !c.analysis);
   $('run').title = c && c.stored ? (c.analysis ? 'Compute this forecast again inside your browser' : 'Only the newest forecast can be run again here') : '';
   renderFacts();
+  renderAirport();
   const sel = $('hours');
   sel.textContent = '';
   for (const h of (c && c.lengths) || [48]) {
@@ -1587,6 +1590,7 @@ async function loadStored(c, my) {
   const rest = async () => { while (queue.length && live()) await one(); };
   S.stored = true;
   renderFacts();
+  loadAirportRun(c);
   await one();                                   /* the chart to open on comes first, so it shows quickly */
   await Promise.all([rest(), rest(), rest(), rest(), rest(), rest()]);
   if (!live()) return;
@@ -1626,6 +1630,7 @@ function startRun() {
   setBar(0);
   setMsg('Starting');
   renderChoice();
+  renderAirport();
   const done = (sec) => {
     S.running = false;
     $('run').textContent = 'Run forecast';
@@ -1788,7 +1793,8 @@ async function loadLive() {
     idx = await r.json();
   } catch (err) { return []; }
   fetch('live/record.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null))
-    .then((j) => { S.record = j; renderRecord(); }).catch(() => {});
+    .then((j) => { S.record = j; renderRecord(); renderAirport(); }).catch(() => {});
+  if ((idx.runs || []).some((r) => r.airports)) AIR.ready = loadAirports();
   return (idx.runs || []).map((r, i) => {
     const leads = r.leads || idx.leads || [12, 24, 36, 48], base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
     const recorded = new Date(r.start).getUTCHours() % 12 === 0;      /* it goes into the track record */
@@ -1799,7 +1805,7 @@ async function loadLive() {
       id: 'live-' + r.id, live: true,
       name: (i === 0 ? 'Latest forecast, from ' : 'Earlier forecast, from ') + stamp(new Date(r.start)),
       start: r.start, hours: r.hours, lengths: [r.hours], every: r.every, made: r.made,
-      stored: { meta: base + 'meta.json' + v, frames },
+      stored: { meta: base + 'meta.json' + v, frames, airports: r.airports ? base + 'airports.json' + v : null },
       preview: { meta: base + 'meta.json' + v, frame: 'live/' + r.start_analysis },
       lead: r.lead || 0,      /* hours from the GFS analysis to the start: 0, or 3 or 6 for a start from the GFS's own forecast */
       /* the others go after a day, before most of their scores are due */
@@ -1882,6 +1888,8 @@ function wire() {
     }
     $('fetch').disabled = false;
   });
+
+  wireAirports();
 
   /* pointer read-out */
   const wrap = $('cwrap'), tip = $('tip');

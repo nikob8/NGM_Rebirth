@@ -59,8 +59,8 @@ button { font: inherit; cursor: pointer; }
 .newcase { display: none; flex-wrap: wrap; align-items: end; gap: 10px; flex-basis: 100%; border-top: 1px solid var(--hairline); padding-top: 12px; }
 .newcase.on { display: flex; }
 
-.stage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; gap: 16px; align-items: start; }
-.stage > .side { grid-column: 2; grid-row: 1 / span 2; }      /* beside the map and the comparison under it */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto 1fr; gap: 16px; align-items: start; }
+.stage > .side { grid-column: 2; grid-row: 1 / span 3; }      /* beside the map, the airport and the comparison under it */
 @media (max-width: 980px) {
   .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .stage > .side { grid-column: auto; grid-row: auto; }
@@ -191,6 +191,26 @@ a { color: var(--accent); }
 .compare details .tablewrap { max-width: 620px; max-height: 320px; overflow: auto; margin-top: 8px; }
 .compare details thead { position: sticky; top: 0; background: var(--surface); }
 .compare details tr + tr th:first-child { text-align: right; }
+/* the temperature at an airport */
+.airport .chart-head { justify-content: space-between; }
+.airport .find { position: relative; flex: 1 1 240px; max-width: 360px; }
+.airport .find input { width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid #c3c8d1; border-radius: 6px; padding: 7px 9px; }
+.airport .find ul { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid #c3c8d1; border-radius: 8px; box-shadow: 0 6px 20px rgba(21, 23, 28, 0.18); }
+.airport .find li { padding: 7px 8px; border-radius: 5px; cursor: pointer; font-size: 13.5px; }
+.airport .find li span { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.airport .find li:hover, .airport .find li[aria-selected="true"] { background: var(--accent-soft); }
+.airport .find li.none { color: var(--ink-2); cursor: default; background: none; }
+.airport .tiles { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.airport .tile { display: flex; flex-direction: column; }
+.airport .tile span, .airport .tile small { font-size: 12.5px; color: var(--ink-2); }
+.airport .tile b { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.airport #airportbody, .airport #airportrecord { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.airport #airportbody[hidden], .airport #airportrecord[hidden], .airport .find ul[hidden] { display: none; }
+.compare .ln.raw { stroke: #8a91a0; stroke-width: 1.75; stroke-dasharray: 5 4; }
+.compare .dot.seen { fill: var(--ink); stroke-width: 1.5; }
+.compare .axis.day { font-family: var(--font-ui); font-size: 12px; }
+.airport #airportscores { max-width: 460px; }
+#map { cursor: crosshair; }
 @media (prefers-reduced-motion: reduce) { .progress .bar i { transition: none; } }
 </style>
 </head>
@@ -293,6 +313,45 @@ a { color: var(--accent); }
       <div class="legend" id="legend"></div>
     </div>
 
+    <div class="card panel compare airport" id="airportcard" hidden>
+      <div class="chart-title">
+        <h2>Temperature at an airport: <span id="airportname"></span></h2>
+        <span class="valid" id="airportwhere"></span>
+      </div>
+      <div class="chart-head">
+        <div class="find">
+          <input type="text" id="airportfind" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="airporthits" aria-label="Find an airport by name or code" placeholder="Find an airport, or click the map" autocomplete="off" spellcheck="false">
+          <ul id="airporthits" role="listbox" aria-label="Airports" hidden></ul>
+        </div>
+        <div class="seg" id="airportunit" role="group" aria-label="Unit">
+          <button type="button" data-v="C">°C</button>
+          <button type="button" data-v="F">°F</button>
+        </div>
+      </div>
+      <p id="airportnone" hidden>This forecast has no temperatures for that airport.</p>
+      <div id="airportbody">
+        <div class="tiles" id="airporttiles"></div>
+        <div class="keys" id="airportkeys"></div>
+        <div class="plot" id="airportplot"><div class="tip" id="airporttip" aria-live="polite"></div></div>
+        <p id="airportsofar"></p>
+        <p class="note">A grid point of the model stands for a square of 45 km, and at a single airport it is often wrong in the same way day after day. The correction takes off what the model has got wrong there in the past weeks at that time of day and in similar weather, and part of what this forecast got wrong in its first hours, if they had passed when it was made. The Weather Service does the same and calls it model output statistics, or MOS.</p>
+        <details>
+          <summary>Show the numbers</summary>
+          <div class="tablewrap"><table id="airporttable">
+            <thead><tr><th>Local time</th><th>Corrected</th><th>Uncorrected</th><th>Measured</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </details>
+      </div>
+      <div id="airportrecord" hidden>
+        <div class="tablewrap"><table id="airportscores">
+          <thead><tr><th>Lead</th><th>Corrected</th><th>Uncorrected</th><th>Change</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="note" id="airportrecordnote"></p>
+      </div>
+    </div>
+
     <div class="card panel compare" id="comparecard" hidden>
       <div class="chart-title">
         <h2>Forecast error: Original&nbsp;NGM, Updated&nbsp;NGM and&nbsp;GFS</h2>
@@ -367,6 +426,7 @@ a { color: var(--accent); }
     </aside>
   </section>
 </div>
+<script src="airports.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
