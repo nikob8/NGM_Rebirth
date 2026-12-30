@@ -54,10 +54,11 @@ async function loadAirportRun(c) {
   await AIR.ready;
   if (!AIR.list.length) return;
   try { AIR.runs.set(c.id, airportRows(await (await fetchOk(c.stored.airports)).json())); } catch (err) { return; }
-  if (currentCase() === c) { renderAirport(); draw(); }
+  if (currentCase() === c) { renderAirport(); refresh(); }
 }
 
 const airportRun = () => (S.stored && AIR.id && AIR.runs.get(S.caseId)) || null;
+const airportsOnMap = () => Boolean(airportRun()) && S.source === 'f' && S.product === 't2m' && S.view === 'na';
 
 /* what the airport reported at an hour of the forecast */
 function measuredAt(id, hour) {
@@ -333,7 +334,7 @@ function drawAirportsOnMap(ctx, X, Y, W, H, clear) {
   const run = airportRun();
   if (!run || S.source !== 'f') return;
   const place = (a) => { const [x, y] = project(a.lon, a.lat); return [X(x), Y(y)]; };
-  const chosen = AIR.byId.get(AIR.id), numbers = S.product === 't2m' && S.view === 'na';
+  const chosen = AIR.byId.get(AIR.id), numbers = airportsOnMap();
   const write = (a, px, py) => {
     const row = run.corrected.get(a.id);
     if (!row || !(S.hour < row.length)) return;

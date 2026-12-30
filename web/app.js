@@ -843,6 +843,11 @@ function renderLegend() {
     k.appendChild(document.createTextNode(S.source === 'd' ? l.key + ' (analysis)' : l.key));
     lines.appendChild(k);
   }
+  if (airportsOnMap()) {
+    const k = el('span', 'key');
+    k.append(el('b', '', '12'), 'Corrected temperature at airports (°C)');
+    lines.appendChild(k);
+  }
   box.appendChild(lines);
 }
 
