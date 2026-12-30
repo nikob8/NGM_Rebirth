@@ -48,6 +48,10 @@ def name(start):
     return start.strftime("%Y%m%d%H")
 
 
+def now():
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+
+
 def rerun(start, work, exe):
     """What the model says at the airports in a forecast from that start, kept in the work directory."""
     path = os.path.join(work, name(start) + ".npz")
@@ -73,10 +77,14 @@ def rerun(start, work, exe):
 
 
 def reports(when, work, a):
-    """The temperatures that the airports measured, kept in the work directory."""
+    """The temperatures that the airports measured, kept in the work directory once they are all in."""
     path = os.path.join(work, "measured_%s.npy" % name(when))
     if not os.path.exists(path):
+        if when > now():
+            return np.full(len(a), np.nan)
         row = airports.measured(when, a, tries=5).astype(np.float32)
+        if when > now() - dt.timedelta(minutes=airports.LATE) or np.isfinite(row).sum() < 0.3 * len(a):
+            return row.astype(float)
         with open(path + ".part", "wb") as f:
             np.save(f, row)
         os.replace(path + ".part", path)
@@ -138,10 +146,10 @@ def go_through(first, last, o, a):
 
     past, known, out = airports.Past(a), {}, []
 
-    def learn(now):
-        past.fade(now)
+    def learn(until_then):
+        past.fade(until_then)
         for s, (e, x) in known.items():
-            done, until = past.learned.get(name(s), 0), min(airports.HOURS, int((now - s).total_seconds()) // 3600)
+            done, until = past.learned.get(name(s), 0), min(airports.HOURS, int((until_then - s).total_seconds()) // 3600)
             if until > done:
                 hours = range(done + 1, until + 1)
                 past.learn(s, hours, e[:, hours], x[:, hours])
@@ -158,7 +166,7 @@ def go_through(first, last, o, a):
             out.append((s, e, best, sum(sums(s, p[age], e, age, a) for age in AGES)))
         known = {t: v for t, v in known.items() if s - t < dt.timedelta(days=4)}
         known[s] = e, x
-    learn(starts[-1] + dt.timedelta(hours=airports.HOURS))
+    learn(min(starts[-1] + dt.timedelta(hours=airports.HOURS), now()))
     return out, past
 
 

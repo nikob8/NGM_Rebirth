@@ -514,8 +514,8 @@ class Live:
             hour = lambda h: start + dt.timedelta(hours=h)
             # an hour whose reports could not be had is waited for, but not for longer than half a day
             until = next((h - 1 for h in range(done + 1, HOURS + 1) if not reports.complete(hour(h)) and hour(h) > now - dt.timedelta(hours=12)), HOURS)
-            x = airports.read_weather(self.airport_file(self.run(name), "npz")) if until > done else None
-            if x is not None and len(x) == len(self.airports):
+            x = airports.read_weather(self.airport_file(self.run(name), "npz"), self.airports) if until > done else None
+            if x is not None:
                 hours = range(done + 1, until + 1)
                 seen = np.array([reports.at(hour(h)) for h in hours]).T
                 past.learn(start, hours, airports.errors(rows["model"][:, hours], seen), x[:, hours])
@@ -538,7 +538,7 @@ class Live:
                     stored[r["id"]] = rows[0]
 
         reports = airports.Reports(self.airports, os.path.join(folder, "measured.json"))
-        first = min([from_rid(r["id"]) for r in self.index["runs"]] + [now]).replace(minute=0)
+        first = min([from_rid(r["id"]) for r in self.index["runs"] if r.get("airports") or r["id"] in self.at_airports] + [now]).replace(minute=0)
         new, problem = reports.update(max(first, now.replace(minute=0) - dt.timedelta(days=4)), now)
         if problem:
             self.say("Reports of the airports: %s" % problem)
@@ -553,7 +553,7 @@ class Live:
             corrected = rows["t"] - correction.error(past, rows, start, age, latest)
             airports.write_rows(self.airport_file(run), self.airports, {"model": rows["t"], "corrected": corrected}, start=iso(start), age=age)
             if is_scored(run):
-                airports.write_weather(self.airport_file(run, "npz"), airports.weather(rows))
+                airports.write_weather(self.airport_file(run, "npz"), airports.weather(rows), self.airports)
             run["airports"] = True
         if new or self.at_airports:
             self.changed = True
@@ -787,7 +787,7 @@ def main():
     if not 0 <= a.backfill <= 720 or a.keep < 1 or a.keep_scored < 0:
         sys.exit("--backfill must be 0 to 720 hours, --keep at least 1 and --keep-scored at least 0")
 
-    now = dt.datetime.now(UTC).replace(tzinfo=None)
+    now = dt.datetime.now(UTC).replace(tzinfo=None, second=0, microsecond=0)
     if a.now:
         try:
             now = dt.datetime.strptime(a.now, "%Y-%m-%dT%H:%M")

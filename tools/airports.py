@@ -2,13 +2,13 @@
 """
 airports.py - temperature forecasts for airports, corrected by what the model got wrong there before.
 
-A grid point stands for a square of 45 km, and an airport is one place in it: in a valley, by the water, in a city.  Much of
-what the model gets wrong at one airport it gets wrong there every day, so it can be taken off the next forecast.  The
-Weather Service has done so since 1972 and calls it model output statistics, or MOS.  The NGM had its own.
+A grid point stands for a square of 45 km (180 km in Hawaii), and an airport is one place in it: in a valley, by the water,
+in a city.  Much of what the model gets wrong at one airport it gets wrong there every day, so it can be taken off the next
+forecast.  The Weather Service has done so since 1969 and calls it model output statistics, or MOS.  The NGM's own came in 1989.
 
 For the live job (tools/live_forecast.py) this
 
-  1. reads the forecast off the model's grids at some 3,100 airports and takes it to their height (read_off());
+  1. reads the forecast off the model's grids at some 2,800 airports and takes it to their height (read_off());
   2. gets what the airports measured, from the archive of the Iowa Environmental Mesonet (Reports);
   3. keeps account of what the forecasts from 00 and 12 UTC got wrong at each airport, by the time of the day and by the
      weather that they had there: the wind, the moisture, the temperature and how it changes with height (Past);
@@ -18,8 +18,10 @@ For the live job (tools/live_forecast.py) this
 How much weight each part of 4 has is in airport_weights.json, which tools/learn_airports.py makes.
 
 airports.csv is the list of the airports: those of the United States and Canada, and some of Mexico, Central America, the
-Caribbean and Greenland, that reported in at least half of the hours of a test in December 2026.  Those that have an aviation forecast (TAF) come first, which are the larger
-ones, and then those with the longest record.  The page shows them on the map in this order for as long as there is room.
+Caribbean, northern South America and Greenland, that reported in at least half of the hours of a test in December 2026,
+and a few other weather stations of the United States, such as the one on Mount Washington.  The large ones come first, then
+the others that have an aviation forecast (TAF), and then the rest, by the length of their record.  The page shows them on
+the map in this order for as long as there is room.
 """
 import concurrent.futures
 import csv
@@ -28,6 +30,7 @@ import io
 import json
 import os
 import sys
+import time
 import zipfile
 
 import numpy as np
@@ -54,11 +57,13 @@ FINE = 0.05                 # what weather() is rounded to when it is stored
 URL = fetch_obs.URL.replace("data=alti", "data=tmpf")
 READ = ["t2m", "zs", "u10", "v10", "rh", "t850", "tsfc"]
 EARLY, LATE = 8, 30         # minutes after an hour from which its reports are asked for, and from which they are all in
-ABSURD = 14.0               # K; a report this far from the forecast is taken for a broken thermometer
+ABSURD = 25.0               # K; a report further than this from the forecast is left out as a broken thermometer.  In the cold air of a
+                            # valley the model can be 20 K off, so that a closer limit would hide some of its worst errors
+PATIENCE = 300              # seconds after which no more reports are asked for in one pass, so that a slow archive does not hold up the forecast
 
 
 class Airports:
-    """The airports of airports.csv, in its order: the ones with a forecast of their own come first, then by the age of their record."""
+    """The airports of airports.csv, in its order."""
 
     def __init__(self, path=LIST):
         with open(path, newline="") as f:
@@ -125,7 +130,11 @@ def measured(when, airports, tries=3):
     """The temperature that each airport reported nearest to that time (deg C), or nan."""
     stamp = lambda m: (when + dt.timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%MZ")
     out, best = np.full(len(airports), np.nan), {}
-    for r in csv.DictReader(io.StringIO(fetch_obs.download(URL.format(a=stamp(-fetch_obs.BEFORE), b=stamp(fetch_obs.AFTER)), tries))):
+    try:
+        answer = list(csv.DictReader(io.StringIO(fetch_obs.download(URL.format(a=stamp(-fetch_obs.BEFORE), b=stamp(fetch_obs.AFTER)), tries))))
+    except csv.Error as e:
+        raise ValueError("the archive's answer is no table: %s" % e)
+    for r in answer:
         i = airports.number.get(r.get("station"))
         try:
             t = (float(r["tmpf"]) - 32) / 1.8
@@ -159,9 +168,12 @@ class Reports:
                 want.append(t)
             t += dt.timedelta(hours=1)
         self.hours = {t: v for t, v in self.hours.items() if t >= first}
-        new, problem = 0, None
+        new, problem, begun = 0, None, time.monotonic()
         with concurrent.futures.ThreadPoolExecutor(3) as pool:          # the newest first: a new forecast needs them most
             for k in range(0, len(want), 3):
+                if time.monotonic() - begun > PATIENCE:
+                    problem = "the rest have to wait, after %d of %d hours" % (k, len(want))
+                    break
                 batch = want[::-1][k:k + 3]
                 for t, job in [(t, pool.submit(measured, t, self.airports)) for t in batch]:
                     try:
@@ -202,7 +214,7 @@ def weather(rows):
 
 
 def errors(model, seen):
-    """Forecast minus measured, without what can only be a broken thermometer."""
+    """Forecast minus measured, without what is too far off to be anything but a broken thermometer."""
     e = model - seen
     return np.where(np.abs(e) <= ABSURD, e, np.nan)
 
@@ -255,10 +267,9 @@ class Past:
         for k, h in enumerate(hours):
             valid = start + dt.timedelta(hours=int(h))
             f = np.exp((valid - self.until).total_seconds() / 86400 / DAYS)
-            ok = np.isfinite(error[:, k])
-            y = np.where(ok, error[:, k], 0)[:, None]
-            one = x[:, k] * ok[:, None]
-            self.sums[:, valid.hour * PARTS // 24] += f * one[:, :, None] * np.concatenate([x[:, k], y], 1)[:, None, :]
+            ok = (np.isfinite(error[:, k]) & np.isfinite(x[:, k]).all(1))[:, None]
+            one, y = np.where(ok, x[:, k], 0), np.where(ok, error[:, k, None], 0)
+            self.sums[:, valid.hour * PARTS // 24] += f * one[:, :, None] * np.concatenate([one, y], 1)[:, None, :]
 
     def expect(self, start, hours, x):
         """The errors to expect in a forecast by its weather, [airport, hour].  They are drawn to 0 where there is little to go by."""
@@ -273,20 +284,27 @@ class Past:
         return np.sum(((1 - u) * b[:, k % PARTS] + u * b[:, (k + 1) % PARTS]) * x, -1)
 
 
-def write_weather(path, x):
+def write_weather(path, x, airports):
     """weather() of a forecast, for learning from it when its hours have passed"""
     with open(path + ".part", "wb") as f:
-        np.savez_compressed(f, x=np.rint(np.clip(x[..., 1:] / FINE, -127, 127)).astype(np.int8))
+        np.savez_compressed(f, airports=" ".join(airports.ids), x=np.rint(np.clip(x[..., 1:] / FINE, -127, 127)).astype(np.int8))
     os.replace(path + ".part", path)
 
 
-def read_weather(path):
+def read_weather(path, airports):
+    """What write_weather() wrote, for the airports of today's list, with nan for those that were not on it; or None"""
     try:
         with np.load(path) as f:
-            x = f["x"] * FINE
+            ids, x = str(f["airports"]).split(" "), f["x"] * FINE
     except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile):
         return None
-    return np.concatenate([np.ones(x.shape[:2] + (1,)), x], -1) if x.shape[1:] == (HOURS + 1, WEATHER - 1) else None
+    if x.shape != (len(ids), HOURS + 1, WEATHER - 1):
+        return None
+    out = np.full((len(airports), HOURS + 1, WEATHER), np.nan)
+    for name, one in zip(ids, x):
+        if name in airports.number:
+            out[airports.number[name], :, 0], out[airports.number[name], :, 1:] = 1, one
+    return out
 
 
 def predictors(airports, own, hours, age, latest):

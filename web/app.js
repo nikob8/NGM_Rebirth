@@ -711,6 +711,7 @@ function draw() {
     boxes.push([x, y, w, h]);
     return true;
   };
+  keepAirportPlace(X, Y, clear);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   for (const m of marks) {
@@ -878,7 +879,7 @@ function refresh() {
   renderChoice();
   renderLegend();
   draw();
-  readAirport(-1);      /* its line follows the hour of the map */
+  if (!(AIR.at >= 0)) readAirport(-1);      /* its line follows the hour of the map, unless another one is being read */
 }
 
 /* The player.  Its time axis covers the whole forecast from the start, also while charts are
@@ -1412,8 +1413,8 @@ function unpackQ16(j, out, pos) {
   return pos;
 }
 
-async function fetchOk(url) {
-  const r = await fetch(url);
+async function fetchOk(url, options) {
+  const r = await fetch(url, options);
   if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
   return r;
 }
@@ -1595,8 +1596,8 @@ async function loadStored(c, my) {
   const rest = async () => { while (queue.length && live()) await one(); };
   S.stored = true;
   renderFacts();
-  loadAirportRun(c);
   await one();                                   /* the chart to open on comes first, so it shows quickly */
+  loadAirportRun(c);
   await Promise.all([rest(), rest(), rest(), rest(), rest(), rest()]);
   if (!live()) return;
   renderScores();
@@ -1799,7 +1800,6 @@ async function loadLive() {
   } catch (err) { return []; }
   fetch('live/record.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null))
     .then((j) => { S.record = j; renderRecord(); renderAirport(); }).catch(() => {});
-  if ((idx.runs || []).some((r) => r.airports)) AIR.ready = loadAirports();
   return (idx.runs || []).map((r, i) => {
     const leads = r.leads || idx.leads || [12, 24, 36, 48], base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
     const recorded = new Date(r.start).getUTCHours() % 12 === 0;      /* it goes into the track record */
@@ -1864,7 +1864,8 @@ function wire() {
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
   /* The left and right arrow keys step through time from anywhere on the page, also while a
-   * menu or the slider has the focus.  Only the date field keeps them for itself. */
+   * menu or the slider has the focus.  Only the date field keeps them for itself, and the field for
+   * an airport while there is text in it. */
   let drawn = 0;
   document.addEventListener('keydown', (e) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];

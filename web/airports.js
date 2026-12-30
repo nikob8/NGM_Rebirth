@@ -8,8 +8,10 @@
 'use strict';
 
 const AIR = {
+  ready: null,                    /* what loadAirports() returned */
   list: [], byId: new Map(),      /* the airports: { id, name, place, lat, lon, height, zone } */
-  runs: new Map(),                /* case id -> { model, corrected }, each a Map from airport to its hourly temperatures (deg C) */
+  runs: new Map(),                /* case id -> { model, corrected, age }: two Maps from airport to its hourly temperatures (deg C),
+                                   * and the hour of the newest reports that the correction has made use of */
   measured: null,                 /* { first, hours, values: Map from airport to hourly temperatures, NaN where there is none } */
   id: null, unit: 'C',
   found: [], pick: -1,            /* the airports that match what is being typed, and the one that Enter takes */
@@ -18,6 +20,7 @@ const AIR = {
 };
 const AIR_FIRST = 'CRW';          /* the airport to open with */
 const AIR_MISSING = -90;          /* anything colder stands for "no report" */
+const AIR_ABSURD = 25;            /* a report further than this from the forecast is left out: ABSURD in tools/airports.py */
 
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (err) { /* private browsing */ } };
 const kept = (k) => { try { return localStorage.getItem(k); } catch (err) { return null; } };
@@ -51,21 +54,26 @@ async function loadAirports() {
 /* the temperatures at the airports for the forecast on screen, if it was stored with them */
 async function loadAirportRun(c) {
   if (!c || !c.stored || !c.stored.airports || AIR.runs.has(c.id)) { renderAirport(); return; }
+  AIR.ready = AIR.ready || loadAirports();
   await AIR.ready;
   if (!AIR.list.length) return;
-  try { AIR.runs.set(c.id, airportRows(await (await fetchOk(c.stored.airports)).json())); } catch (err) { return; }
+  try {
+    const j = await (await fetchOk(c.stored.airports)).json();
+    AIR.runs.set(c.id, Object.assign(airportRows(j), { age: j.age || 0 }));
+  } catch (err) { return; }
   if (currentCase() === c) { renderAirport(); refresh(); }
 }
 
 const airportRun = () => (S.stored && AIR.id && AIR.runs.get(S.caseId)) || null;
 const airportsOnMap = () => Boolean(airportRun()) && S.source === 'f' && S.product === 't2m' && S.view === 'na';
 
-/* what the airport reported at an hour of the forecast */
-function measuredAt(id, hour) {
-  const m = AIR.measured, row = m && m.values.get(id);
-  if (!row) return NaN;
-  const i = Math.round((S.start.getTime() - m.first) / 3600e3) + hour, v = i >= 0 && i < m.hours ? row[i] : NaN;
-  return v > AIR_MISSING ? v : NaN;
+/* what the airport reported at each hour of the forecast, NaN where there is nothing or what must be a broken thermometer */
+function measuredRow(id, model) {
+  const m = AIR.measured, row = m && m.values.get(id), first = m && Math.round((S.start.getTime() - m.first) / 3600e3);
+  return Array.from(model, (t, h) => {
+    const v = row && first + h >= 0 && first + h < m.hours ? row[first + h] : NaN;
+    return v > AIR_MISSING && Math.abs(v - t) <= AIR_ABSURD ? v : NaN;
+  });
 }
 
 /* ---- words ---- */
@@ -78,18 +86,21 @@ const airportTitle = (a) => a.name + (a.place ? ', ' + a.place : '');
 /* the parts of a time at an airport's own clock */
 function localTime(t, zone) {
   const parts = {};
-  for (const p of new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(t)) parts[p.type] = p.value;
-  return { hour: Number(parts.hour) % 24, day: parts.weekday, date: parts.weekday + ' ' + parts.day + ' ' + parts.month };
+  for (const p of new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(t)) parts[p.type] = p.value;
+  const hour = Number(parts.hour) % 24, minute = Number(parts.minute);      /* the clocks of Newfoundland are half an hour apart from the others */
+  return { hour, minute, day: parts.weekday, date: parts.weekday + ' ' + parts.day + ' ' + parts.month };
 }
-const clock = (h) => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
+const clock = (h, minute) => (h % 12 || 12) + (minute ? ':' + String(minute).padStart(2, '0') : '') + (h < 12 ? ' AM' : ' PM');
+const hourName = (t) => t.day + ' ' + clock(t.hour, t.minute);
 
-/* highs and lows as the MOS bulletins counted them: the high from 7 AM to 7 PM, the low from 7 PM to 8 AM, by local time */
+/* the high from 7 AM to 7 PM and the low from 7 PM to 8 AM, by local time */
 function highsAndLows(times, model, corrected) {
   const out = [];
-  for (const [what, from, length, pick] of [['high', 7, 12, Math.max], ['low', 19, 13, Math.min]]) {
+  for (const [what, from, to, pick] of [['high', 7, 19, Math.max], ['low', 19, 8, Math.min]]) {
     times.forEach((t, h) => {
-      if (t.hour !== from || h + length > times.length - 1) return;
-      const part = (row) => pick(...row.subarray(h, h + length + 1));
+      const end = times.findIndex((u, k) => k > h && u.hour === to);
+      if (t.hour !== from || end < 0) return;
+      const part = (row) => pick(...row.subarray(h, end + 1));
       out.push({ h, name: t.day + (what === 'low' ? ' night, low' : ', high'), corrected: part(corrected), model: part(model) });
     });
   }
@@ -115,8 +126,8 @@ function renderAirport() {
   $('airportnone').hidden = Boolean(row);
   for (const b of $('airportunit').children) b.setAttribute('aria-pressed', String(b.dataset.v === AIR.unit));
   if (!row) return;
-  const model = run.model.get(a.id), times = Array.from(row, (_, h) => localTime(S.start.getTime() + h * 3600e3, a.zone));
-  AIR.now = { a, row, model, times };
+  const model = run.model.get(a.id), times = Array.from(row, (_, h) => localTime(S.start.getTime() + h * 3600e3, a.zone)), seen = measuredRow(a.id, model);
+  AIR.now = { a, row, model, times, seen };
 
   const tiles = $('airporttiles');
   tiles.textContent = '';
@@ -127,18 +138,18 @@ function renderAirport() {
   }
   $('airportwhere').textContent = a.id + ', ' + Math.round(a.height) + ' m above the sea. Times are local.';
 
-  /* how close this forecast has come at this airport so far */
-  const seen = Array.from(row, (_, h) => h).filter((h) => h && measuredAt(a.id, h) === measuredAt(a.id, h));
-  const off = (r) => seen.reduce((sum, h) => sum + Math.abs(r[h] - measuredAt(a.id, h)), 0) / seen.length;
-  $('airportsofar').textContent = seen.length < 3 ? ''
-    : 'In the ' + seen.length + ' hours measured since this forecast began, it has been off by ' + apart(off(row), 1) + ' on average, and by ' + apart(off(model), 1) + ' without the correction.';
+  /* how close this forecast has come at this airport so far, without the hours that it knew */
+  const known = seen.map((v, h) => h).filter((h) => h > run.age && seen[h] === seen[h]);
+  const off = (r) => apart(meanOf(known.map((h) => Math.abs(r[h] - seen[h]))), 1);
+  $('airportsofar').textContent = known.length < 3 ? ''
+    : 'In the ' + known.length + ' hours measured since it was made, this forecast has been off by ' + off(row) + ' on average, and by ' + off(model) + ' without the correction.';
   renderAirportRecord();
 
   const tb = $('airporttable').tBodies[0];
   tb.textContent = '';
   row.forEach((t, h) => {
-    const tr = el('tr'), m = measuredAt(a.id, h);
-    tr.append(el('td', '', times[h].day + ' ' + clock(times[h].hour)), el('td', '', degrees(t, 1)), el('td', 'dim', degrees(model[h], 1)), el('td', '', m === m ? degrees(m, 1) : '\u2013'));
+    const tr = el('tr'), m = seen[h];
+    tr.append(el('td', '', hourName(times[h])), el('td', '', degrees(t, 1)), el('td', 'dim', degrees(model[h], 1)), el('td', '', m === m ? degrees(m, 1) : '\u2013'));
     tb.appendChild(tr);
   });
   drawAirport();
@@ -147,13 +158,12 @@ function renderAirport() {
 function drawAirport() {
   const box = $('airportplot'), W = AIR.width = box.clientWidth, now = AIR.now;
   if (!W || !now || $('airportcard').hidden) return;
-  const { a, row, model, times } = now, H = W > 560 ? 270 : 230, last = row.length - 1;
+  const { a, row, model, times, seen } = now, H = W > 560 ? 270 : 230, last = row.length - 1;
   if (!AIR.svg) { AIR.svg = svgEl('svg', { role: 'img', tabindex: 0 }); box.insertBefore(AIR.svg, $('airporttip')); wireAirportPlot(AIR.svg); }
   const svg = AIR.svg;
   svg.textContent = '';
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
   svg.setAttribute('aria-label', 'Temperature at ' + airportTitle(a) + ' over the ' + last + ' hours of the forecast, corrected, uncorrected and as measured. The numbers are in the table below the plot.');
-  const seen = Array.from(row, (_, h) => measuredAt(a.id, h));
   const all = [...row, ...model, ...seen.filter((v) => v === v)].map(inUnit);
   const lo0 = Math.min(...all), hi0 = Math.max(...all), step = [1, 2, 5, 10, 20].find((s) => (hi0 - lo0) / s <= 6) || 20;
   const lo = Math.floor(lo0 / step) * step, hi = Math.max(lo + step, Math.ceil(hi0 / step) * step);
@@ -166,17 +176,19 @@ function drawAirport() {
   }
   svgEl('text', { class: 'axis', x: 0, y: 10 }, svg, '°' + AIR.unit);
   /* local midnights divide the days; between them noon, and where there is room 6 AM and 6 PM */
-  const room = (right - left) / last;
+  const room = (right - left) / last, exact = (h) => x(h - times[h].minute / 60);
   times.forEach((t, h) => {
-    if (t.hour % 6) return;
-    if (!t.hour) svgEl('line', { class: 'grid', x1: x(h), x2: x(h), y1: top, y2: bottom + 26 }, svg);
-    svgEl('line', { class: 'base', x1: x(h), x2: x(h), y1: bottom, y2: bottom + 4 }, svg);
-    if ((t.hour === 12 || (t.hour && room * 6 > 44)) && x(h) > left + 12 && x(h) < right - 14) svgEl('text', { class: 'axis', x: x(h), y: bottom + 16, 'text-anchor': 'middle' }, svg, t.hour === 12 ? 'noon' : clock(t.hour));
+    const at = exact(h);
+    if (t.hour % 6 || at < left) return;
+    if (!t.hour) svgEl('line', { class: 'grid', x1: at, x2: at, y1: top, y2: bottom + 26 }, svg);
+    svgEl('line', { class: 'base', x1: at, x2: at, y1: bottom, y2: bottom + 4 }, svg);
+    if ((t.hour === 12 || (t.hour && room * 6 > 44)) && at > left + 12 && at < right - 14) svgEl('text', { class: 'axis', x: at, y: bottom + 16, 'text-anchor': 'middle' }, svg, t.hour === 12 ? 'noon' : clock(t.hour));
   });
   for (let h = 0; h <= last;) {
     let end = h + 1;
     while (end <= last && times[end].hour) end++;
-    if ((Math.min(end, last) - h) * room > 74) svgEl('text', { class: 'axis day', x: (x(h) + x(Math.min(end, last))) / 2, y: bottom + 32, 'text-anchor': 'middle' }, svg, times[h].date);
+    const from = Math.max(left, exact(h)), to = end > last ? right : exact(end);
+    if (to - from > 74) svgEl('text', { class: 'axis day', x: (from + to) / 2, y: bottom + 32, 'text-anchor': 'middle' }, svg, times[h].date);
     h = end;
   }
   const path = (r) => Array.from(r, (t, h) => (h ? 'L' : 'M') + x(h).toFixed(1) + ' ' + y(t).toFixed(1)).join('');
@@ -192,15 +204,15 @@ function readAirport(h) {
   const tip = $('airporttip'), now = AIR.now;
   if (!AIR.cross || !now) return;
   AIR.cross.textContent = '';
-  const at = h < 0 ? S.hour : h, { a, row, model, times } = now;
+  const at = h < 0 ? S.hour : h, { row, model, times, seen } = now;
   AIR.at = h;
   tip.style.display = h < 0 ? 'none' : 'block';
   if (at < 0 || at >= row.length) return;
   svgEl('line', { class: 'base', x1: AIR.x(at), x2: AIR.x(at), y1: AIR.top, y2: AIR.bottom }, AIR.cross);
   svgEl('circle', { class: 'dot updated', cx: AIR.x(at), cy: AIR.y(row[at]), r: 4.5 }, AIR.cross);
   if (h < 0) return;
-  const table = el('table'), seen = measuredAt(a.id, h);
-  for (const [cls, name, v] of [['updated', 'Corrected', row[h]], ['raw', 'Uncorrected', model[h]], ['seen', 'Measured', seen]]) {
+  const table = el('table');
+  for (const [cls, name, v] of [['updated', 'Corrected', row[h]], ['raw', 'Uncorrected', model[h]], ['seen', 'Measured', seen[h]]]) {
     if (v !== v) continue;
     const tr = el('tr'), td = el('td');
     td.append(airportKey(cls), ' ' + name);
@@ -208,7 +220,7 @@ function readAirport(h) {
     table.appendChild(tr);
   }
   tip.textContent = '';
-  tip.append(el('div', 'pos', times[h].day + ' ' + clock(times[h].hour) + ', +' + h + ' h'), table);
+  tip.append(el('div', 'pos', hourName(times[h]) + ', +' + h + ' h'), table);
   const w = tip.offsetWidth, x = AIR.x(h);
   tip.style.left = Math.max(0, x + 14 + w > AIR.width ? x - 14 - w : x + 14) + 'px';
   tip.style.top = '0px';
@@ -243,7 +255,7 @@ function renderAirportRecord() {
     tr.append(el('td', '', '+' + Math.max(lead - 11, 4) + ' to +' + lead + ' h'), el('td', '', apart(c, 2)), el('td', 'dim', apart(m, 2)), el('td', '', Math.round(100 * (c / m - 1)) + '%'));
     tb.appendChild(tr);
   }
-  $('airportrecordnote').textContent = 'Typical error (root mean square) at all airports with reports, hour by hour, over the ' + (starts.length === 1 ? 'one live forecast' : starts.length + ' live forecasts') + ' of the past 30 days that have been scored, from ' + stamp(new Date(starts[0])) + ' on.';
+  $('airportrecordnote').textContent = 'Typical error (root mean square) at all airports with reports, hour by hour, over the ' + (starts.length === 1 ? 'one live forecast' : starts.length + ' live forecasts') + ' of the past 30 days that have been scored, from ' + stamp(new Date(starts[0])) + ' on. Reports more than ' + apart(AIR_ABSURD, 0) + ' from the forecast are left out as broken thermometers.';
 }
 
 function chooseAirport(id) {
@@ -254,24 +266,29 @@ function chooseAirport(id) {
   draw();
 }
 
-/* airports whose code or name begins with what was typed come first, then those that have it anywhere; among equals the
- * list has the larger ones first */
+/* words to search by: "St. John's" is st johns, and as good as saint johns */
+const plainWords = (text) => text.normalize('NFD').replace(/[\u0300-\u036f.']/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/\bmount\b/g, 'mt').trim();
+
+/* airports whose code or name begins with what was typed come first, then those that have a word that begins with each of
+ * the words typed, then those that have them anywhere; among equals the list has the larger ones first */
 function findAirports(text) {
-  const q = text.trim().toLowerCase();
+  const q = plainWords(text), words = q.split(' ');
   if (!q) return [];
   const rank = (a) => {
-    const id = a.id.toLowerCase(), name = airportTitle(a).toLowerCase();
-    if (id === q || 'k' + id === q) return 0;
+    const id = a.id.toLowerCase(), name = a.plain = a.plain || plainWords(airportTitle(a)), all = ' ' + name + ' ' + id;
+    /* the codes that travellers know leave out the first letter: yyz is CYYZ */
+    if (id === q || 'k' + id === q || (id.length === 4 && id.slice(1) === q)) return 0;
     if (name.startsWith(q)) return 1;
     if (id.startsWith(q)) return 2;
-    if (name.includes(' ' + q) || name.includes('/' + q)) return 3;
-    return name.includes(q) ? 4 : 9;
+    if (words.every((w) => all.includes(' ' + w))) return 3;
+    return words.every((w) => all.includes(w)) ? 4 : 9;
   };
   return AIR.list.map((a) => [rank(a), a]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, a]) => a);
 }
 
 function wireAirports() {
-  for (const [cls, name] of [['updated', 'Corrected by past errors'], ['raw', 'Uncorrected, as the model has it'], ['seen', 'Measured']]) {
+  for (const [cls, name] of [['updated', 'Corrected by past errors'], ['raw', 'Uncorrected, only taken to the airport\'s height'], ['seen', 'Measured']]) {
     const k = el('span');
     k.append(airportKey(cls), name);
     $('airportkeys').appendChild(k);
@@ -286,7 +303,8 @@ function wireAirports() {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === AIR.pick));
       li.appendChild(el('span', '', a.id));
-      li.addEventListener('pointerdown', (e) => { e.preventDefault(); take(a); });
+      li.addEventListener('pointerdown', (e) => e.preventDefault());      /* the field keeps the focus */
+      li.addEventListener('click', () => take(a));
       box.appendChild(li);
     });
     if (!AIR.found.length) box.appendChild(el('li', 'none', 'No airport found'));
@@ -294,11 +312,11 @@ function wireAirports() {
     input.setAttribute('aria-expanded', String(!box.hidden));
     if (AIR.pick >= 0) input.setAttribute('aria-activedescendant', 'hit' + AIR.pick);
   };
-  const take = (a) => { input.value = ''; close(); chooseAirport(a.id); };
+  const take = (a) => { input.value = ''; close(); input.blur(); chooseAirport(a.id); };
   input.addEventListener('input', () => { AIR.found = findAirports(input.value); AIR.pick = AIR.found.length ? 0 : -1; show(); });
   input.addEventListener('blur', close);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopPropagation(); return; }      /* these move the cursor here, not the map */
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (input.value) e.stopPropagation(); return; }      /* these move the cursor here, not the map */
     if (e.key === 'Escape') { input.value = ''; close(); return; }
     if (e.key === 'Enter' && AIR.found[AIR.pick]) { e.preventDefault(); take(AIR.found[AIR.pick]); return; }
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -327,30 +345,36 @@ function wireAirports() {
 
 /* ---- on the map ---- */
 
+const airportPoint = (a, X, Y) => { const [x, y] = project(a.lon, a.lat); return [X(x), Y(y)]; };
+
+/* the chosen airport has its place on the temperature chart before any other text */
+function keepAirportPlace(X, Y, clear) {
+  if (!airportsOnMap()) return;
+  const [x, y] = airportPoint(AIR.byId.get(AIR.id), X, Y);
+  clear(x - 22, y - 12, 44, 24);
+}
+
 /* the chosen airport on every chart, and on the temperature chart the corrected temperatures of as many as fit;
  * `clear` keeps a place for a text, or says that it is taken */
 function drawAirportsOnMap(ctx, X, Y, W, H, clear) {
   AIR.spots = [];
   const run = airportRun();
   if (!run || S.source !== 'f') return;
-  const place = (a) => { const [x, y] = project(a.lon, a.lat); return [X(x), Y(y)]; };
-  const chosen = AIR.byId.get(AIR.id), numbers = airportsOnMap();
+  const chosen = AIR.byId.get(AIR.id), numbers = airportsOnMap(), [cx, cy] = airportPoint(chosen, X, Y);
   const write = (a, px, py) => {
     const row = run.corrected.get(a.id);
     if (!row || !(S.hour < row.length)) return;
-    const text = String(Math.round(row[S.hour]) || 0).replace('-', '\u2212');
+    const text = String(Number(row[S.hour].toFixed(0)) || 0).replace('-', '\u2212');      /* rounded like the numbers beside the plot */
     ctx.strokeText(text, px, py); ctx.fillText(text, px, py);
     AIR.spots.push([px, py, a.id]);
   };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.font = '600 11.5px "IBM Plex Mono", ui-monospace, monospace';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; ctx.fillStyle = INK;
-  const [cx, cy] = place(chosen);
-  if (numbers) clear(cx - 22, cy - 12, 44, 24);      /* the chosen one always has its place */
   if (numbers) {
     for (const a of AIR.list) {
       if (a === chosen) continue;
-      const [px, py] = place(a);
+      const [px, py] = airportPoint(a, X, Y);
       if (px < 12 || py < 10 || px > W - 12 || py > H - 10 || !clear(px - 19, py - 13, 38, 26)) continue;
       write(a, px, py);
     }
