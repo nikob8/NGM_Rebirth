@@ -1,641 +1,644 @@
 station,name,place,lat,lon,height_m,zone
 ATL,Atlanta Intl,GA,33.6301,-84.4418,315,America/New_York
-CYYZ,Toronto/Pearson Intl,ON,43.6772,-79.6306,173,America/Toronto
-ORD,Chicago O'Hare,IL,41.9602,-87.9316,205,America/Chicago
 DFW,Dallas-Fort Worth Intl,TX,32.8968,-97.0380,182,America/Chicago
 DEN,Denver Intl,CO,39.8328,-104.6575,1656,America/Denver
+ORD,Chicago O'Hare,IL,41.9602,-87.9316,205,America/Chicago
 LAX,Los Angeles Intl,CA,33.9382,-118.3865,32,America/Los_Angeles
-CYVR,Vancouver Intl,BC,49.1830,-123.1682,2,America/Vancouver
 JFK,New York/JF Kennedy,NY,40.6386,-73.7622,7,America/New_York
-SEA,Seattle-Tacoma Intl,WA,47.4447,-122.3144,137,America/Los_Angeles
+LAS,Las Vegas/Harry Reid Intl,NV,36.0719,-115.1634,663,America/Los_Angeles
+MCO,Orlando Intl,FL,28.4294,-81.3090,32,America/New_York
 MIA,Miami Intl,FL,25.7880,-80.3169,4,America/New_York
+CLT,Charlotte/Douglas,NC,35.2225,-80.9543,228,America/New_York
+SEA,Seattle-Tacoma Intl,WA,47.4447,-122.3144,137,America/Los_Angeles
+PHX,Phoenix/Sky Harbor,AZ,33.4343,-112.0116,337,America/Phoenix
+EWR,Newark Intl,NJ,40.6827,-74.1693,2,America/New_York
+SFO,San Francisco Intl,CA,37.6190,-122.3749,5,America/Los_Angeles
+CYYZ,Toronto/Pearson Intl,ON,43.6772,-79.6306,173,America/Toronto
+IAH,Houston Intercontinental,TX,29.9844,-95.3607,28,America/Chicago
 BOS,Boston/Logan Intl,MA,42.3606,-71.0097,9,America/New_York
-CYUL,Montreal/Trudeau Intl,QC,45.4683,-73.7414,36,America/Montreal
+MMMX,Mexico City,Mexico,19.4363,-99.0721,2238,America/Mexico_City
 MSP,Minneapolis,MN,44.8854,-93.2313,265,America/Chicago
+FLL,Fort Lauderdale/Hollywood,FL,26.0787,-80.1622,1,America/New_York
+MMUN,Cancun,Mexico,21.0458,-86.8747,10,America/Cancun
+LGA,New York/LaGuardia,NY,40.7794,-73.8803,9,America/New_York
 DTW,Detroit/Wayne,MI,42.2300,-83.3300,195,America/Detroit
 PHL,Philadelphia Intl,PA,39.8734,-75.2266,2,America/New_York
-CLT,Charlotte/Douglas,NC,35.2225,-80.9543,228,America/New_York
-CYYC,Calgary Intl,AB,51.1139,-114.0203,1084,America/Edmonton
-IAH,Houston Intercontinental,TX,29.9844,-95.3607,28,America/Chicago
-LAS,Las Vegas/Harry Reid Intl,NV,36.0719,-115.1634,663,America/Los_Angeles
-PHX,Phoenix/Sky Harbor,AZ,33.4343,-112.0116,337,America/Phoenix
-SFO,San Francisco Intl,CA,37.6190,-122.3749,5,America/Los_Angeles
-CYEG,Edmonton Intl,AB,53.3097,-113.5797,723,America/Edmonton
 SLC,Salt Lake City Intl,UT,40.7800,-111.9700,1288,America/Denver
-MCO,Orlando Intl,FL,28.4294,-81.3090,32,America/New_York
-DCA,Washington/National,VA,38.8472,-77.0345,20,America/New_York
+CYVR,Vancouver Intl,BC,49.1830,-123.1682,2,America/Vancouver
 BWI,Baltimore/Wash Intl,MD,39.1733,-76.6841,42,America/New_York
-CYOW,Ottawa Macdonald Cartier Intl,ON,45.3225,-75.6692,114,America/Toronto
-STL,St Louis/Lambert Intl,MO,38.7525,-90.3734,171,America/Chicago
-PIT,Pittsburgh Intl,PA,40.4915,-80.2329,373,America/New_York
-CLE,Cleveland,OH,41.4056,-81.8519,237,America/New_York
-CVG,Cincinnati/N Kentucky Intl,KY,39.0431,-84.6717,267,America/New_York
-CYWG,Winnipeg Intl,MB,49.9167,-97.2333,239,America/Winnipeg
-IND,Indianapolis,IN,39.7084,-86.3048,241,America/Indiana/Indianapolis
-BNA,Nashville Metro,TN,36.1189,-86.6892,180,America/Chicago
-MEM,Memphis Intl,TN,35.0611,-89.9850,87,America/Chicago
-MSY,New Orleans/Louis Armstrong,LA,29.9933,-90.2511,0,America/Chicago
-CYHZ,Halifax Intl,NS,44.8808,-63.5086,145,America/Halifax
-AUS,Austin Bergstrom Intl,TX,30.1830,-97.6799,146,America/Chicago
-SAT,San Antonio,TX,29.5300,-98.4673,236,America/Chicago
-ABQ,Albuquerque Intl,NM,35.0419,-106.6155,1620,America/Denver
-OKC,Oklahoma City,OK,35.3889,-97.6006,397,America/Chicago
-CYQB,Quebec City/Jean Lesage Intl,QC,46.7911,-71.3933,73,America/Montreal
-MCI,Kansas City/Intl,MO,39.2976,-94.7139,320,America/Chicago
-OMA,Omaha/Eppley,NE,41.3103,-95.8992,296,America/Chicago
-PDX,Portland Intl,OR,45.5908,-122.6003,12,America/Los_Angeles
-SAN,San Diego/Lindberg,CA,32.7339,-117.1845,9,America/Los_Angeles
-CYXE,Saskatoon J G Diefenbaker Int,SK,52.1700,-106.6912,504,America/Regina
+DCA,Washington/National,VA,38.8472,-77.0345,4,America/New_York
+SAN,San Diego/Lindbergh Field,CA,32.7339,-117.1845,9,America/Los_Angeles
+IAD,Washington/Dulles,VA,38.9348,-77.4473,98,America/New_York
+CYUL,Montreal/Trudeau Intl,QC,45.4683,-73.7414,36,America/Montreal
 TPA,Tampa Intl,FL,27.9619,-82.5403,3,America/New_York
-RDU,Raleigh/Durham,NC,35.8922,-78.7819,118,America/New_York
-ORF,Norfolk Intl,VA,36.9033,-76.1922,9,America/New_York
-BUF,Buffalo Intl,NY,42.9408,-78.7358,215,America/New_York
-CYQR,Regina Intl,SK,50.4267,-104.6702,577,America/Regina
-CRW,Charleston/Kanawha,WV,38.3794,-81.5900,299,America/New_York
-CKB,Clarksburg/Benedum,WV,39.2966,-80.2281,367,America/New_York
-PAFA,Fairbanks Intl,AK,64.8039,-147.8761,138,America/Anchorage
-PANC,Anchorage Intl,AK,61.1697,-150.0261,40,America/Anchorage
-CYYT,St John's,NL,47.6222,-52.7428,140,America/St_Johns
+BNA,Nashville Metro,TN,36.1189,-86.6892,180,America/Chicago
+AUS,Austin Bergstrom Intl,TX,30.1830,-97.6799,146,America/Chicago
+MDW,Chicago/Midway,IL,41.7860,-87.7524,188,America/Chicago
 PHNL,Honolulu,HI,21.3187,-157.9224,2,Pacific/Honolulu
+DAL,Dallas/Love Field,TX,32.8471,-96.8518,148,America/Chicago
+PDX,Portland Intl,OR,45.5908,-122.6003,12,America/Los_Angeles
+CYYC,Calgary Intl,AB,51.1139,-114.0203,1084,America/Edmonton
+STL,St Louis/Lambert Intl,MO,38.7525,-90.3734,171,America/Chicago
+RDU,Raleigh/Durham,NC,35.8922,-78.7819,118,America/New_York
+HOU,Houston/Will Hobby,TX,29.6375,-95.2824,14,America/Chicago
+MMGL,Guadalajara,Mexico,20.5218,-103.3112,1528,America/Mexico_City
+SMF,Sacramento Metro,CA,38.6954,-121.5908,7,America/Los_Angeles
+MSY,New Orleans/Louis Armstrong,LA,29.9933,-90.2511,0,America/Chicago
+MCI,Kansas City/Intl,MO,39.2976,-94.7139,320,America/Chicago
+TJSJ,San Juan/Luis Munoz Marin Intl,PR,18.4325,-66.0108,3,America/Puerto_Rico
+SJC,San Jose Intl,CA,37.3594,-121.9244,17,America/Los_Angeles
+SNA,Santa Ana/John Wayne,CA,33.6757,-117.8682,16,America/Los_Angeles
+MMMY,Monterrey Intl,Mexico,25.7785,-100.1069,387,America/Monterrey
+MMTJ,Tijuana,Mexico,32.5411,-116.9702,152,America/Tijuana
+SAT,San Antonio Intl,TX,29.5300,-98.4673,236,America/Chicago
+RSW,Fort Myers/SW Florida Intl,FL,26.5381,-81.7567,9,America/New_York
+IND,Indianapolis Intl,IN,39.7084,-86.3048,241,America/Indiana/Indianapolis
+CLE,Cleveland,OH,41.4056,-81.8519,237,America/New_York
+PIT,Pittsburgh Intl,PA,40.4915,-80.2329,373,America/New_York
+OAK,Oakland,CA,37.7178,-122.2330,2,America/Los_Angeles
+CVG,Cincinnati/N Kentucky Intl,KY,39.0431,-84.6717,267,America/New_York
+CMH,Columbus,OH,39.9914,-82.8808,247,America/New_York
+CYEG,Edmonton Intl,AB,53.3097,-113.5797,723,America/Edmonton
+MDPC,Punta Cana,Dominican Republic,18.5674,-68.3634,12,America/Santo_Domingo
+JAX,Jacksonville Intl,FL,30.4941,-81.6879,6,America/New_York
+BDL,Hartford/Bradley Intl,CT,41.9381,-72.6825,55,America/New_York
+PHOG,Kahului,HI,20.8889,-156.4344,14,Pacific/Honolulu
+ONT,Ontario Intl,CA,34.0560,-117.6012,287,America/Los_Angeles
+PANC,Anchorage Intl,AK,61.1697,-150.0261,40,America/Anchorage
+ABQ,Albuquerque Intl,NM,35.0419,-106.6155,1620,America/Denver
+BUR,Burbank/Glendale,CA,34.2007,-118.3587,236,America/Los_Angeles
+OMA,Omaha/Eppley,NE,41.3103,-95.8992,296,America/Chicago
+BUF,Buffalo Intl,NY,42.9408,-78.7358,215,America/New_York
+CYOW,Ottawa Macdonald Cartier Intl,ON,45.3225,-75.6692,114,America/Toronto
+CYWG,Winnipeg Intl,MB,49.9167,-97.2333,239,America/Winnipeg
+CYHZ,Halifax Intl,NS,44.8808,-63.5086,145,America/Halifax
+DJT,West Palm Beach Intl (PBI),FL,26.6847,-80.0994,6,America/New_York
+MKE,Milwaukee,WI,42.9472,-87.8967,204,America/Chicago
+CHS,Charleston,SC,32.8986,-80.0405,10,America/New_York
+RIC,Richmond/Byrd Field,VA,37.5115,-77.3234,54,America/New_York
+ORF,Norfolk Intl,VA,36.9033,-76.1922,9,America/New_York
 BOI,Boise Municipal,ID,43.5667,-116.2406,874,America/Boise
-BIS,Bismarck,ND,46.7727,-100.7458,506,America/Chicago
-FAR,Fargo,ND,46.9253,-96.8111,274,America/Chicago
-CYYJ,Victoria Intl,BC,48.6408,-123.4328,18,America/Vancouver
-FSD,Sioux Falls,SD,43.5769,-96.7536,429,America/Chicago
-BIL,Billings/Logan Intl,MT,45.8069,-108.5422,1088,America/Denver
+SDF,Louisville Intl,KY,38.1774,-85.7308,146,America/New_York
+MEM,Memphis Intl,TN,35.0611,-89.9850,87,America/Chicago
+OKC,Oklahoma City,OK,35.3889,-97.6006,397,America/Chicago
+RNO,Reno/Tahoe,NV,39.4839,-119.7711,1345,America/Los_Angeles
 GEG,Spokane Intl,WA,47.6216,-117.5280,721,America/Los_Angeles
 ELP,El Paso Intl,TX,31.8111,-106.3758,1194,America/Denver
-CYLW,Kelowna,BC,49.9535,-119.3748,430,America/Vancouver
-JAX,Jacksonville Intl,FL,30.4941,-81.6879,6,America/New_York
-LIT,Little Rock/Adams,AR,34.7273,-92.2357,79,America/Chicago
-ICT,Wichita,KS,37.6500,-97.4300,408,America/Chicago
 TUL,Tulsa Intl,OK,36.1984,-95.8881,206,America/Chicago
-CYXS,Prince George,BC,53.8842,-122.6775,691,America/Vancouver
+PVD,Providence/Green,RI,41.7219,-71.4325,19,America/New_York
+CRW,Charleston/Kanawha,WV,38.3794,-81.5900,299,America/New_York
+BHM,Birmingham Municipal,AL,33.5655,-86.7449,192,America/Chicago
+TUS,Tucson Intl,AZ,32.1203,-110.9380,779,America/Phoenix
+GRR,Grand Rapids,MI,42.8821,-85.5230,240,America/Detroit
 DSM,Des Moines,IA,41.5339,-93.6531,294,America/Chicago
-MKE,Milwaukee,WI,42.9472,-87.8967,204,America/Chicago
-CMH,Columbus,OH,39.9914,-82.8808,247,America/New_York
+SAV,Savannah/Hilton Head,GA,32.1314,-81.2023,9,America/New_York
+LIT,Little Rock/Adams,AR,34.7273,-92.2357,79,America/Chicago
+PWM,Portland Intl Jetport,ME,43.6424,-70.3044,19,America/New_York
+MYR,Myrtle Beach,SC,33.6800,-78.9300,8,America/New_York
+ALB,Albany County,NY,42.7576,-73.8036,89,America/New_York
+SYR,Syracuse/Hancock,NY,43.1112,-76.1063,124,America/New_York
+ROC,Rochester/Monroe Co.,NY,43.1167,-77.6767,169,America/New_York
+TYS,Knoxville Municipal,TN,35.8181,-83.9858,299,America/New_York
+GSP,Greenville/Spartanburg,SC,34.9061,-82.2125,294,America/New_York
+PHKO,Kailua-Kona/Keahole,HI,19.7388,-156.0456,13,Pacific/Honolulu
+MSN,Madison,WI,43.1406,-89.3453,261,America/Chicago
+PHLI,Lihue,HI,21.9785,-159.3394,36,Pacific/Honolulu
+COS,Colorado Springs,CO,38.8058,-104.7008,1881,America/Denver
+ICT,Wichita/Eisenhower,KS,37.6500,-97.4300,408,America/Chicago
+CYQB,Quebec City/Jean Lesage Intl,QC,46.7911,-71.3933,73,America/Montreal
+CYYT,St John's,NL,47.6222,-52.7428,140,America/St_Johns
+CYYJ,Victoria Intl,BC,48.6408,-123.4328,18,America/Vancouver
+CYXE,Saskatoon J G Diefenbaker Intl,SK,52.1700,-106.6912,504,America/Regina
+CYQR,Regina Intl,SK,50.4267,-104.6702,577,America/Regina
+CYLW,Kelowna,BC,49.9535,-119.3748,430,America/Vancouver
+MUHA,Havana,Cuba,22.9891,-82.4091,64,America/Havana
+MKJP,Kingston,Jamaica,17.9357,-76.7875,3,America/Jamaica
+MDSD,Santo Domingo,Dominican Republic,18.4297,-69.6689,18,America/Santo_Domingo
+MYNN,Nassau,Bahamas,25.0390,-77.4662,3,America/Nassau
+TXKF,Bermuda,Bermuda,32.3640,-64.6787,4,Atlantic/Bermuda
+MMSD,San Jose Del Cabo,Mexico,23.1518,-109.7210,109,America/Mazatlan
+MMPR,Puerto Vallarta,Mexico,20.6801,-105.2542,6,America/Mexico_City
+BIS,Bismarck,ND,46.7727,-100.7458,506,America/Chicago
+FAR,Fargo,ND,46.9253,-96.8111,274,America/Chicago
+FSD,Sioux Falls,SD,43.5769,-96.7536,429,America/Chicago
+BIL,Billings/Logan Intl,MT,45.8069,-108.5422,1088,America/Denver
+MSO,Missoula/Bell Field,MT,46.9208,-114.0925,972,America/Denver
+GTF,Great Falls Intl,MT,47.4733,-111.3822,1115,America/Denver
+RAP,Rapid City,SD,44.0453,-103.0574,965,America/Denver
+CPR,Casper/Natrona Intl,WY,42.9080,-106.4644,1612,America/Denver
+GJT,Grand Junction,CO,39.1342,-108.5400,1475,America/Denver
+AMA,Amarillo/Rick Husband Intl,TX,35.2194,-101.7059,1099,America/Chicago
+LBB,Lubbock Intl,TX,33.6636,-101.8228,988,America/Chicago
+MAF,Midland Intl,TX,31.9466,-102.2075,869,America/Chicago
+CRP,Corpus Christi Intl,TX,27.7731,-97.5128,13,America/Chicago
+BRO,Brownsville Intl,TX,25.9146,-97.4231,6,America/Chicago
+MOB,Mobile/Bates Field,AL,30.6883,-88.2456,67,America/Chicago
+PNS,Pensacola Regional,FL,30.4781,-87.1869,37,America/Chicago
+TLH,Tallahassee Regional,FL,30.3935,-84.3513,21,America/New_York
+SHV,Shreveport Regional,LA,32.4472,-93.8244,79,America/Chicago
+JAN,Jackson/Thompson,MS,32.3200,-90.0800,101,America/Chicago
+FWA,Fort Wayne,IN,40.9725,-85.2064,243,America/Indiana/Indianapolis
+CID,Cedar Rapids,IA,41.8829,-91.7246,265,America/Chicago
+MLI,Moline,IL,41.4485,-90.5075,181,America/Chicago
+SPI,Springfield,IL,39.8447,-89.6839,181,America/Chicago
+GRB,Green Bay,WI,44.4794,-88.1367,208,America/Chicago
+DLH,Duluth,MN,46.8421,-92.1936,435,America/Chicago
+INL,International Falls,MN,48.5595,-93.3956,350,America/Chicago
+BGR,Bangor Intl,ME,44.8074,-68.8281,59,America/New_York
+BTV,Burlington Intl,VT,44.4700,-73.1500,104,America/New_York
+BGM,Binghamton/Broome,NY,42.2086,-75.9797,497,America/New_York
+MDT,Harrisburg/Middletown,PA,40.1936,-76.7633,94,America/New_York
+ABE,Allentown-Bethlehem,PA,40.6508,-75.4492,117,America/New_York
+HTS,Huntington/Tri-State,WV,38.3650,-82.5550,255,America/New_York
+CKB,Clarksburg/Benedum,WV,39.2966,-80.2281,367,America/New_York
+ROA,Roanoke Municipal,VA,37.3172,-79.9737,345,America/New_York
+AVL,Asheville Municipal,NC,35.4319,-82.5375,661,America/New_York
+GSO,Greensboro/Piedmont,NC,36.0975,-79.9436,270,America/New_York
+CAE,Columbia Metro,SC,33.9419,-81.1181,69,America/New_York
+AGS,Augusta/Bush Field,GA,33.3699,-81.9645,45,America/New_York
 LEX,Lexington/Bluegrass,KY,38.0408,-84.6058,301,America/New_York
+PAFA,Fairbanks Intl,AK,64.8039,-147.8761,138,America/Anchorage
+PAJN,Juneau Intl,AK,58.3550,-134.5763,7,America/Juneau
+PABR,Utqiagvik (Barrow),AK,71.2826,-156.7922,4,America/Anchorage
+PAOM,Nome,AK,64.5122,-165.4452,7,America/Nome
+PABE,Bethel,AK,60.7858,-161.8264,46,America/Anchorage
+PAKN,King Salmon,AK,58.6836,-156.6539,15,America/Anchorage
+PACD,Cold Bay,AK,55.2207,-162.7323,24,America/Nome
+PADQ,Kodiak,AK,57.7500,-152.4939,34,America/Anchorage
+PAKT,Ketchikan Intl,AK,55.3567,-131.7117,29,America/Juneau
+CYXY,Whitehorse Intl,YT,60.7094,-135.0689,703,America/Whitehorse
+CYZF,Yellowknife,NT,62.4628,-114.4403,206,America/Yellowknife
+CYFB,Iqaluit,NU,63.7564,-68.5558,34,America/Iqaluit
 CYQT,Thunder Bay,ON,48.3719,-89.3239,199,America/Thunder_Bay
-SDF,Louisville Intl,KY,38.1774,-85.7308,146,America/New_York
-RIC,Richmond/Byrd Field,VA,37.5115,-77.3234,54,America/New_York
+CYXS,Prince George,BC,53.8842,-122.6775,691,America/Vancouver
+CYFC,Fredericton,NB,45.8722,-66.5278,20,America/Moncton
+CYQM,Greater Moncton Intl,NB,46.1039,-64.6878,71,America/Moncton
+CYYR,Goose Bay,NL,53.3192,-60.4258,49,America/Goose_Bay
+CYYQ,Churchill,MB,58.7392,-94.0650,29,America/Winnipeg
+CYVQ,Norman Wells,NT,65.2825,-126.8003,74,America/Yellowknife
+CYEV,Inuvik Mike Zubko,NT,68.3042,-133.4828,68,America/Inuvik
+MGGT,Guatemala City,Guatemala,14.5833,-90.5275,1509,America/Guatemala
+MSLP,San Salvador Intl,El Salvador,13.4358,-89.0661,25,America/El_Salvador
+MHTG,Tegucigalpa,Honduras,14.0594,-87.2162,1004,America/Tegucigalpa
+MNMG,Managua,Nicaragua,12.1415,-86.1682,59,America/Managua
+MZBZ,Belize City,Belize,17.5391,-88.3082,5,America/Belize
+TNCA,Oranjestad,Aruba,12.5014,-70.0152,18,America/Aruba
+TNCC,Willemstad,Curacao,12.1889,-68.9598,11,America/Tortola
+TBPB,Bridgetown,Barbados,13.0746,-59.4925,56,America/Barbados
+TTPP,Port of Spain,Trinidad and Tobago,10.5933,-61.3483,12,America/Port_of_Spain
+TFFR,Pointe-a-Pitre,Guadeloupe,16.2639,-61.5164,11,America/Guadeloupe
+TNCM,Philipsburg,Sint Maarten,18.0410,-63.1089,5,America/Anguilla
+MWCR,Georgetown,Cayman Islands,19.2944,-81.3631,3,America/Cayman
+MMMZ,Mazatlan,Mexico,23.1614,-106.2661,10,America/Mazatlan
+MMCU,Chihuahua,Mexico,28.7029,-105.9646,1372,America/Chihuahua
+MMHO,Hermosillo,Mexico,29.0905,-111.0505,184,America/Hermosillo
+MMTC,Torreon,Mexico,25.5683,-103.4110,1124,America/Monterrey
+MMMD,Merida,Mexico,20.9370,-89.6577,10,America/Merida
+MMVR,Veracruz,Mexico,19.1459,-96.1873,16,America/Mexico_City
+MMOX,Oaxaca,Mexico,16.9999,-96.7266,1521,America/Mexico_City
+MMLP,La Paz,Mexico,24.0727,-110.3625,21,America/Mazatlan
+CYHM,Hamilton,ON,43.1720,-79.9339,238,America/Toronto
+CYXU,London,ON,43.0356,-81.1539,278,America/Toronto
+CYSB,Sudbury,ON,46.6261,-80.8016,348,America/Toronto
+CYTS,Timmins Victor Power,ON,48.5697,-81.3767,295,America/Toronto
+CYVO,Val-d'Or,QC,48.0564,-77.7867,337,America/Montreal
+CYYB,North Bay,ON,46.3636,-79.4228,371,America/Toronto
+CYQG,Windsor,ON,42.2660,-82.9604,190,America/Toronto
+CYQK,Kenora,ON,49.7903,-94.3653,411,America/Winnipeg
+CYBR,Brandon Municipal,MB,49.9100,-99.9519,409,America/Winnipeg
+CYTH,Thompson,MB,55.8011,-97.8642,218,America/Winnipeg
+CYMM,Fort McMurray,AB,56.6533,-111.2219,369,America/Edmonton
 GPI,Kalispell,MT,48.3042,-114.2636,908,America/Denver
 PIH,Pocatello Municipal,ID,42.9098,-112.5959,1365,America/Boise
-CYFC,Fredericton,NB,45.8722,-66.5278,20,America/Moncton
-TYS,Knoxville Municipal,TN,35.8181,-83.9858,299,America/New_York
 EVV,Evansville,IN,38.0441,-87.5205,117,America/Chicago
 RBG,Roseburg Municipal,OR,43.2388,-123.3559,160,America/Los_Angeles
-PAOM,Nome,AK,64.5122,-165.4452,7,America/Nome
-CYQM,Greater Moncton Intl,NB,46.1039,-64.6878,71,America/Moncton
+CYQU,Grande Prairie,AB,55.1797,-118.8850,669,America/Edmonton
 YKM,Yakima Air Terminal,WA,46.5682,-120.5441,325,America/Los_Angeles
-FWA,Fort Wayne,IN,40.9725,-85.2064,243,America/Indiana/Indianapolis
 MFR,Medford/Jackson Co.,OR,42.3811,-122.8722,405,America/Los_Angeles
 MLU,Monroe Regional,LA,32.5109,-92.0377,24,America/Chicago
-CYXY,Whitehorse Intl,YT,60.7094,-135.0689,703,America/Whitehorse
-OAK,Oakland,CA,37.7178,-122.2330,2,America/Los_Angeles
 PRC,Prescott/Love Field,AZ,34.6500,-112.4200,1537,America/Phoenix
+CYXJ,Fort St John,BC,56.2467,-120.7371,695,America/Dawson_Creek
 FMY,Fort Myers/Page Field,FL,26.5849,-81.8615,5,America/New_York
-PABR,Utqiagvik (Barrow),AK,71.2826,-156.7922,4,America/Anchorage
-CYZF,Yellowknife,NT,62.4628,-114.4403,206,America/Yellowknife
 BFL,Bakersfield/Meadows,CA,35.4344,-119.0542,150,America/Los_Angeles
 CDC,Cedar City Municipal,UT,37.7000,-113.1000,1714,America/Denver
 MLB,Melbourne Orlando Intl,FL,28.1028,-80.6453,11,America/New_York
-TUS,Tucson Intl,AZ,32.1203,-110.9380,779,America/Phoenix
-CYFB,Iqaluit,NU,63.7564,-68.5558,34,America/Iqaluit
+CYYE,Fort Nelson,BC,58.8364,-122.5972,382,America/Fort_Nelson
 SLE,Salem/McNary,OR,44.9095,-123.0025,61,America/Los_Angeles
-MDW,Chicago,IL,41.7860,-87.7524,188,America/Chicago
 LUK,Cincinnati/Lunken,OH,39.1033,-84.4186,155,America/New_York
 LAR,Laramie/Gen. Brees,WY,41.3121,-105.6750,2218,America/Denver
-CYYQ,Churchill,MB,58.7392,-94.0650,29,America/Winnipeg
-MKC,Kansas City/Dntn,MO,39.1230,-94.5930,227,America/Chicago
-HOU,Houston/Will Hobby,TX,29.6375,-95.2824,14,America/Chicago
+MKC,Kansas City/Downtown,MO,39.1230,-94.5930,227,America/Chicago
+CYPR,Prince Rupert,BC,54.2861,-130.4447,34,America/Vancouver
 GRI,Grand Island,NE,40.9675,-98.3096,564,America/Chicago
-ACT,Waco,TX,31.6180,-97.2283,155,America/Chicago
-CYYR,Goose Bay,NL,53.3192,-60.4258,49,America/Goose_Bay
+ACT,Waco Regional,TX,31.6180,-97.2283,155,America/Chicago
 ELM,Elmira/Corning,NY,42.1571,-76.8994,287,America/New_York
 BYI,Burley Municipal,ID,42.5426,-113.7715,1265,America/Boise
-MLI,Moline,IL,41.4485,-90.5075,181,America/Chicago
+CYQL,Lethbridge,AB,49.6254,-112.7936,929,America/Edmonton
 CLL,College Station,TX,30.5881,-96.3639,98,America/Chicago
-CYVQ,Norman Wells,NT,65.2825,-126.8003,74,America/Yellowknife
 ERI,Erie Intl,PA,42.0800,-80.1800,225,America/New_York
 SBN,South Bend,IN,41.7072,-86.3164,237,America/Indiana/Indianapolis
-ABE,Allentown-Bethlehem,PA,40.6508,-75.4492,117,America/New_York
-DAY,Dayton,OH,39.9061,-84.2186,305,America/New_York
-CYEV,Inuvik Mike Zubko,NT,68.3042,-133.4828,68,America/Inuvik
+DAY,Dayton Intl,OH,39.9061,-84.2186,305,America/New_York
+CYQF,Red Deer Regional,AB,52.1822,-113.8944,905,America/Edmonton
 BFI,Seattle/Boeing Field,WA,47.5300,-122.3000,5,America/Los_Angeles
-DAL,Dallas/Love Field,TX,32.8471,-96.8518,148,America/Chicago
 EKO,Elko,NV,40.8242,-115.7860,1567,America/Los_Angeles
 MHR,Sacramento/Mather Field,CA,38.5553,-121.2973,29,America/Los_Angeles
-CYHM,Hamilton,ON,43.1720,-79.9339,238,America/Toronto
-SYR,Syracuse/Hancock,NY,43.1112,-76.1063,124,America/New_York
 BLI,Bellingham Intl,WA,48.7927,-122.5375,48,America/Los_Angeles
+CYXC,Cranbrook,BC,49.6122,-115.7819,939,America/Edmonton
 JXN,Jackson/Reynolds,MI,42.2598,-84.4594,305,America/Detroit
 RKS,Rock Springs,WY,41.5942,-109.0652,2060,America/Denver
-CYXU,London,ON,43.0356,-81.1539,278,America/Toronto
-ROC,Rochester/Monroe CO,NY,43.1167,-77.6767,169,America/New_York
-MAF,Midland Intl,TX,31.9466,-102.2075,869,America/Chicago
-SSI,St Simons Island/Brunswick/Malcolm,GA,31.1522,-81.3908,6,America/New_York
+SSI,St Simons Island/Brunswick/Malcolm McKinnon,GA,31.1522,-81.3908,6,America/New_York
 TTN,Trenton/Mercer Co.,NJ,40.2768,-74.8159,65,America/New_York
-CYSB,Sudbury,ON,46.6261,-80.8016,348,America/Toronto
+CYKA,Kamloops,BC,50.7022,-120.4419,346,America/Vancouver
 DET,Detroit/City Air,MI,42.4092,-83.0099,190,America/Detroit
 SFF,Spokane/Felts Field,WA,47.6828,-117.3226,595,America/Los_Angeles
 PASI,Sitka/Japonski,AK,57.0471,-135.3616,20,America/Juneau
 ABI,Abilene,TX,32.4106,-99.6821,545,America/Chicago
-CYTS,Timmins Victor Power,ON,48.5697,-81.3767,295,America/Toronto
+CYZT,Port Hardy,BC,50.6803,-127.3661,22,America/Vancouver
 LGB,Long Beach,CA,33.8118,-118.1472,12,America/Los_Angeles
-AGC,Pittsburgh/Alleghen,PA,40.3547,-79.9217,382,America/New_York
-EWR,Newark Intl,NJ,40.6827,-74.1693,2,America/New_York
+AGC,Pittsburgh/Allegheny County,PA,40.3547,-79.9217,382,America/New_York
 BLH,Blythe,CA,33.6192,-114.7169,121,America/Los_Angeles
-CYVO,Val-d'Or,QC,48.0564,-77.7867,337,America/Montreal
-SAC,Sacramento/Executiv,CA,38.5069,-121.4950,8,America/Los_Angeles
-ALW,Walla Walla Rgn,WA,46.0948,-118.2890,367,America/Los_Angeles
+SAC,Sacramento/Executive,CA,38.5069,-121.4950,8,America/Los_Angeles
+CYXT,Terrace,BC,54.4664,-128.5775,217,America/Vancouver
+ALW,Walla Walla Regional,WA,46.0948,-118.2890,367,America/Los_Angeles
 INW,Winslow,AZ,35.0219,-110.7225,1488,America/Phoenix
 BTM,Butte/Bert Mooney,MT,45.9548,-112.4975,1690,America/Denver
-CYYB,North Bay,ON,46.3636,-79.4228,371,America/Toronto
 VRB,Vero Beach,FL,27.6556,-80.4179,8,America/New_York
+CYYD,Smithers,BC,54.8237,-127.1866,523,America/Vancouver
 BRL,Burlington,IA,40.7729,-91.1255,213,America/Chicago
 AXN,Alexandria,MN,45.8663,-95.3947,433,America/Chicago
 DUG,Douglas Bisbee Intl,AZ,31.4690,-109.6037,1265,America/Phoenix
-CYQG,Windsor,ON,42.2660,-82.9604,190,America/Toronto
 DAG,Barstow-Daggett,CA,34.8536,-116.7858,587,America/Los_Angeles
-AMA,Amarillo/Rick Husband Intl,TX,35.2194,-101.7059,1099,America/Chicago
+CYQX,Gander Intl,NL,48.9457,-54.5757,151,America/St_Johns
 DDC,Dodge City,KS,37.7631,-99.9654,790,America/Chicago
 INK,Wink/Winkler Co.,TX,31.7800,-103.2000,859,America/Chicago
-CYQK,Kenora,ON,49.7903,-94.3653,411,America/Winnipeg
 BTR,Baton Rouge/Ryan,LA,30.5372,-91.1469,21,America/Chicago
 EYW,Key West,FL,24.5561,-81.7596,1,America/New_York
+CYDF,Deer Lake,NL,49.2109,-57.3975,22,America/St_Johns
 CHA,Chattanooga/Lovell,TN,35.0353,-85.2038,210,America/New_York
 CDS,Childress Municipal,TX,34.4339,-100.2881,595,America/Chicago
-CYBR,Brandon Municipal,MB,49.9100,-99.9519,409,America/Winnipeg
-SPS,Wichita Falls/Shep,TX,33.9786,-98.4928,314,America/Chicago
+SPS,Wichita Falls/Sheppard AFB,TX,33.9786,-98.4928,314,America/Chicago
 IDA,Idaho Falls/Fanning,ID,43.5137,-112.0708,1445,America/Boise
+CYQY,Sydney,NS,46.1614,-60.0478,62,America/Glace_Bay
 LSE,La Crosse,WI,43.8792,-91.2530,198,America/Chicago
 LBF,North Platte,NE,41.1219,-100.6690,844,America/Chicago
-CYTH,Thompson,MB,55.8011,-97.8642,218,America/Winnipeg
 FTW,Fort Worth/Meacham,TX,32.8198,-97.3624,216,America/Chicago
-SHV,Shreveport Regional,LA,32.4472,-93.8244,79,America/Chicago
-CYS,Cheyenne/Warren AFB,WY,41.1556,-104.8105,1871,America/Denver
+CYS,Cheyenne Regional,WY,41.1556,-104.8105,1871,America/Denver
+CYYG,Charlottetown,PE,46.2886,-63.1286,54,America/Halifax
 EED,Needles,CA,34.7664,-114.6233,302,America/Los_Angeles
-CYMM,Fort McMurray,AB,56.6533,-111.2219,369,America/Edmonton
 CSV,Crossville Memorial,TN,35.9513,-85.0850,573,America/Chicago
 TRI,Bristol/Johnson City/Kingsport/Tri-Cities,TN,36.4752,-82.4074,463,America/New_York
 ABR,Aberdeen,SD,45.4500,-98.4200,395,America/Chicago
+CYSJ,Saint John,NB,45.3181,-65.8856,109,America/Moncton
 TYR,Tyler/Pounds Field,TX,32.3541,-95.4024,166,America/Chicago
-CYQU,Grande Prairie,AB,55.1797,-118.8850,669,America/Edmonton
 AVP,Wilkes-Barre/Scranton,PA,41.3335,-75.7227,290,America/New_York
-MDT,Harrisburg/Middletown,PA,40.1936,-76.7633,94,America/New_York
-LGA,New York/LaGuardia,NY,40.7794,-73.8803,9,America/New_York
 PIA,Peoria,IL,40.6675,-89.6839,205,America/Chicago
-CYXJ,Fort St John,BC,56.2467,-120.7371,695,America/Dawson_Creek
-PAKN,King Salmon,AK,58.6836,-156.6539,15,America/Anchorage
 GPT,Gulfport-Biloxi,MS,30.4073,-89.0701,9,America/Chicago
-SPI,Springfield,IL,39.8447,-89.6839,181,America/Chicago
+CYGK,Kingston,ON,44.2253,-76.5969,93,America/Toronto
 HLN,Helena Regional,MT,46.6056,-111.9636,1188,America/Denver
-CYYE,Fort Nelson,BC,58.8364,-122.5972,382,America/Fort_Nelson
 SBA,Santa Barbara Municipal,CA,34.4261,-119.8436,3,America/Los_Angeles
-TLH,Tallahassee Regional,FL,30.3935,-84.3513,21,America/New_York
-LBB,Lubbock Intl,TX,33.6636,-101.8228,988,America/Chicago
-CRP,Corpus Christi Intl,TX,27.7731,-97.5128,13,America/Chicago
-CYPR,Prince Rupert,BC,54.2861,-130.4447,34,America/Vancouver
-PNS,Pensacola Regional,FL,30.4781,-87.1869,37,America/Chicago
 LFT,Lafayette,LA,30.1986,-91.9896,15,America/Chicago
 IPT,Williamsport,PA,41.2433,-76.9217,160,America/New_York
+CYUY,Rouyn-Noranda,QC,48.2061,-78.8356,301,America/Montreal
 CNU,Chanute,KS,37.6703,-95.4842,305,America/Chicago
-CYQL,Lethbridge,AB,49.6254,-112.7936,929,America/Edmonton
 PDT,Pendleton Municipal,OR,45.6951,-118.8414,456,America/Los_Angeles
-DJT,West Palm Beach,FL,26.6847,-80.0994,6,America/New_York
 GLS,Galveston/Scholes,TX,29.2653,-94.8604,16,America/Chicago
 RBL,Red Bluff Municipal,CA,40.1519,-122.2536,108,America/Los_Angeles
-CYQF,Red Deer Regional,AB,52.1822,-113.8944,905,America/Edmonton
-MSN,Madison,WI,43.1406,-89.3453,261,America/Chicago
-INL,International Falls,MN,48.5595,-93.3956,350,America/Chicago
+CYBG,Bagotville,QC,48.3339,-70.9869,159,America/Montreal
 MCC,Sacramento McClellan,CA,38.6670,-121.4006,23,America/Los_Angeles
 SUX,Sioux City,IA,42.3917,-96.3795,336,America/Chicago
-CYXC,Cranbrook,BC,49.6122,-115.7819,939,America/Edmonton
 SHR,Sheridan Co.,WY,44.7700,-106.9700,1209,America/Denver
-CPR,Casper/Natrona Intl,WY,42.9080,-106.4644,1612,America/Denver
 HON,Huron,SD,44.3852,-98.2286,384,America/Chicago
+CYZV,Sept Iles,QC,50.2233,-66.2656,55,America/Montreal
 PHMK,Kaunakakai/Molokai,HI,21.1529,-157.0963,137,Pacific/Honolulu
-CYKA,Kamloops,BC,50.7022,-120.4419,346,America/Vancouver
 TJBQ,Aguadilla,PR,18.4949,-67.1294,72,America/Puerto_Rico
 BFF,Scottsbluff,NE,41.8740,-103.5956,1204,America/Denver
-SNA,Santa Ana/Jon-Wayne,CA,33.6757,-117.8682,16,America/Los_Angeles
-DLH,Duluth,MN,46.8421,-92.1936,435,America/Chicago
-CYZT,Port Hardy,BC,50.6803,-127.3661,22,America/Vancouver
 MCW,Mason City,IA,43.1544,-93.3261,370,America/Chicago
+CYYY,Mont-Joli,QC,48.6086,-68.2081,52,America/Montreal
 OTM,Ottumwa,IA,41.1008,-92.4446,258,America/Chicago
 SCK,Stockton Metro,CA,37.8942,-121.2383,8,America/Los_Angeles
 TJPS,Ponce,PR,18.0083,-66.5630,9,America/Puerto_Rico
-CYXT,Terrace,BC,54.4664,-128.5775,217,America/Vancouver
 PAYA,Yakutat,AK,59.5121,-139.6710,15,America/Yakutat
+CYGP,Gaspe,QC,48.7769,-64.4781,33,America/Montreal
 OLM,Olympia,WA,46.9733,-122.9033,61,America/Los_Angeles
-TJSJ,San Juan,PR,18.4325,-66.0108,3,America/Puerto_Rico
 SJT,San Angelo/Mathis,TX,31.3517,-100.4950,582,America/Chicago
-CYYD,Smithers,BC,54.8237,-127.1866,523,America/Vancouver
-TTPP,Port of Spain,Trinidad and Tobago,10.5933,-61.3483,12,America/Port_of_Spain
 SNS,Salinas,CA,36.6635,-121.6093,16,America/Los_Angeles
 TISX,Christiansted/St. Croix Island,VI,17.7000,-64.8047,13,America/St_Thomas
-BDL,Hartford/Bradley Intl,CT,41.9381,-72.6825,55,America/New_York
-CYQX,Gander Intl,NL,48.9457,-54.5757,151,America/St_Johns
+CYVP,Kuujjuaq,QC,58.0961,-68.4269,39,America/Montreal
 PAE,Everett/Paine Field,WA,47.9070,-122.2816,185,America/Los_Angeles
 MCN,Macon/Lewis Wilson,GA,32.6928,-83.6492,110,America/New_York
 PQI,Presque Isle,ME,46.6890,-68.0448,146,America/New_York
 VCT,Victoria Regional,TX,28.8614,-96.9303,36,America/Chicago
-CYDF,Deer Lake,NL,49.2109,-57.3975,22,America/St_Johns
-BGR,Bangor Intl,ME,44.8074,-68.8281,59,America/New_York
+CYGL,Radisson/La Grande,QC,53.6253,-77.7042,195,America/Montreal
 PRB,Paso Robles,CA,35.6694,-120.6291,251,America/Los_Angeles
 FAT,Fresno Air Terminal,CA,36.7800,-119.7194,100,America/Los_Angeles
 DHN,Dothan Municipal,AL,31.3200,-85.4500,122,America/Chicago
-CYQY,Sydney,NS,46.1614,-60.0478,62,America/Glace_Bay
 RDM,Redmond,OR,44.2539,-121.1500,938,America/Los_Angeles
+CYPH,Inukjuak,QC,58.4719,-78.0769,25,America/Montreal
 GLH,Greenville Municipal,MS,33.4829,-90.9856,40,America/Chicago
 HRL,Harlingen Intl,TX,26.2285,-97.6544,11,America/Chicago
 IWA,Phoenix/Mesa Gateway,AZ,33.3078,-111.6555,422,America/Phoenix
-CYYG,Charlottetown,PE,46.2886,-63.1286,54,America/Halifax
 MEI,Meridian/Key Field,MS,32.3347,-88.7511,94,America/Chicago
-PACD,Cold Bay,AK,55.2207,-162.7323,24,America/Nome
-CAE,Columbia Metro,SC,33.9419,-81.1181,69,America/New_York
+CYRT,Rankin Inlet,NU,62.8114,-92.1158,32,America/Rankin_Inlet
 LCH,Lake Charles,LA,30.1255,-93.2277,5,America/Chicago
-CYSJ,Saint John,NB,45.3181,-65.8856,109,America/Moncton
 ILM,Wilmington Intl,NC,34.2700,-77.9000,10,America/New_York
 PACV,Cordova/Mile 13,AK,60.4889,-145.4511,13,America/Anchorage
 HUL,Houlton Intl,ME,46.1231,-67.7921,150,America/New_York
+CYBK,Baker Lake,NU,64.2989,-96.0778,18,America/Rankin_Inlet
 BFM,Mobile Downtown,AL,30.6268,-88.0681,8,America/Chicago
-CYGK,Kingston,ON,44.2253,-76.5969,93,America/Toronto
 RME,Griffiss AFB/Rome,NY,43.2239,-75.3953,144,America/New_York
 ROW,Roswell/Industrial,NM,33.3000,-104.5300,1118,America/Denver
-BHM,Birmingham Municipal,AL,33.5655,-86.7449,192,America/Chicago
 ENV,Wendover,UT,40.7187,-114.0309,1292,America/Denver
-CYUY,Rouyn-Noranda,QC,48.2061,-78.8356,301,America/Montreal
+CYCB,Cambridge Bay,NU,69.1081,-105.1383,27,America/Cambridge_Bay
 LAL,Lakeland Regional,FL,27.9889,-82.0186,43,America/New_York
 LCK,Columbus/Rickenbacker,OH,39.8138,-82.9278,227,America/New_York
 SWF,Newburgh/Stewart,NY,41.5041,-74.1048,150,America/New_York
 MQY,Smyrna,TN,36.0090,-86.5201,166,America/Chicago
-CYBG,Bagotville,QC,48.3339,-70.9869,159,America/Montreal
-COS,Colorado Springs,CO,38.8058,-104.7008,1881,America/Denver
-JAN,Jackson/Thompson,MS,32.3200,-90.0800,101,America/Chicago
-NEW,New Orleans/Lakefro,LA,30.0424,-90.0282,3,America/Chicago
+CYRB,Resolute Bay,NU,74.7167,-94.9667,67,America/Resolute
+NEW,New Orleans/Lakefront,LA,30.0424,-90.0282,3,America/Chicago
 GMU,Greenville/Downtown,SC,34.8419,-82.3490,304,America/New_York
-CYZV,Sept Iles,QC,50.2233,-66.2656,55,America/Montreal
-CNM,Carlsbad/Cavern Cty,NM,32.3375,-104.2633,1004,America/Denver
+CNM,Carlsbad/Cavern City,NM,32.3375,-104.2633,1004,America/Denver
 PEQ,Pecos,TX,31.3800,-103.5100,796,America/Chicago
 PAGA,Galena,AK,64.7362,-156.9374,46,America/Anchorage
-FOE,Topeka,KS,38.9509,-95.6636,329,America/Chicago
-CYYY,Mont-Joli,QC,48.6086,-68.2081,52,America/Montreal
+FOE,Topeka Regional/Forbes,KS,38.9509,-95.6636,329,America/Chicago
 BTL,Battle Creek,MI,42.3073,-85.2515,290,America/Detroit
 LNK,Lincoln,NE,40.8312,-96.7633,352,America/Chicago
 PUB,Pueblo Memorial,CO,38.2900,-104.4983,1439,America/Denver
 TPH,Tonopah,NV,38.0505,-117.0904,1654,America/Los_Angeles
-CYGP,Gaspe,QC,48.7769,-64.4781,33,America/Montreal
 DMN,Deming Municipal,NM,32.2623,-107.7206,1313,America/Denver
 DHT,Dalhart Municipal,TX,36.0226,-102.5473,1216,America/Chicago
 HOB,Hobbs/Lea Co.,NM,32.6875,-103.2170,1115,America/Denver
-MYR,Myrtle Beach,SC,33.6800,-78.9300,8,America/New_York
-CYVP,Kuujjuaq,QC,58.0961,-68.4269,60,America/Montreal
 BHB,Bar Harbor,ME,44.4496,-68.3613,24,America/New_York
 SLN,Salina,KS,38.7910,-97.6522,388,America/Chicago
 AIA,Alliance,NE,42.0572,-102.8000,1196,America/Denver
 CTB,Cut Bank,MT,48.6084,-112.3761,1175,America/Denver
-CYGL,Radisson/La Grande,QC,53.6253,-77.7042,195,America/Montreal
 BDR,Bridgeport/Sikorsky,CT,41.1583,-73.1289,5,America/New_York
 GGW,Glasgow Intl,MT,48.2138,-106.6214,700,America/Denver
 VNY,Van Nuys,CA,34.2097,-118.4892,244,America/Los_Angeles
-ONT,Ontario Intl,CA,34.0560,-117.6012,287,America/Los_Angeles
-CYPH,Inukjuak,QC,58.4719,-78.0769,3,America/Montreal
 LRD,Laredo Intl,TX,27.5438,-99.4615,155,America/Chicago
-RNO,Reno/Tahoe,NV,39.4839,-119.7711,1345,America/Los_Angeles
 SBD,San Bernardino,CA,34.0954,-117.2349,353,America/Los_Angeles
 BIH,Bishop,CA,37.3731,-118.3636,1263,America/Los_Angeles
-CYRT,Rankin Inlet,NU,62.8114,-92.1158,32,America/Rankin_Inlet
 GON,Groton/New London,CT,41.3300,-72.0500,3,America/New_York
 GCK,Garden City,KS,37.9275,-100.7244,881,America/Chicago
 RSL,Russell,KS,38.8721,-98.8118,568,America/Chicago
 BED,Hanscom Field/Bedford,MA,42.4699,-71.2890,41,America/New_York
-CYBK,Baker Lake,NU,64.2989,-96.0778,18,America/Rankin_Inlet
 GWO,Greenwood/Leflore,MS,33.4943,-90.0847,47,America/Chicago
 EAR,Kearney Municipal,NE,40.7270,-99.0068,650,America/Chicago
 STS,Santa Rosa,CA,38.5037,-122.8110,31,America/Los_Angeles
 PHTO,Hilo/Lyman Field,HI,19.7203,-155.0485,11,Pacific/Honolulu
-CYCB,Cambridge Bay,NU,69.1081,-105.1383,27,America/Cambridge_Bay
 DAB,Daytona Beach Regional,FL,29.1799,-81.0581,11,America/New_York
 PSP,Palm Springs Regional,CA,33.8297,-116.5067,141,America/Los_Angeles
-BUR,Burbank/Glendale,CA,34.2007,-118.3587,236,America/Los_Angeles
 PATA,Tanana/Calhoun Memorial,AK,65.1730,-152.1060,68,America/Anchorage
-CYRB,Resolute Bay,NU,74.7167,-94.9667,67,America/Resolute
 PAUN,Unalakleet,AK,63.8885,-160.7991,6,America/Anchorage
 RDG,Reading/Spaatz Field,PA,40.3785,-75.9652,105,America/New_York
-MWH,Moses Lake/Grant CO,WA,47.2086,-119.3191,361,America/Los_Angeles
+MWH,Moses Lake/Grant Co.,WA,47.2086,-119.3191,361,America/Los_Angeles
 LBL,Liberal Municipal,KS,37.0442,-100.9599,879,America/Chicago
-MMMX,Mexico City,Mexico,19.4363,-99.0721,2238,America/Mexico_City
-PAJN,Juneau Intl,AK,58.3550,-134.5763,7,America/Juneau
 TRM,Palm Springs/Thermal,CA,33.6267,-116.1597,-37,America/Los_Angeles
 GBD,Great Bend,KS,38.3443,-98.8592,575,America/Chicago
 ILN,Wilmington,OH,39.4203,-83.8217,322,America/New_York
-MMGL,Guadalajara,Mexico,20.5218,-103.3112,1528,America/Mexico_City
 AEX,Alexandria Intl/England AFB,LA,31.3347,-92.5586,27,America/Chicago
 PAGY,Skagway,AK,59.4538,-135.3277,11,America/Juneau
 GNV,Gainesville Regional,FL,29.6917,-82.2760,46,America/New_York
+MMTM,Tampico,Mexico,22.2965,-97.8659,24,America/Monterrey
 PASN,Saint Paul Island,AK,57.1553,-170.2222,9,America/Nome
-MMMY,Monterrey,Mexico,25.7785,-100.1069,387,America/Monterrey
 LEE,Leesburg Municipal,FL,28.8200,-81.8100,24,America/New_York
 APF,Naples Municipal,FL,26.1525,-81.7753,3,America/New_York
 PGD,Punta Gorda,FL,26.9172,-81.9914,8,America/New_York
 ISM,Kissimmee Municipal/Orlando,FL,28.2900,-81.4400,25,America/New_York
-MMUN,Cancun,Mexico,21.0458,-86.8747,10,America/Cancun
 PIR,Pierre,SD,44.3827,-100.2860,522,America/Chicago
 STJ,St. Joseph,MO,39.7719,-94.9097,247,America/Chicago
 BPT,Beaumont/Port Arthur,TX,29.9521,-94.0261,5,America/Chicago
+MMAA,Acapulco,Mexico,16.7571,-99.7540,5,America/Mexico_City
 OXR,Oxnard,CA,34.2008,-119.2072,13,America/Los_Angeles
-MMTJ,Tijuana,Mexico,32.5411,-116.9702,152,America/Tijuana
 RDD,Redding Municipal,CA,40.5090,-122.2934,153,America/Los_Angeles
-ALB,Albany County,NY,42.7576,-73.8036,89,America/New_York
-CHS,Charleston,SC,32.8986,-80.0405,10,America/New_York
-PABE,Bethel,AK,60.7858,-161.8264,46,America/Anchorage
-MMHO,Hermosillo,Mexico,29.0905,-111.0505,184,America/Hermosillo
 PABT,Bettles Field,AK,66.9165,-151.5189,199,America/Anchorage
-PADQ,Kodiak,AK,57.7500,-152.4939,34,America/Anchorage
 PAGK,Gulkana,AK,62.1602,-145.4570,481,America/Anchorage
 PAOR,Northway,AK,62.9614,-141.9292,525,America/Anchorage
-MMMZ,Mazatlan,Mexico,23.1614,-106.2661,10,America/Mazatlan
 PAOT,Kotzebue/Wien,AK,66.8857,-162.6068,1,America/Nome
 HUT,Hutchinson,KS,38.0655,-97.8606,470,America/Chicago
 HUM,Houma-Terrebonne,LA,29.5665,-90.6604,3,America/Chicago
-IXD,Olathe,KS,38.8309,-94.8903,343,America/Chicago
-MMPR,Puerto Vallarta,Mexico,20.6801,-105.2542,6,America/Mexico_City
+IXD,Olathe/New Century,KS,38.8309,-94.8903,343,America/Chicago
 MRY,Monterey Peninsula,CA,36.5904,-121.8488,78,America/Los_Angeles
-PHOG,Kahului,HI,20.8889,-156.4344,14,Pacific/Honolulu
-PMDY,Midway/Sand Island,Midway Atoll,28.2082,-177.3756,8,Pacific/Midway
+PMDY,Sand Island,Midway Atoll,28.2082,-177.3756,8,Pacific/Midway
 PSC,Pasco/Tri-Cities,WA,46.2647,-119.1190,124,America/Los_Angeles
-MMSD,San Jose Del Cabo,Mexico,23.1518,-109.7210,109,America/Mazatlan
+MMTO,Toluca,Mexico,19.3371,-99.5660,2576,America/Mexico_City
 SFB,Sanford/Orlando,FL,28.7797,-81.2436,17,America/New_York
-GSO,Greensboro/Piedmont,NC,36.0975,-79.9436,270,America/New_York
-FLL,Fort Lauderdale/Hollywood,FL,26.0787,-80.1622,1,America/New_York
 PADU,Unalaska/Dutch Harbor,AK,53.9001,-166.5435,4,America/Nome
-MMCU,Chihuahua,Mexico,28.7029,-105.9646,1372,America/Chihuahua
 LND,Lander/Hunt Field,WY,42.8152,-108.7298,1694,America/Denver
 TXK,Texarkana Regional/Webb,AR,33.4537,-93.9910,119,America/Chicago
 HRO,Harrison/Boone Co.,AR,36.2615,-93.1547,416,America/Chicago
 LVS,Las Vegas Municipal,NM,35.6542,-105.1424,2095,America/Denver
-MMTM,Tampico,Mexico,22.2965,-97.8659,24,America/Monterrey
 PNC,Ponca City Municipal,OK,36.7300,-97.1000,307,America/Chicago
 SAF,Santa Fe Co. Municipal,NM,35.6171,-106.0894,1934,America/Denver
 TCC,Tucumcari Municipal,NM,35.1828,-103.6032,1239,America/Denver
 DRT,Del Rio Intl,TX,29.3742,-100.9272,307,America/Chicago
-MMMD,Merida,Mexico,20.9370,-89.6577,10,America/Merida
 LWS,Lewiston,ID,46.3745,-117.0154,438,America/Los_Angeles
 TEB,Teterboro,NJ,40.8590,-74.0562,3,America/New_York
+MMLO,Leon/Silao/Del Bajio,Mexico,20.9935,-101.4809,1819,America/Mexico_City
 ACY,Atlantic City Intl,NJ,39.4576,-74.5772,20,America/New_York
-BRO,Brownsville Intl,TX,25.9146,-97.4231,6,America/Chicago
-MMAA,Acapulco,Mexico,16.7571,-99.7540,5,America/Mexico_City
 FSM,Fort Smith Municipal,AR,35.3366,-94.3674,141,America/Chicago
 GGG,Longview/Gregg Co.,TX,32.3840,-94.7115,124,America/Chicago
 EAU,Eau Claire,WI,44.8658,-91.4843,270,America/Chicago
+MMZH,Ixtapa/Zihuatanejo,Mexico,17.6016,-101.4605,6,America/Mexico_City
 LRU,Las Cruces Intl,NM,32.2894,-106.9220,1358,America/Denver
-MMOX,Oaxaca,Mexico,16.9999,-96.7266,1521,America/Mexico_City
 ACK,Nantucket Memorial,MA,41.2531,-70.0603,15,America/New_York
-AGS,Augusta/Bush Field,GA,33.3699,-81.9645,45,America/New_York
-BTV,Burlington Intl,VT,44.4700,-73.1500,104,America/New_York
 CAR,Caribou Municipal,ME,46.8700,-68.0200,190,America/New_York
-MMVR,Veracruz,Mexico,19.1459,-96.1873,16,America/Mexico_City
 CMX,Hancock,MI,47.1684,-88.4891,326,America/Detroit
+MMCZ,Cozumel,Mexico,20.5224,-86.9256,5,America/Cancun
 CSG,Columbus Metro,GA,32.5161,-84.9422,121,America/New_York
 FLO,Florence Regional,SC,34.1854,-79.7239,45,America/New_York
 INT,Winston-Salem/Smith,NC,36.1337,-80.2220,296,America/New_York
-MMTO,Toluca,Mexico,19.3371,-99.5660,2576,America/Mexico_City
 LYH,Lynchburg/P. Glenn,VA,37.3208,-79.2067,286,America/New_York
+MMTP,Tapachula,Mexico,14.7943,-92.3700,29,America/Mexico_City
 MHT,Manchester Airpark,NH,42.9328,-71.4357,71,America/New_York
 MKG,Muskegon,MI,43.1711,-86.2367,191,America/Detroit
 PLN,Pellston,MI,45.5709,-84.7967,217,America/Detroit
-MMTC,Torreon,Mexico,25.5683,-103.4110,1124,America/Monterrey
-SAV,Savannah/Hilton Head,GA,32.1314,-81.2023,9,America/New_York
 VLD,Valdosta Regional,GA,30.7825,-83.2767,62,America/New_York
-YIP,Detroit/Willow,MI,42.2379,-83.5304,215,America/Detroit
+MMTG,Tuxtla Gutierrez,Mexico,16.5636,-93.0225,457,America/Mexico_City
+YIP,Detroit/Willow Run,MI,42.2379,-83.5304,215,America/Detroit
 YNG,Youngstown/Warren,OH,41.2544,-80.6739,360,America/New_York
-MMLP,La Paz,Mexico,24.0727,-110.3625,21,America/Mazatlan
 ABY,Albany Municipal,GA,31.5355,-84.1945,59,America/New_York
 ALS,Alamosa Municipal,CO,37.4389,-105.8614,2299,America/Denver
+MMVA,Villahermosa,Mexico,17.9970,-92.8174,13,America/Mexico_City
 ANB,Anniston,AL,33.5904,-85.8479,182,America/Chicago
 ATY,Watertown,SD,44.9140,-97.1547,526,America/Chicago
-MMLO,Leon/Silao/Del Bajio,Mexico,20.9935,-101.4809,1819,America/Mexico_City
-AVL,Asheville Municipal,NC,35.4319,-82.5375,661,America/New_York
-BGM,Binghamton/Broome,NY,42.2086,-75.9797,497,America/New_York
 BKE,Baker City,OR,44.8374,-117.8091,1027,America/Los_Angeles
 BWG,Bowling Green,KY,36.9645,-86.4197,167,America/Chicago
-MMZH,Ixtapa/Zihuatanejo,Mexico,17.6016,-101.4605,6,America/Mexico_City
+MMAS,Aguascalientes,Mexico,21.7056,-102.3180,1863,America/Mexico_City
 BZN,Bozeman/Gallatin,MT,45.7881,-111.1608,1364,America/Denver
 CDR,Chadron,NE,42.8376,-103.0954,999,America/Denver
 COE,Coeur d'Alene,ID,47.7743,-116.8196,707,America/Los_Angeles
 CON,Concord Municipal,NH,43.1953,-71.5011,105,America/New_York
-MMCZ,Cozumel,Mexico,20.5224,-86.9256,5,America/Cancun
+MMSP,San Luis Potosi,Mexico,22.2543,-100.9310,1839,America/Mexico_City
 DLS,The Dalles Municipal,WA,45.6186,-121.1673,74,America/Los_Angeles
 DVL,Devils Lake,ND,48.1146,-98.9083,443,America/Chicago
 EGE,Eagle Co. Regional,CO,39.6426,-106.9177,1993,America/Denver
 EKN,Elkins/Randolph Field,WV,38.8853,-79.8528,609,America/New_York
-MMTP,Tapachula,Mexico,14.7943,-92.3700,29,America/Mexico_City
+MMQT,Queretaro,Mexico,20.6173,-100.1860,1919,America/Mexico_City
 EUG,Eugene/Mahlon Sweet,OR,44.1246,-123.2120,114,America/Los_Angeles
 FLG,Flagstaff/Pulliam,AZ,35.1403,-111.6722,2137,America/Phoenix
 GFK,Grand Forks,ND,47.9492,-97.1761,257,America/Chicago
-GJT,Grand Junction,CO,39.1342,-108.5400,1475,America/Denver
-MMTG,Tuxtla Gutierrez,Mexico,16.5636,-93.0225,457,America/Mexico_City
 GLD,Goodland,KS,39.3672,-101.6933,1111,America/Denver
-GTF,Great Falls Intl,MT,47.4733,-111.3822,1115,America/Denver
+MMPB,Puebla,Mexico,19.1581,-98.3714,2244,America/Mexico_City
 ILG,Wilmington,DE,39.6728,-75.6008,24,America/New_York
 JLN,Joplin,MO,37.1522,-94.4952,293,America/Chicago
-MMVA,Villahermosa,Mexico,17.9970,-92.8174,13,America/Mexico_City
 LAN,Lansing,MI,42.7800,-84.5800,264,America/Detroit
-LMT,Klamath Falls/Kings,OR,42.1469,-121.7242,1247,America/Los_Angeles
+LMT,Klamath Falls/Kingsley Field,OR,42.1469,-121.7242,1247,America/Los_Angeles
 LVM,Livingston/Mission,MT,45.7000,-110.4500,1419,America/Denver
 MGM,Montgomery/Dannelly,AL,32.3006,-86.3940,62,America/Chicago
-MMAS,Aguascalientes,Mexico,21.7056,-102.3180,1863,America/Mexico_City
 MLS,Miles City,MT,46.4280,-105.8863,801,America/Denver
-MOB,Mobile/Bates Field,AL,30.6883,-88.2456,67,America/Chicago
-MSO,Missoula/Bell Field,MT,46.9208,-114.0925,972,America/Denver
 OFK,Norfolk,NE,41.9855,-97.4351,468,America/Chicago
-MMSP,San Luis Potosi,Mexico,22.2543,-100.9310,1839,America/Mexico_City
+MUCU,Santiago De Cuba,Cuba,19.9698,-75.8354,76,America/Havana
 OGD,Ogden-Hinckley Municipal,UT,41.1957,-112.0129,1362,America/Denver
 ONO,Ontario Municipal,OR,44.0206,-117.0128,668,America/Boise
 PSF,Pittsfield Municipal,MA,42.4272,-73.2892,364,America/New_York
 PSM,Portsmouth/Pease,NH,43.0779,-70.8233,31,America/New_York
-MMQT,Queretaro,Mexico,20.6173,-100.1860,1919,America/Mexico_City
-PVD,Providence/Green,RI,41.7219,-71.4325,19,America/New_York
-PWM,Portland Intl Jet,ME,43.6424,-70.3044,19,America/New_York
-ROA,Roanoke Municipal,VA,37.3172,-79.9737,345,America/New_York
+MUVR,Varadero,Cuba,23.0167,-81.4333,65,America/Havana
 RST,Rochester,MN,43.9041,-92.4916,403,America/Chicago
-MMPB,Puebla,Mexico,19.1581,-98.3714,2244,America/Mexico_City
 SGF,Springfield,MO,37.2397,-93.3897,390,America/Chicago
 SMX,Santa Maria Public,CA,34.9000,-120.4500,73,America/Los_Angeles
 STC,St. Cloud,MN,45.5433,-94.0513,314,America/Chicago
-TOP,Topeka,KS,39.0700,-95.6200,270,America/Chicago
-MUHA,Havana,Cuba,22.9891,-82.4091,64,America/Havana
+MUCM,Camaguey,Cuba,21.4203,-77.8475,122,America/Havana
+TOP,Topeka/Billard,KS,39.0700,-95.6200,270,America/Chicago
 TTD,Portland/Troutdale,OR,45.5510,-122.4098,-0,America/Los_Angeles
 SSF,San Antonio/Stinson,TX,29.3370,-98.4711,176,America/Chicago
 SNY,Sidney,NE,41.1014,-102.9847,1304,America/Denver
+MUHG,Holguin,Cuba,20.7856,-76.3151,106,America/Havana
 CAK,Akron/Canton,OH,40.9161,-81.4422,374,America/New_York
-MUCU,Santiago De Cuba,Cuba,19.9698,-75.8354,76,America/Havana
 HKS,Jackson/Hawkins Field,MS,32.3348,-90.2225,104,America/Chicago
 JCT,Junction/Kimble County,TX,30.5108,-99.7664,522,America/Chicago
 MKL,Jackson/McKellar,TN,35.5931,-88.9167,132,America/Chicago
 PAEN,Kenai Municipal,AK,60.5797,-151.2391,29,America/Anchorage
-MUVR,Varadero,Cuba,23.0167,-81.4333,65,America/Havana
 PAHN,Haines,AK,59.2429,-135.5117,7,America/Juneau
 PAHO,Homer Municipal,AK,59.6456,-151.4766,22,America/Anchorage
 PAIL,Iliamna,AK,59.7492,-154.9092,49,America/Anchorage
-PAKT,Ketchikan Intl,AK,55.3567,-131.7117,29,America/Juneau
-MUCM,Camaguey,Cuba,21.4203,-77.8475,122,America/Havana
 PAPG,Petersburg,AK,56.7999,-132.9501,26,America/Juneau
 PATK,Talkeetna,AK,62.3200,-150.0950,109,America/Anchorage
 PKB,Parkersburg,WV,39.3395,-81.4438,245,America/New_York
 PAMC,McGrath,AK,62.9528,-155.6070,103,America/Anchorage
-MUHG,Holguin,Cuba,20.7856,-76.3151,106,America/Havana
+MDST,Santiago,Dominican Republic,19.4059,-70.6039,173,America/Santo_Domingo
 HQM,Hoquiam/Bowerman,WA,46.9712,-123.9366,4,America/Los_Angeles
 LFK,Lufkin/Angelina Co.,TX,31.2340,-94.7500,88,America/Chicago
 JST,Johnstown/Cambria,PA,40.3161,-78.8339,696,America/New_York
 PBF,Pine Bluff/Grider,AR,34.1750,-91.9347,63,America/Chicago
-MDSD,Santo Domingo,Dominican Republic,18.4297,-69.6689,18,America/Santo_Domingo
+MDPP,Puerto Plata,Dominican Republic,19.7500,-70.5500,5,America/Santo_Domingo
 BAM,Battle Mountain,NV,40.5990,-116.8743,1382,America/Los_Angeles
 BCE,Bryce Canyon,UT,37.7064,-112.1456,2312,America/Denver
 PMD,Palmdale,CA,34.6294,-118.0845,774,America/Los_Angeles
 FNT,Flint,MI,42.9667,-83.7494,233,America/Detroit
-MDPC,Punta Cana,Dominican Republic,18.5674,-68.3634,12,America/Santo_Domingo
 LAF,Lafayette,IN,40.4148,-86.9333,182,America/Indiana/Indianapolis
 MBS,Saginaw,MI,43.5300,-84.0800,202,America/Detroit
 ZZV,Zanesville,OH,39.9445,-81.8921,268,America/New_York
 DIK,Dickinson,ND,46.7973,-102.8019,789,America/Denver
-MDST,Santiago,Dominican Republic,19.4059,-70.6039,173,America/Santo_Domingo
+MKJS,Montego Bay,Jamaica,18.5040,-77.9125,0,America/Jamaica
 JMS,Jamestown,ND,46.9300,-98.6800,457,America/Chicago
 MCB,McComb/Lewis Field,MS,31.1800,-90.4700,126,America/Chicago
 MFD,Mansfield,OH,40.8200,-82.5200,395,America/New_York
 MOT,Minot Intl,ND,48.2594,-101.2803,523,America/Chicago
-MDPP,Puerto Plata,Dominican Republic,19.7500,-70.5500,5,America/Santo_Domingo
 MSL,Muscle Shoals Regional,AL,34.7439,-87.5996,168,America/Chicago
 TVC,Traverse City,MI,44.7416,-85.5824,190,America/Detroit
 UIN,Quincy,IL,39.9428,-91.1946,234,America/Chicago
-AND,Anderson CO,SC,34.4946,-82.7094,238,America/New_York
-MKJP,Kingston,Jamaica,17.9357,-76.7875,3,America/Jamaica
+AND,Anderson Co.,SC,34.4946,-82.7094,238,America/New_York
 AUG,Augusta State,ME,44.3200,-69.8000,107,America/New_York
 BAF,Westfield/Barnes,MA,42.1578,-72.7161,83,America/New_York
 CRE,North Myrtle Beach,SC,33.8118,-78.7239,10,America/New_York
 ECG,Elizabeth City,NC,36.2577,-76.1716,2,America/New_York
-MKJS,Montego Bay,Jamaica,18.5040,-77.9125,0,America/Jamaica
-EWN,New Bern/Craven CO,NC,35.0675,-77.0472,6,America/New_York
+MYGF,Freeport,Bahamas,26.5587,-78.6955,2,America/Nassau
+EWN,New Bern/Craven Co.,NC,35.0675,-77.0472,6,America/New_York
 HKY,Hickory Regional,NC,35.7411,-81.3895,362,America/New_York
 HPN,White Plains,NY,41.0669,-73.7075,134,America/New_York
 LBT,Lumberton,NC,34.6100,-79.0600,38,America/New_York
-MWCR,Georgetown,Cayman Islands,19.2944,-81.3631,3,America/Cayman
+MBPV,Providenciales,Turks and Caicos,21.7736,-72.2659,5,America/Grand_Turk
 LEB,Lebanon Municipal,NH,43.6261,-72.3042,182,America/New_York
 MRB,Martinsburg Regional,WV,39.4019,-77.9847,170,America/New_York
 PAGS,Gustavus,AK,58.4253,-135.7074,9,America/Juneau
-PNE,Philadelphia Ne,PA,40.0789,-75.0134,37,America/New_York
-MYNN,Nassau,Bahamas,25.0390,-77.4662,3,America/Nassau
+PNE,Philadelphia/Northeast,PA,40.0789,-75.0134,37,America/New_York
 POU,Poughkeepsie,NY,41.6266,-73.8842,51,America/New_York
 SBY,Salisbury Regional,MD,38.3405,-75.5103,16,America/New_York
 ALO,Waterloo,IA,42.5544,-92.4013,268,America/Chicago
 FMN,Farmington Regional,NM,36.7436,-108.2292,1677,America/Denver
-MYGF,Freeport,Bahamas,26.5587,-78.6955,2,America/Nassau
 MIV,Millville Municipal,NJ,39.3661,-75.0783,25,America/New_York
 ORH,Worcester,MA,42.2673,-71.8757,308,America/New_York
 PHJR,Kapolei/Kalaeloa,HI,21.3073,-158.0703,10,Pacific/Honolulu
 TCL,Tuscaloosa Municipal,AL,33.2119,-87.6161,52,America/Chicago
-MBPV,Providenciales,Turks and Caicos,21.7736,-72.2659,5,America/Grand_Turk
 AOO,Altoona/Blair Co.,PA,40.2964,-78.3200,458,America/New_York
 DAN,Danville Regional,VA,36.5729,-79.3361,174,America/New_York
 GFL,Glens Falls/Warren,NY,43.3412,-73.6103,100,America/New_York
 HLG,Wheeling/Ohio Co.,WV,40.1750,-80.6463,365,America/New_York
-TXKF,Bermuda,Bermuda,32.3640,-64.6787,4,Atlantic/Bermuda
 MGW,Morgantown/Hart Field,WV,39.6429,-79.9163,380,America/New_York
 MPV,Barre-Montpelier,VT,44.2035,-72.5623,355,America/New_York
 MSS,Massena/Richards,NY,44.9334,-74.8480,61,America/New_York
 AST,Astoria/Clatsop,OR,46.1569,-123.8825,7,America/Los_Angeles
-MGGT,Guatemala City,Guatemala,14.5833,-90.5275,1509,America/Guatemala
+MHLM,San Pedro Sula,Honduras,15.4503,-87.9295,26,America/Tegucigalpa
 ART,Watertown Intl,NY,43.9888,-76.0262,99,America/New_York
 OTH,North Bend,OR,43.4195,-124.2437,2,America/Los_Angeles
 ELD,El Dorado/Goodwin,AR,33.2210,-92.8133,77,America/Chicago
 FYV,Fayetteville/Drake,AR,36.0051,-94.1701,381,America/Chicago
-MSLP,San Salvador,El Salvador,13.4358,-89.0661,25,America/El_Salvador
-ONP,Newport Municip,OR,44.5804,-124.0579,48,America/Los_Angeles
-GRB,Green Bay,WI,44.4794,-88.1367,208,America/Chicago
+ONP,Newport Municipal,OR,44.5804,-124.0579,48,America/Los_Angeles
 PAH,Paducah/Barkley,KY,37.0563,-88.7744,120,America/Chicago
 UKI,Ukiah,CA,39.1258,-123.2008,185,America/Los_Angeles
-MHTG,Tegucigalpa,Honduras,14.0594,-87.2162,1004,America/Tegucigalpa
 WMC,Winnemucca Municipal,NV,40.9019,-117.8072,1315,America/Los_Angeles
 COT,Cotulla Municipal,TX,28.4567,-99.2183,144,America/Chicago
 CEC,Crescent City,CA,41.7837,-124.2380,20,America/Los_Angeles
 RWF,Redwood Falls,MN,44.5469,-95.0820,311,America/Chicago
-MHLM,San Pedro Sula,Honduras,15.4503,-87.9295,26,America/Tegucigalpa
 AUW,Wausau,WI,44.9262,-89.6266,365,America/Chicago
 ACV,Arcata/Eureka,CA,40.9781,-124.1086,66,America/Los_Angeles
 SAW,Marquette/Sawyer,MI,46.3536,-87.3954,372,America/Detroit
-PHLI,Lihue,HI,21.9785,-159.3394,36,Pacific/Honolulu
-MNMG,Managua,Nicaragua,12.1415,-86.1682,59,America/Managua
 TCS,Truth Or Consequences,NM,33.2367,-107.2681,1481,America/Denver
-RAP,Rapid City,SD,44.0453,-103.0574,965,America/Denver
-SJC,San Jose Intl,CA,37.3594,-121.9244,17,America/Los_Angeles
 DBQ,Dubuque,IA,42.3984,-90.7091,329,America/Chicago
-MZBZ,Belize City,Belize,17.5391,-88.3082,5,America/Belize
 RFD,Rockford,IL,42.1915,-89.0876,220,America/Chicago
 IAG,Niagara Falls Intl,NY,43.1073,-78.9462,180,America/New_York
 CMA,Camarillo,CA,34.2137,-119.0944,23,America/Los_Angeles
 OPF,Miami/Opa Locka,FL,25.9102,-80.2828,3,America/New_York
-TNCM,Philipsburg,Sint Maarten,18.0410,-63.1089,5,America/Anguilla
 TIST,Charlotte Amalie/St. Thomas,VI,18.3373,-64.9734,6,America/St_Thomas
 ELY,Ely/Yelland Field,NV,39.2950,-114.8453,1909,America/Los_Angeles
 CIU,Sault Ste Marie/Chippewa Intl,MI,46.2500,-84.4700,244,America/Detroit
-MLC,Mc Alester Regional,OK,34.8822,-95.7831,235,America/Chicago
-TNCA,Oranjestad,Aruba,12.5014,-70.0152,18,America/Aruba
+MLC,McAlester Regional,OK,34.8822,-95.7831,235,America/Chicago
 LOZ,London-Corbin,KY,37.0870,-84.0770,369,America/New_York
 ISO,Kinston/Stallings,NC,35.3300,-77.6100,29,America/New_York
 HUF,Terre Haute,IN,39.4515,-87.3076,179,America/Indiana/Indianapolis
 RWL,Rawlins Municipal,WY,41.8056,-107.1999,2077,America/Denver
-TNCC,Willemstad,Curacao,12.1889,-68.9598,11,America/Tortola
-TOL,Toledo,OH,41.5870,-83.8054,205,America/New_York
+TOL,Toledo Express,OH,41.5870,-83.8054,205,America/New_York
 AHN,Athens Municipal,GA,33.9486,-83.3264,247,America/New_York
 PBG,Plattsburgh AFB,NY,44.6382,-73.4624,47,America/New_York
 BFD,Bradford Regional,PA,41.8031,-78.6401,653,America/New_York
-TBPB,Bridgetown,Barbados,13.0746,-59.4925,56,America/Barbados
+TFFF,Fort-de-France,Martinique,14.5910,-61.0032,5,America/Martinique
 CSM,Burns Flat/Clinton-Sherman,OK,35.3398,-99.2005,586,America/Chicago
 HSV,Huntsville/Madison,AL,34.6439,-86.7861,196,America/Chicago
 APN,Alpena,MI,45.0717,-83.5644,210,America/Detroit
 ARA,New Iberia/Acadiana,LA,30.0292,-91.8845,7,America/Chicago
-TFFR,Pointe-a-Pitre,Guadeloupe,16.2639,-61.5164,11,America/Guadeloupe
+TAPA,Antigua/St John's,Antigua,17.1167,-61.7833,19,America/Antigua
 HVR,Havre,MT,48.5428,-109.7633,792,America/Denver
 CHO,Charlottesville,VA,38.1386,-78.4529,195,America/New_York
-HTS,Huntington/Tri-State,WV,38.3650,-82.5550,255,America/New_York
-GSP,Greenville/Spartanburg,SC,34.9061,-82.2125,294,America/New_York
-TFFF,Fort-de-France,Martinique,14.5910,-61.0032,5,America/Martinique
-IAD,Washington/Dulles,VA,38.9348,-77.4473,98,America/New_York
 BKW,Beckley Memorial,WV,37.7873,-81.1242,766,America/New_York
-GRR,Grand Rapids,MI,42.8821,-85.5230,240,America/Detroit
 FKL,Franklin,PA,41.3779,-79.8604,469,America/New_York
-TAPA,Antigua/St John's,Antigua,17.1167,-61.7833,19,America/Antigua
+TKPK,Basseterre,Saint Kitts and Nevis,17.3000,-62.6833,52,America/St_Kitts
 TOI,Troy Municipal,AL,31.8604,-86.0121,121,America/Chicago
 COU,Columbia,MO,38.8169,-92.2183,271,America/Chicago
 FMH,Falmouth/Otis ANGB,MA,41.6585,-70.5215,40,America/New_York
 MTN,Baltimore/Martin,MD,39.3257,-76.4138,7,America/New_York
-TKPK,Basseterre,Saint Kitts and Nevis,17.3000,-62.6833,52,America/St_Kitts
+TLPL,Vieux Fort/Hewanorra,Saint Lucia,13.7500,-60.9500,19,America/St_Lucia
 HIB,Hibbing,MN,47.3866,-92.8390,412,America/Chicago
 ADF,Arkadelphia,AR,34.0998,-93.0661,58,America/Chicago
 APC,Napa County,CA,38.2075,-122.2804,8,America/Los_Angeles
 ASE,Aspen/Sardy Field,CO,39.2232,-106.8689,2382,America/Denver
-TLPL,Vieux Fort/Hewanorra,Saint Lucia,13.7500,-60.9500,19,America/St_Lucia
+TGPY,Saint George's/Point Salines,Grenada,12.0043,-61.7862,7,America/Grenada
 AZO,Kalamazoo,MI,42.2347,-85.5519,272,America/Detroit
 BJI,Bemidji,MN,47.5094,-94.9337,420,America/Chicago
-BLF,Bluefield/Mercer CO,WV,37.2958,-81.2077,871,America/New_York
+BLF,Bluefield/Mercer Co.,WV,37.2958,-81.2077,871,America/New_York
 BMG,Bloomington,IN,39.1460,-86.6167,257,America/Indiana/Indianapolis
-TGPY,Saint George's/Point Salines,Grenada,12.0043,-61.7862,7,America/Grenada
+TDPD,Marigot/Dominica,Dominica,15.5333,-61.3000,22,America/Dominica
 BNO,Burns Municipal,OR,43.5950,-118.9564,1271,America/Los_Angeles
 BPI,Big Piney/Marbleton,WY,42.5851,-110.1111,2124,America/Denver
 BRD,Brainerd,MN,46.4047,-94.1308,372,America/Chicago
-BVO,Bartlesville/Philli,OK,36.7625,-96.0112,218,America/Chicago
-TDPD,Marigot/Dominica,Dominica,15.5333,-61.3000,22,America/Dominica
+BVO,Bartlesville/Phillips,OK,36.7625,-96.0112,218,America/Chicago
+BGSF,Kangerlussuaq/Sondrestrom,Greenland,67.0167,-50.7167,53,America/Godthab
 CGI,Cape Girardeau,MO,37.2253,-89.5708,102,America/Chicago
-CID,Cedar Rapids,IA,41.8829,-91.7246,265,America/Chicago
 CMI,Champaign/Urbana/Willard,IL,40.0324,-88.2755,227,America/Chicago
 CRQ,Carlsbad/Palomar,CA,33.1300,-117.2800,100,America/Los_Angeles
-BGSF,Kangerlussuaq/Sondrestrom,Greenland,67.0167,-50.7167,53,America/Godthab
 CWA,Mosinee/Central,WI,44.7776,-89.6668,389,America/Chicago
-DPA,Chicago/DuPage,IL,41.9078,-88.2486,231,America/Chicago
-DRO,Durango/la Plata CO,CO,37.1515,-107.7538,2038,America/Denver
-DUJ,DuBois,PA,41.1800,-78.9000,554,America/New_York
 BGGH,Nuuk/Godthaab,Greenland,64.1932,-51.6766,70,America/Godthab
+DPA,Chicago/DuPage,IL,41.9078,-88.2486,231,America/Chicago
+DRO,Durango/La Plata Co.,CO,37.1515,-107.7538,2038,America/Denver
+DUJ,DuBois,PA,41.1800,-78.9000,554,America/New_York
 EAT,Wenatchee/Pangborn,WA,47.3990,-120.2070,379,America/Los_Angeles
 EVW,Evanston/Burns Field,WY,41.2731,-111.0306,2183,America/Denver
 FAY,Fayetteville,NC,34.9912,-78.8803,56,America/New_York
@@ -651,7 +654,7 @@ ITH,Ithaca,NY,42.4910,-76.4584,335,America/New_York
 IWD,Ironwood,MI,46.5275,-90.1314,375,America/Menominee
 JBR,Jonesboro,AR,35.8357,-90.6442,79,America/Chicago
 JHW,Jamestown,NY,42.1534,-79.2580,525,America/New_York
-LWB,Lewisburg/Greenbrie,WV,37.8583,-80.3995,702,America/New_York
+LWB,Lewisburg/Greenbrier,WV,37.8583,-80.3995,702,America/New_York
 MCK,McCook,NE,40.2063,-100.5921,782,America/Chicago
 MFE,McAllen/Miller Intl,TX,26.1758,-98.2386,33,America/Chicago
 MHK,Manhattan,KS,39.1353,-96.6778,322,America/Chicago
@@ -664,17 +667,15 @@ PAAQ,Palmer Municipal,AK,61.5949,-149.0887,71,America/Anchorage
 PADL,Dillingham,AK,59.0447,-158.5055,29,America/Anchorage
 PASC,Deadhorse,AK,70.1947,-148.4652,17,America/Anchorage
 PAWG,Wrangell,AK,56.4843,-132.3698,13,America/Juneau
-PGV,Pitt-Greenville Aprt,NC,35.6352,-77.3853,8,America/New_York
+PGV,Pitt-Greenville,NC,35.6352,-77.3853,8,America/New_York
 PHF,Newport News,VA,37.1319,-76.4930,13,America/New_York
-PHKO,Kailua-Kona/Keahole,HI,19.7388,-156.0456,13,Pacific/Honolulu
 PHNY,Lanai City,HI,20.7856,-156.9514,399,Pacific/Honolulu
 PIE,St Petersburg-Clearwater,FL,27.9100,-82.6874,3,America/New_York
 PTK,Pontiac,MI,42.6655,-83.4201,299,America/Detroit
 PUW,Pullman/Moscow Regional,WA,46.7439,-117.1096,778,America/Los_Angeles
-PWT,Bremerton Ntnl,WA,47.4903,-122.7648,147,America/Los_Angeles
+PWT,Bremerton National,WA,47.4903,-122.7648,147,America/Los_Angeles
 RHI,Rhinelander,WI,45.6312,-89.4675,485,America/Chicago
 RIW,Riverton,WY,43.0642,-108.4598,1688,America/Denver
-SMF,Sacramento Metro,CA,38.6954,-121.5908,7,America/Los_Angeles
 SMO,Santa Monica Municipal,CA,34.0210,-118.4471,53,America/Los_Angeles
 SRQ,Sarasota-Bradenton,FL,27.4014,-82.5586,9,America/New_York
 SUS,St. Louis/Spirit,MO,38.6572,-90.6558,141,America/Chicago
@@ -693,13 +694,13 @@ HDN,Hayden/Yampa,CO,40.4800,-107.2200,2012,America/Denver
 JVL,Janesville/Rock,WI,42.6202,-89.0416,246,America/Chicago
 MVN,Mount Vernon,IL,38.3233,-88.8583,146,America/Chicago
 PVW,Plainview,TX,34.1681,-101.7173,1028,America/Chicago
-SLK,Saranac Lake/Adiron,NY,44.3853,-74.2062,507,America/New_York
+SLK,Saranac Lake/Adirondack,NY,44.3853,-74.2062,507,America/New_York
 SUN,Hailey/Friedman Memorial,ID,43.4969,-114.2923,1606,America/Boise
 TUP,Tupelo,MS,34.2622,-88.7713,103,America/Chicago
 VEL,Vernal,UT,40.4409,-109.5099,1608,America/Denver
 HEZ,Natchez/Hardy,MS,31.6137,-91.2973,83,America/Chicago
 JKL,Jackson/J. Carroll,KY,37.5914,-83.3144,421,America/New_York
-LBE,Latrobe/Westmorland,PA,40.2759,-79.4048,361,America/New_York
+LBE,Latrobe/Westmoreland,PA,40.2759,-79.4048,361,America/New_York
 RUT,Rutland State,VT,43.5300,-72.9500,240,America/New_York
 SWO,Stillwater Municipal,OK,36.1612,-97.0857,300,America/Chicago
 SDY,Sidney-Richland,MT,47.7069,-104.1926,605,America/Denver
@@ -733,20 +734,19 @@ PVU,Provo Municipal,UT,40.2192,-111.7234,1369,America/Denver
 UNV,State College,PA,40.8500,-77.8500,378,America/New_York
 SGU,St George,UT,37.0364,-113.5103,875,America/Denver
 HYS,Hays Municipal,KS,38.8422,-99.2732,609,America/Chicago
-ATW,Appleton/Outagam,WI,44.2581,-88.5191,268,America/Chicago
+ATW,Appleton/Outagamie,WI,44.2581,-88.5191,268,America/Chicago
 PAKW,Klawock,AK,55.5792,-133.0760,15,America/Juneau
 RVS,Tulsa/Lloyd Jones,OK,36.0396,-95.9846,193,America/Chicago
 UAO,Aurora State,OR,45.2500,-122.7700,60,America/Los_Angeles
 APA,Denver/Centennial,CO,39.5700,-104.8500,1793,America/Denver
 GYY,Gary/Chicago,IN,41.6163,-87.4128,180,America/Chicago
-CLM,Port Angeles,WA,48.1220,-123.5066,80,America/Los_Angeles
+CLM,Port Angeles/Fairchild Intl,WA,48.1220,-123.5066,80,America/Los_Angeles
 SRB,Sparta,TN,36.0559,-85.5307,308,America/Chicago
 BJC,Denver/Broomfield/Rocky Mountain Metro,CO,39.9088,-105.1172,1724,America/Denver
 PDK,Atlanta/Dekalb,GA,33.8756,-84.3020,305,America/New_York
 LGU,Logan-Cache,UT,41.7913,-111.8516,1358,America/Denver
-RSW,Fort Myers/SW Florida Intl,FL,26.5381,-81.7567,9,America/New_York
 MCE,Merced,CA,37.2860,-120.5179,46,America/Los_Angeles
-MYL,Mc Call,ID,44.8889,-116.1017,1531,America/Boise
+MYL,McCall,ID,44.8889,-116.1017,1531,America/Boise
 BVI,Beaver Falls,PA,40.7725,-80.3914,382,America/New_York
 MMH,Mammoth Lakes,CA,37.6241,-118.8388,2173,America/Los_Angeles
 FXE,Fort Lauderdale,FL,26.2000,-80.1700,4,America/New_York
@@ -773,8 +773,8 @@ HYR,Hayward,WI,46.0253,-91.4442,370,America/Chicago
 DNL,Augusta,GA,33.4668,-82.0385,125,America/New_York
 FST,Fort Stockton,TX,30.9119,-102.9167,917,America/Chicago
 HIE,Whitefield,NH,44.3659,-71.5522,319,America/New_York
-SGJ,St Augustine Airpt,FL,29.9593,-81.3397,3,America/New_York
-SGR,Houston/Hull Field,TX,29.6223,-95.6565,2,America/Chicago
+SGJ,St Augustine,FL,29.9593,-81.3397,3,America/New_York
+SGR,Houston/Sugar Land,TX,29.6223,-95.6565,25,America/Chicago
 ENW,Kenosha,WI,42.5950,-87.9381,219,America/Chicago
 SBM,Sheboygan,WI,43.7698,-87.8517,232,America/Chicago
 CXO,Houston/Conroe,TX,30.3524,-95.4145,75,America/Chicago
@@ -828,7 +828,7 @@ PAMR,Anchorage/Merrill Field,AK,61.2163,-149.8573,30,America/Anchorage
 AKR,Akron,OH,41.0375,-81.4669,325,America/New_York
 BLU,Emigrant Gap/Blue Canyon/Nyack,CA,39.2750,-120.7097,1611,America/Los_Angeles
 ORL,Orlando/Herndon,FL,28.5455,-81.3329,34,America/New_York
-TCM,Mc Chord AFB/Tacoma,WA,47.1377,-122.4765,98,America/Los_Angeles
+TCM,Tacoma/McChord AFB,WA,47.1377,-122.4765,98,America/Los_Angeles
 STP,St. Paul,MN,44.9345,-93.0600,219,America/Chicago
 SPA,Spartanburg,SC,34.9157,-81.9565,244,America/New_York
 CXY,Harrisburg/Capital,PA,40.2171,-76.8515,106,America/New_York
@@ -837,7 +837,7 @@ MUO,Mountain Home AFB,ID,43.0436,-115.8724,913,America/Boise
 CAO,Clayton,NM,36.4486,-103.1539,1515,America/Denver
 RIV,March AFB/Riverside,CA,33.9000,-117.2500,469,America/Los_Angeles
 FCH,Fresno/Chandler,CA,36.7321,-119.8203,96,America/Los_Angeles
-CYCO,Kugluktuk,NT,67.8167,-115.1439,22,America/Cambridge_Bay
+CYCO,Kugluktuk,NU,67.8167,-115.1439,22,America/Cambridge_Bay
 CYFS,Fort Simpson,NT,61.7603,-121.2367,169,America/Yellowknife
 CYHY,Hay River,NT,60.8397,-115.7828,166,America/Yellowknife
 CYIO,Pond Inlet,NU,72.6894,-77.9689,57,America/Iqaluit
@@ -894,7 +894,7 @@ CBM,Columbus AFB,MS,33.6438,-88.4438,67,America/Chicago
 PAM,Panama City/Tyndall AFB,FL,30.0696,-85.5754,5,America/Chicago
 CYQH,Watson Lake,YT,60.1164,-128.8225,690,America/Whitehorse
 LSV,Las Vegas/Nellis AFB,NV,36.2362,-115.0343,570,America/Los_Angeles
-OMH,Orange/Orange CO,VA,38.2472,-78.0456,142,America/New_York
+OMH,Orange/Orange Co.,VA,38.2472,-78.0456,142,America/New_York
 SEF,Sebring,FL,27.4547,-81.3416,17,America/New_York
 VAD,Moody AFB/Valdosta,GA,30.9678,-83.1930,71,America/New_York
 PHBK,Kekaha/Barking Sands,HI,22.0228,-159.7851,4,Pacific/Honolulu
@@ -925,7 +925,7 @@ DRI,De Ridder/Beauregard Regional,LA,30.8300,-93.3400,62,America/Chicago
 CVS,Cannon AFB/Clovis,NM,34.3828,-103.3222,1309,America/Denver
 HST,Homestead AFB,FL,25.4884,-80.3837,2,America/New_York
 LTS,Altus AFB,OK,34.6671,-99.2667,420,America/Chicago
-ANW,Ainsworth Munici,NE,42.5792,-99.9930,787,America/Chicago
+ANW,Ainsworth Municipal,NE,42.5792,-99.9930,787,America/Chicago
 DLF,Del Rio/Laughlin AFB,TX,29.3595,-100.7780,330,America/Chicago
 HYI,Austin/San Marcos,TX,29.8927,-97.8630,182,America/Chicago
 ADM,Ardmore Municipal,OK,34.3032,-97.0195,232,America/Chicago
@@ -934,9 +934,9 @@ MLT,Millinocket Municipal,ME,45.6478,-68.6856,124,America/New_York
 RNP,Owosso,MI,42.9929,-84.1389,224,America/Detroit
 CYGX,Gillam,MB,56.3575,-94.7106,145,America/Winnipeg
 IGM,Kingman,AZ,35.2577,-113.9330,1033,America/Phoenix
-FRG,Farmingdale/Republc,NY,40.7288,-73.4134,25,America/New_York
+FRG,Farmingdale/Republic,NY,40.7288,-73.4134,25,America/New_York
 CVO,Corvallis Municipal,OR,44.4971,-123.2895,75,America/Los_Angeles
-BAK,Columbus/Balkala,IN,39.2619,-85.8963,200,America/Indiana/Indianapolis
+BAK,Columbus/Bakalar,IN,39.2619,-85.8963,200,America/Indiana/Indianapolis
 PAKK,Koyuk,AK,64.9395,-161.1543,40,America/Anchorage
 GSB,Goldsboro/Seymour-Johnson AFB,NC,35.3394,-77.9606,33,America/New_York
 NUC,San Clemente Island,CA,33.0228,-118.5885,55,America/Los_Angeles
@@ -983,16 +983,16 @@ PAMD,Middleton Island,AK,59.4320,-146.3380,14,America/Anchorage
 PAWD,Seward,AK,60.1269,-149.4186,18,America/Anchorage
 CLK,Clinton,OK,35.5383,-98.9327,492,America/Chicago
 GUS,Grissom AFB/Peru,IN,40.6481,-86.1521,247,America/Indiana/Indianapolis
-NGU,Norfolk NAS/Chamber,VA,36.9375,-76.2893,5,America/New_York
-NJK,El Centro Naf,CA,32.8292,-115.6717,-17,America/Los_Angeles
+NGU,Norfolk NAS/Chambers,VA,36.9375,-76.2893,5,America/New_York
+NJK,El Centro NAF,CA,32.8292,-115.6717,-17,America/Los_Angeles
 NPA,Pensacola NAS,FL,30.3533,-87.3180,9,America/Chicago
 NSE,Milton/Whiting Field North,FL,30.7242,-87.0219,61,America/Chicago
-NYG,Quantico McAf,VA,38.5017,-77.3053,4,America/New_York
+NYG,Quantico MCAF,VA,38.5017,-77.3053,4,America/New_York
 SWW,Sweetwater/Avenger Field,TX,32.4674,-100.4666,727,America/Chicago
 FTK,Fort Knox/Godman,KY,37.9071,-85.9721,230,America/New_York
 COF,Cocoa Beach/Patrick AFB,FL,28.2350,-80.6100,3,America/New_York
 CVH,Hollister,CA,36.8933,-121.4103,70,America/Los_Angeles
-MQI,Manteo/Dare CO Regional,NC,35.9190,-75.6955,4,America/New_York
+MQI,Manteo/Dare Co. Regional,NC,35.9190,-75.6955,4,America/New_York
 NFE,Fentress,VA,36.6950,-76.1356,5,America/New_York
 NFL,Fallon NAS,NV,39.4166,-118.7010,1199,America/Los_Angeles
 NGP,Corpus Christi NAS,TX,27.6926,-97.2911,6,America/Chicago
@@ -1033,7 +1033,7 @@ NAK,Annapolis,MD,38.9913,-76.4891,1,America/New_York
 OQU,North Kingstown/Quonset,RI,41.5971,-71.4121,6,America/New_York
 RMG,Rome/Russell,GA,34.3478,-85.1611,196,America/New_York
 W99,Petersburg/Grant County,WV,38.9949,-79.1459,293,America/New_York
-AKO,Akron/Washington CO,CO,40.1756,-103.2220,1431,America/Denver
+AKO,Akron/Washington Co.,CO,40.1756,-103.2220,1431,America/Denver
 ANJ,Sault Ste Marie,MI,46.4792,-84.3684,218,America/Detroit
 BID,Block Island,RI,41.1700,-71.5800,33,America/New_York
 CNK,Concordia,KS,39.5500,-97.6500,452,America/Chicago
@@ -1044,7 +1044,7 @@ GNT,Grants-Milan Municipal,NM,35.1673,-107.9021,1987,America/Denver
 HVN,New Haven/Tweed,CT,41.2638,-72.8868,4,America/New_York
 IAB,Wichita/McConnell AFB,KS,37.6230,-97.2673,418,America/Chicago
 IRK,Kirksville,MO,40.0972,-92.5433,293,America/Chicago
-KLS,Kelso-Longveiw,WA,46.1200,-122.9000,5,America/Los_Angeles
+KLS,Kelso-Longview,WA,46.1200,-122.9000,5,America/Los_Angeles
 MEH,Meacham,OR,45.5114,-118.4247,1236,America/Los_Angeles
 MLP,Mullan Pass,ID,47.4548,-115.6711,1830,America/Los_Angeles
 MRC,Columbia/Mount Pleasant,TN,35.5544,-87.1791,201,America/Chicago
@@ -1053,7 +1053,7 @@ PHP,Philip,SD,44.0500,-101.6000,672,America/Denver
 SDB,Sandburg,CA,34.7434,-118.7253,1379,America/Los_Angeles
 SXT,Sexton Summit,OR,42.6003,-123.3642,1171,America/Los_Angeles
 TAD,Trinidad/Animas Co.,CO,37.2594,-104.3407,1756,America/Denver
-TDZ,Toledo,OH,41.5631,-83.4764,189,America/New_York
+TDZ,Toledo/Executive,OH,41.5631,-83.4764,189,America/New_York
 VIH,Rolla/Vichy,MO,38.1300,-91.7700,333,America/Chicago
 OFF,Omaha/Offutt AFB,NE,41.1183,-95.9125,299,America/Chicago
 LXV,Leadville/Lake Co.,CO,39.2281,-106.3161,3026,America/Denver
@@ -1065,13 +1065,13 @@ PAGM,Gambell,AK,63.7668,-171.7328,8,America/Nome
 PAMH,Minchumina,AK,63.8860,-152.3019,214,America/Anchorage
 PANI,Aniak,AK,61.5816,-159.5430,26,America/Anchorage
 PAWI,Wainwright,AK,70.6380,-159.9948,27,America/Anchorage
-PAWS,Wasilla New,AK,61.5719,-149.5406,113,America/Anchorage
+PAWS,Wasilla,AK,61.5719,-149.5406,113,America/Anchorage
 PFYU,Fort Yukon,AK,66.5667,-145.2667,131,America/Anchorage
 RTN,Raton/Crews Field,NM,36.7415,-104.5022,1935,America/Denver
 HVE,Hanksville,UT,38.4180,-110.7040,1355,America/Denver
 PAGN,Angoon,AK,57.5036,-134.5851,7,America/Juneau
 HBR,Hobart Municipal,OK,34.9913,-99.0514,477,America/Chicago
-GXF,Gila Bend Af Aux,AZ,32.8875,-112.7199,259,America/Phoenix
+GXF,Gila Bend AF Aux,AZ,32.8875,-112.7199,259,America/Phoenix
 HII,Lake Havasu City,AZ,34.5711,-114.3583,227,America/Phoenix
 LOL,Lovelock/Derby Field,NV,40.0684,-118.5701,1192,America/Los_Angeles
 CAD,Cadillac/Wexford,MI,44.2753,-85.4189,398,America/Detroit
@@ -1083,12 +1083,12 @@ DKK,Dunkirk,NY,42.4933,-79.2720,203,America/New_York
 DSV,Dansville Municipal,NY,42.5709,-77.7130,209,America/New_York
 GYH,Greenville,SC,34.7583,-82.3764,291,America/New_York
 LGD,La Grande,OR,45.2902,-118.0071,827,America/Los_Angeles
-PSK,Dublin/New Riv Vlly,VA,37.1373,-80.6785,642,America/New_York
+PSK,Dublin/New River Valley,VA,37.1373,-80.6785,642,America/New_York
 BIF,El Paso/Fort Bliss,TX,31.8495,-106.3800,1203,America/Denver
-CNW,Waco,TX,31.6378,-97.0741,143,America/Chicago
+CNW,Waco/TSTC,TX,31.6378,-97.0741,143,America/Chicago
 HLC,Hill City,KS,39.3756,-99.8297,678,America/Chicago
 NBG,New Orleans NAS,LA,29.8253,-90.0350,-6,America/Chicago
-NOW,Port Angeles,WA,48.1413,-123.4140,4,America/Los_Angeles
+NOW,Port Angeles/Coast Guard,WA,48.1413,-123.4140,4,America/Los_Angeles
 NRN,Norton,KS,39.8504,-99.8947,720,America/Chicago
 PHG,Phillipsburg,KS,39.7358,-99.3171,581,America/Chicago
 UCY,Union City/Everett-Stewart,TN,36.3797,-88.9857,98,America/Chicago
@@ -1107,7 +1107,7 @@ XMR,Cape Canaveral,FL,28.4677,-80.5668,3,America/New_York
 GRK,Killeen/Fort Hood/Gray AAF,TX,31.0700,-97.8300,309,America/Chicago
 EMP,Emporia,KS,38.3306,-96.1897,368,America/Chicago
 HEQ,Holyoke,CO,40.5694,-102.2727,1137,America/Denver
-IML,Imperial Municip,NE,40.5103,-101.6201,995,America/Denver
+IML,Imperial Municipal,NE,40.5103,-101.6201,995,America/Denver
 MHTE,Tela,Honduras,15.7759,-87.4758,2,America/Tegucigalpa
 LXN,Lexington,NE,40.7904,-99.7759,730,America/Chicago
 TNCE,Oranjestad/Sint Eustatius,Sint Eustatius,17.4965,-62.9794,39,America/Curacao
@@ -1128,7 +1128,7 @@ CYQQ,Comox,BC,49.7108,-124.8867,24,America/Vancouver
 FHU,Sierra Vista/Fort Huachuca,AZ,31.5883,-110.3442,1438,America/Phoenix
 OZR,Fort Rucker/Cairns AAF,AL,31.2758,-85.7134,91,America/Chicago
 FIT,Fitchburg,MA,42.5519,-71.7558,106,America/New_York
-CWJC,Ennadai Lake Nu,NU,61.1319,-100.8839,311,America/Rankin_Inlet
+CWJC,Ennadai Lake,NU,61.1319,-100.8839,311,America/Rankin_Inlet
 CYAY,St. Anthony,NL,51.3906,-56.0856,28,America/St_Johns
 CYCD,Nanaimo,BC,49.0516,-123.8741,30,America/Vancouver
 CYEN,Estevan,SK,49.2103,-102.9658,581,America/Regina
@@ -1148,13 +1148,13 @@ CYZU,Whitecourt,AB,54.1439,-115.7867,782,America/Edmonton
 CYZX,Greenwood,NS,44.9846,-64.9120,28,America/Halifax
 CYTR,Trenton,ON,44.1189,-77.5281,86,America/Toronto
 HRT,Mary Esther/Hurlburt Field,FL,30.4278,-86.6893,12,America/Chicago
-NRB,Mayport Ns,FL,30.3914,-81.4245,5,America/New_York
+NRB,Mayport NS,FL,30.3914,-81.4245,5,America/New_York
 CYPL,Pickle Lake,ON,51.4464,-90.2142,373,America/Atikokan
 CYRL,Red Lake,ON,51.0669,-93.7931,383,America/Winnipeg
 CYMX,Montreal Intl Mirabel,QC,45.6795,-74.0387,82,America/Montreal
 LRF,Jacksonville/Little Rock AFB,AR,34.9168,-92.1465,95,America/Chicago
 MCD,Mackinac Island,MI,45.8650,-84.6372,226,America/Detroit
-DAA,Fort Belvoir/Daviso,VA,38.7150,-77.1810,21,America/New_York
+DAA,Fort Belvoir/Davison,VA,38.7150,-77.1810,21,America/New_York
 HSE,Hatteras,NC,35.2322,-75.6225,3,America/New_York
 MHCA,Catacamas,Honduras,14.9000,-85.9333,442,America/Tegucigalpa
 CYUX,Hall Beach,NU,68.7761,-81.2436,8,America/Iqaluit
@@ -1163,10 +1163,10 @@ CYMH,Marys Harbour,NL,52.3036,-55.8325,11,America/St_Johns
 CYRJ,Roberval,QC,48.5200,-72.2656,179,America/Montreal
 PIL,Port Isabel-Cameron County,TX,26.1597,-97.3378,6,America/Chicago
 POE,Fort Polk,LA,31.0448,-93.1916,100,America/Chicago
-TFFJ,Gustavia,Guadeloupe,17.9044,-62.8440,11,America/St_Barthelemy
+TFFJ,Gustavia,Saint Barthelemy,17.9044,-62.8440,11,America/St_Barthelemy
 CYKY,Kindersley,SK,51.5175,-109.1808,694,America/Regina
 CYPE,Peace River,AB,56.2269,-117.4472,571,America/Edmonton
-MMT,Eastover/McEntire Ang Base,SC,33.9200,-80.8000,77,America/New_York
+MMT,Eastover/McEntire,SC,33.9200,-80.8000,77,America/New_York
 RDR,Grand Forks AFB,ND,47.9611,-97.4012,278,America/Chicago
 BAB,Marysville/Beale AFB,CA,39.1361,-121.4366,34,America/Los_Angeles
 MIB,Minot AFB,ND,48.4158,-101.3580,508,America/Chicago
@@ -1190,15 +1190,15 @@ INS,Indian Springs,NV,36.5872,-115.6733,955,America/Los_Angeles
 TIW,Tacoma Narrows,WA,47.2675,-122.5761,89,America/Los_Angeles
 CYUB,Tuktoyaktuk,NT,69.4333,-133.0264,5,America/Yellowknife
 HTL,Houghton Lake,MI,44.3598,-84.6711,351,America/Detroit
-SKSP,San Andres Island,Colombia,12.5836,-81.7112,-2,America/Bogota
+SKSP,San Andres Island,Colombia,12.5836,-81.7112,6,America/Bogota
 LFVP,Saint-Pierre,Saint Pierre and Miquelon,46.7629,-56.1731,8,America/Miquelon
 NFG,Oceanside/Camp Pendleton MCAS,CA,33.3011,-117.3551,24,America/Los_Angeles
 UIL,Quillayute State,WA,47.9366,-124.5626,62,America/Los_Angeles
 FCS,Fort Carson/Butts,CO,38.6784,-104.7566,1789,America/Denver
-WAL,Wallops Island Stn,VA,37.9406,-75.4631,41,America/New_York
+WAL,Wallops Island,VA,37.9406,-75.4631,12,America/New_York
 LHW,Hinesville/Fort Stewart,GA,31.8891,-81.5623,14,America/New_York
 AFF,Colorado Springs/Air Force Academy,CO,38.9697,-104.8128,2003,America/Denver
-MWC,Milwaukee/Lawren,WI,43.1104,-88.0344,224,America/Chicago
+MWC,Milwaukee/Lawrence Timmerman,WI,43.1104,-88.0344,224,America/Chicago
 PQL,Pascagoula,MS,30.4636,-88.5319,5,America/Chicago
 SKVP,Valledupar,Colombia,10.4350,-73.2495,138,America/Bogota
 CCR,Concord/Buchanan,CA,37.9916,-122.0526,5,America/Los_Angeles
@@ -1208,15 +1208,15 @@ SYF,St Francis,KS,39.7611,-101.7959,1037,America/Chicago
 AAT,Alturas,CA,41.4914,-120.5644,1333,America/Los_Angeles
 ACB,Bellaire,MI,44.9886,-85.1984,190,America/Detroit
 AIG,Antigo,WI,45.1542,-89.1107,463,America/Chicago
-ALN,Alton/St Louis R,IL,38.8899,-90.0460,166,America/Chicago
+ALN,Alton/St Louis Regional,IL,38.8899,-90.0460,166,America/Chicago
 AQW,North Adams,MA,42.6962,-73.1702,199,America/New_York
 ATS,Artesia,NM,32.8525,-104.4677,1081,America/Denver
 BBW,Broken Bow Municipal,NE,41.4365,-99.6385,769,America/Chicago
 BEH,Benton Harbor,MI,42.1290,-86.4151,196,America/Detroit
-BIE,Beatrice Municip,NE,40.3013,-96.7541,399,America/Chicago
+BIE,Beatrice Municipal,NE,40.3013,-96.7541,399,America/Chicago
 BKL,Cleveland Burke Lakefront,OH,41.5175,-81.6833,178,America/New_York
 BQK,Brunswick/Glynco,GA,31.2588,-81.4665,8,America/New_York
-CEZ,Cortez/Montezuma CO,CO,37.3030,-108.6281,1803,America/Denver
+CEZ,Cortez/Montezuma Co.,CO,37.3030,-108.6281,1803,America/Denver
 CGF,Cleveland/Cuyahoga County,OH,41.5651,-81.4864,263,America/New_York
 CPW,Wolf Creek Pass,CO,37.4500,-106.8000,3584,America/Denver
 CQX,Chatham Municipal,MA,41.6875,-69.9933,19,America/New_York
@@ -1227,7 +1227,7 @@ EWB,New Bedford,MA,41.6791,-70.9591,22,America/New_York
 FRM,Fairmont Municipal,MN,43.6439,-94.4156,354,America/Chicago
 FUL,Fullerton Municipal,CA,33.8700,-117.9800,29,America/Los_Angeles
 GAO,Galliano,LA,29.4448,-90.2611,-0,America/Chicago
-HDE,Holdrege/Brewstr,NE,40.4521,-99.3365,707,America/Chicago
+HDE,Holdrege/Brewster,NE,40.4521,-99.3365,707,America/Chicago
 HHR,Hawthorne Municipal,CA,33.9228,-118.3352,19,America/Los_Angeles
 HSI,Hastings,NE,40.6052,-98.4279,592,America/Chicago
 HWD,Hayward,CA,37.6588,-122.1212,9,America/Los_Angeles
@@ -1235,13 +1235,13 @@ IMT,Iron Mountain/Kingsford,MI,45.8184,-88.1146,349,America/Menominee
 LIC,Limon Municipal,CO,39.2748,-103.6659,1635,America/Denver
 MHE,Mitchell,SD,43.7748,-98.0386,396,America/Chicago
 MIE,Muncie,IN,40.2425,-85.3958,285,America/Indiana/Indianapolis
-MMAN,Monterrey,Mexico,25.8656,-100.2372,448,America/Monterrey
+MMAN,Monterrey/Del Norte,Mexico,25.8656,-100.2372,448,America/Monterrey
 MMCL,Culiacan,Mexico,24.7645,-107.4750,33,America/Mazatlan
 MMCM,Chetumal,Mexico,18.5064,-88.3243,10,America/Cancun
 MNM,Menominee,MI,45.1266,-87.6384,191,America/Menominee
 MPO,Mount Pocono,PA,41.1389,-75.3794,577,America/New_York
 MWN,Mount Washington,NH,44.2708,-71.3035,1910,America/New_York
-OJC,Olathe,KS,38.8500,-94.7392,334,America/Chicago
+OJC,Olathe/Johnson County Executive,KS,38.8500,-94.7392,334,America/Chicago
 OLU,Columbus Municipal,NE,41.4480,-97.3426,438,America/Chicago
 OMK,Omak,WA,48.4644,-119.5181,396,America/Los_Angeles
 ONM,Socorro,NM,34.0225,-106.9031,1486,America/Denver
@@ -1271,7 +1271,7 @@ MMIA,Colima,Mexico,19.2770,-103.5774,723,America/Mexico_City
 MMMM,Morelia,Mexico,19.8499,-101.0255,1833,America/Mexico_City
 MMPN,Uruapan,Mexico,19.3967,-102.0391,1593,America/Mexico_City
 MVY,Vineyard Haven/Marthas Vineyard,MA,41.3931,-70.6150,21,America/New_York
-MYF,San Diego/Montg,CA,32.8157,-117.1396,124,America/Los_Angeles
+MYF,San Diego/Montgomery Field,CA,32.8157,-117.1396,124,America/Los_Angeles
 OIN,Oberlin,KS,39.8339,-100.5393,824,America/Chicago
 PAN,Payson,AZ,34.2568,-111.3393,1572,America/Phoenix
 PUC,Price/Carbon,UT,39.6092,-110.7547,1799,America/Denver
@@ -1284,7 +1284,7 @@ SHN,Shelton/Sanderson,WA,47.2336,-123.1476,85,America/Los_Angeles
 SOW,Show Low Municipal,AZ,34.2655,-110.0057,1954,America/Phoenix
 MTO,Mattoon/Charleston,IL,39.4779,-88.2792,214,America/Chicago
 PFNO,Noorvik,AK,66.8175,-161.0223,17,America/Anchorage
-EEN,Keene/Dillant,NH,42.9000,-72.2700,149,America/New_York
+EEN,Keene/Dillant-Hopkins,NH,42.9000,-72.2700,149,America/New_York
 PALH,Anchorage/Lake Hood Seaplane,AK,61.1786,-149.9651,22,America/Anchorage
 MMTL,Tulum,Mexico,20.1667,-87.6667,20,America/Cancun
 TLPC,Castries,Saint Lucia,14.0202,-60.9929,2,America/St_Lucia
@@ -1293,10 +1293,10 @@ HGR,Hagerstown Regional,MD,39.7078,-77.7297,215,America/New_York
 UOX,Oxford,MS,34.3843,-89.5368,138,America/Chicago
 MHLC,La Ceiba,Honduras,15.7480,-86.8434,15,America/Tegucigalpa
 DXR,Danbury Municipal,CT,41.3700,-73.4800,139,America/New_York
-OSU,Columbus/St Univ,OH,40.0800,-83.0800,280,America/New_York
+OSU,Columbus/Ohio State University,OH,40.0800,-83.0800,280,America/New_York
 CJR,Culpeper,VA,38.5267,-77.8589,95,America/New_York
 PACX,Coldfoot,AK,67.2522,-150.2039,310,America/Anchorage
-VSF,Springfield/Hartnes,VT,43.3436,-72.5173,176,America/New_York
+VSF,Springfield/Hartness,VT,43.3436,-72.5173,176,America/New_York
 PAFR,Anchorage/Fort Richardson,AK,61.2664,-149.6531,121,America/Anchorage
 GRN,Gordon,NE,42.8060,-102.1753,1079,America/Denver
 ADS,Dallas/Addison,TX,32.9686,-96.8364,196,America/Chicago
@@ -1346,19 +1346,19 @@ CYYL,Lynn Lake,MB,56.8639,-101.0761,357,America/Winnipeg
 CYBL,Campbell River,BC,49.9508,-125.2708,106,America/Vancouver
 CZSJ,Sandy Lake,ON,53.0642,-93.3444,290,America/Winnipeg
 CNO,Chino,CA,33.9753,-117.6361,198,America/Los_Angeles
-CAG,Craig/Moffat,CO,40.4952,-107.5216,1915,America/Denver
+CAG,Craig/Moffat,CO,40.4952,-107.5216,1889,America/Denver
 POF,Poplar Bluff,MO,36.7739,-90.3249,99,America/Chicago
 CYBW,Calgary/Springbank,AB,51.1031,-114.3744,1200,America/Edmonton
 MRLB,Liberia,Costa Rica,10.5933,-85.5444,82,America/Costa_Rica
 DTL,Detroit Lakes,MN,46.8252,-95.8856,426,America/Chicago
 POC,La Verne/Brackett,CA,34.0917,-117.7818,308,America/Los_Angeles
 9V9,Chamberlain,SD,43.7667,-99.3183,510,America/Chicago
-P28,Medicine Lodge,KS,37.2839,-98.5528,468,America/Chicago
+P28,Medicine Lodge weather station,KS,37.2839,-98.5528,468,America/Chicago
 RRT,Warroad,MN,48.9414,-95.3483,327,America/Chicago
 TTS,Titusville/NASA Shuttle Landing Facility,FL,28.6149,-80.6944,3,America/New_York
 MMZO,Manzanillo,Mexico,19.1448,-104.5586,8,America/Mexico_City
 ELZ,Wellsville Municipal,NY,42.1078,-77.9842,639,America/New_York
-SPB,Scappoose Industrial Apk,OR,45.7700,-122.8600,17,America/Los_Angeles
+SPB,Scappoose Industrial Airpark,OR,45.7700,-122.8600,17,America/Los_Angeles
 CYLD,Chapleau,ON,47.8200,-83.3467,447,America/Toronto
 MUI,Annville/Fort Indiantown Gap,PA,40.4348,-76.5693,149,America/New_York
 EEO,Meeker,CO,40.0488,-107.8859,1957,America/Denver
@@ -1369,7 +1369,7 @@ PAHY,Hydaburg Seaplane Base,AK,55.2061,-132.8281,0,America/Juneau
 P58,Port Hope,MI,44.0219,-82.7931,179,America/Detroit
 SKPV,Providencia,Colombia,13.3569,-81.3583,6,America/Bogota
 LWM,Lawrence Municipal,MA,42.7172,-71.1234,45,America/New_York
-CYCA,Cartwright,NL,53.6828,-57.0419,-4,America/Goose_Bay
+CYCA,Cartwright,NL,53.6828,-57.0419,12,America/Goose_Bay
 CYVM,Qikiqtarjuaq,NU,67.5458,-64.0314,6,America/Pangnirtung
 CYVT,Buffalo Narrows,SK,55.8419,-108.4175,434,America/Regina
 WDG,Enid/Woodring Municipal,OK,36.3792,-97.7911,356,America/Chicago
@@ -1390,7 +1390,7 @@ MMRX,Reynosa,Mexico,26.0089,-98.2285,39,America/Matamoros
 RNT,Renton Municipal,WA,47.4931,-122.2157,9,America/Los_Angeles
 LNP,Wise/Lonesome Pine,VA,36.9875,-82.5300,817,America/New_York
 LAM,Los Alamos,NM,35.8798,-106.2694,2179,America/Denver
-RHV,San Jose/Reid/Hillv,CA,37.3300,-121.8200,41,America/Los_Angeles
+RHV,San Jose/Reid-Hillview,CA,37.3300,-121.8200,41,America/Los_Angeles
 CYND,Gatineau,QC,45.5217,-75.5636,64,America/Montreal
 GEY,Greybull/South Big Horn County,WY,44.5168,-108.0828,1201,America/Denver
 RWV,Caldwell,TX,30.5155,-96.7041,119,America/Chicago
@@ -1399,7 +1399,7 @@ MMCB,Cuernavaca,Mexico,18.8348,-99.2613,1304,America/Mexico_City
 NJM,Swansboro/Bogue Field,NC,34.6940,-77.0294,3,America/New_York
 CYPQ,Peterborough,ON,44.2300,-78.3633,191,America/Toronto
 MMLT,Loreto,Mexico,26.0167,-111.3472,15,America/Mazatlan
-PWA,Oklahoma City/Wiley,OK,35.5342,-97.6471,396,America/Chicago
+PWA,Oklahoma City/Wiley Post,OK,35.5342,-97.6471,396,America/Chicago
 MMU,Morristown Municipal,NJ,40.7993,-74.4149,57,America/New_York
 SUE,Sturgeon Bay,WI,44.8437,-87.4216,221,America/Chicago
 RLD,Richland,WA,46.3015,-119.3012,116,America/Los_Angeles
@@ -1407,7 +1407,7 @@ MSV,Monticello,NY,41.7016,-74.7950,428,America/New_York
 PAKP,Anaktuvuk Pass,AK,68.1336,-151.7433,643,America/Anchorage
 BVS,Burlington/Mount Vernon,WA,48.4700,-122.4200,44,America/Los_Angeles
 HHF,Canadian,TX,35.8950,-100.4040,730,America/Chicago
-EKM,Elkhart Municipa,IN,41.7200,-86.0000,237,America/Indiana/Indianapolis
+EKM,Elkhart Municipal,IN,41.7200,-86.0000,237,America/Indiana/Indianapolis
 TUPJ,Road Town/Tortola,British Virgin Islands,18.4448,-64.5430,5,America/Tortola
 CDW,Caldwell/Essex Co.,NJ,40.8764,-74.2831,53,America/New_York
 MZZ,Marion,IN,40.4899,-85.6797,262,America/Indiana/Indianapolis
@@ -1415,7 +1415,7 @@ ODX,Ord/Sharp Field,NE,41.6236,-98.9517,628,America/Chicago
 TZR,Columbus/Bolton Field,OH,39.9012,-83.1369,276,America/New_York
 ERY,Newberry,MI,46.3111,-85.4572,265,America/Detroit
 DTN,Shreveport Downtown,LA,32.5402,-93.7450,55,America/Chicago
-FNB,Falls City/Brenn,NE,40.0788,-95.5920,304,America/Chicago
+FNB,Falls City/Brenner,NE,40.0788,-95.5920,304,America/Chicago
 CYMO,Moosonee,ON,51.2891,-80.6141,10,America/Toronto
 L35,Big Bear City,CA,34.2638,-116.8560,2058,America/Los_Angeles
 GBG,Galesburg,IL,40.9380,-90.4311,245,America/Chicago
@@ -1426,7 +1426,7 @@ ASH,Nashua,NH,42.7798,-71.5141,58,America/New_York
 PASX,Soldotna,AK,60.4758,-151.0342,33,America/Anchorage
 LLJ,Challis,ID,44.5228,-114.2150,1546,America/Boise
 SQL,San Carlos,CA,37.5119,-122.2483,1,America/Los_Angeles
-P69,Elk City,ID,46.1445,-115.5971,445,America/Los_Angeles
+P69,Lowell,ID,46.1445,-115.5971,445,America/Los_Angeles
 ARR,Chicago/Aurora,IL,41.7700,-88.4800,215,America/Chicago
 ELO,Ely,MN,47.8287,-91.8371,434,America/Chicago
 FCM,Minneapolis/Flying Cloud,MN,44.8322,-93.4705,276,America/Chicago
@@ -1442,7 +1442,7 @@ CYLL,Lloydminster,AB,53.3121,-110.0730,669,America/Edmonton
 PAKI,Kipnuk,AK,59.9300,-164.0300,3,America/Nome
 CYSN,St Catharines/Niagara District,ON,43.1917,-79.1717,98,America/Toronto
 PAIK,Kiana,AK,66.9759,-160.4365,51,America/Anchorage
-RKP,Rockport/Aransas CO,TX,28.0836,-97.0464,8,America/Chicago
+RKP,Rockport/Aransas Co.,TX,28.0836,-97.0464,8,America/Chicago
 CDH,Camden,AR,33.6228,-92.7634,40,America/Chicago
 FFM,Fergus Falls,MN,46.2844,-96.1567,361,America/Chicago
 MML,Marshall/Ryan,MN,44.4500,-95.8200,359,America/Chicago
@@ -1450,7 +1450,7 @@ PADE,Deering,AK,66.0696,-162.7664,4,America/Nome
 SBS,Steamboat Springs,CO,40.5162,-106.8663,2096,America/Denver
 VJI,Abingdon,VA,36.6871,-82.0333,631,America/New_York
 RBD,Dallas/Redbird,TX,32.6800,-96.8700,201,America/Chicago
-AID,Anderson Municip,IN,40.1086,-85.6130,280,America/Indiana/Indianapolis
+AID,Anderson Municipal,IN,40.1086,-85.6130,280,America/Indiana/Indianapolis
 MMZC,Zacatecas,Mexico,22.8971,-102.6869,2177,America/Mexico_City
 PTN,Patterson Memorial,LA,29.7096,-91.3390,3,America/Chicago
 CYDP,Nain,NL,56.5492,-61.6803,7,America/Goose_Bay
@@ -1473,17 +1473,17 @@ CYAM,Sault Ste Marie,ON,46.4833,-84.5094,192,America/Toronto
 FNL,Fort Collins/Loveland,CO,40.4518,-105.0113,1529,America/Denver
 OFP,Richmond/Ashland,VA,37.7089,-77.4366,63,America/New_York
 CYSF,Stony Rapids,SK,59.2503,-105.8414,250,America/Regina
-DWH,Houston/D.w. Hooks,TX,30.0680,-95.5562,46,America/Chicago
+DWH,Houston/David Wayne Hooks,TX,30.0680,-95.5562,46,America/Chicago
 MHV,Mojave,CA,35.0590,-118.1520,849,America/Los_Angeles
 FBL,Faribault Municipal,MN,44.3247,-93.3108,322,America/Chicago
-GOV,Grayling AF,MI,44.6800,-84.7300,353,America/Detroit
+GOV,Grayling AAF,MI,44.6800,-84.7300,353,America/Detroit
 3L4,Grand Chenier,LA,29.8000,-92.8040,5,America/Chicago
-ALM,Alamogordo-White,NM,32.8399,-105.9906,1279,America/Denver
+ALM,Alamogordo-White Sands,NM,32.8399,-105.9906,1279,America/Denver
 EST,Estherville,IA,43.4008,-94.7476,401,America/Chicago
 PASA,Savoonga,AK,63.6864,-170.4926,16,America/Nome
 RNV,Cleveland,MS,33.7611,-90.7579,42,America/Chicago
 RPD,Rice Lake,WI,45.4201,-91.7733,336,America/Chicago
-AAO,Wichita,KS,37.7500,-97.2200,433,America/Chicago
+AAO,Wichita/Jabara,KS,37.7500,-97.2200,433,America/Chicago
 OLE,Olean,NY,42.2413,-78.3714,649,America/New_York
 GED,Georgetown/Sussex,DE,38.6892,-75.3589,16,America/New_York
 FFZ,Mesa/Falcon Field,AZ,33.4608,-111.7283,424,America/Phoenix
@@ -1502,7 +1502,7 @@ MMBT,Huatulco,Mexico,15.7753,-96.2626,143,America/Mexico_City
 MMPS,Puerto Escondido,Mexico,15.8769,-97.0891,88,America/Mexico_City
 AFJ,Washington County,PA,40.1363,-80.2850,357,America/New_York
 UGN,Chicago/Waukegan,IL,42.4255,-87.8633,216,America/Chicago
-MHLE,La Esperanza,Honduras,14.3167,-88.1500,1100,America/Tegucigalpa
+MHLE,La Esperanza,Honduras,14.3167,-88.1500,1669,America/Tegucigalpa
 ARV,Minocqua/Woodruff,WI,45.9279,-89.7309,495,America/Chicago
 PATG,Togiak,AK,59.0536,-160.3969,6,America/Anchorage
 MHRO,Roatan,Honduras,16.3154,-86.5287,5,America/Tegucigalpa
@@ -1529,7 +1529,7 @@ ULM,New Ulm Municipal,MN,44.3200,-94.5000,308,America/Chicago
 MJQ,Jackson Municipal,MN,43.6500,-94.9865,441,America/Chicago
 PTV,Porterville,CA,36.0273,-119.0629,133,America/Los_Angeles
 BTP,Butler Co.,PA,40.7769,-79.9497,380,America/New_York
-EXX,Lexington Davidson County Airp,NC,35.7811,-80.3038,223,America/New_York
+EXX,Lexington/Davidson County,NC,35.7811,-80.3038,223,America/New_York
 OCH,Nacogdoches,TX,31.5778,-94.7094,108,America/Chicago
 OXC,Oxford,CT,41.4741,-73.1354,222,America/New_York
 SOP,Pinehurst/Southern Pines,NC,35.2372,-79.3911,141,America/New_York
@@ -1550,10 +1550,10 @@ EVM,Eveleth Municipal,MN,47.4251,-92.4981,421,America/Chicago
 HCD,Hutchinson,MN,44.8599,-94.3825,323,America/Chicago
 LXL,Little Falls,MN,45.9492,-94.3469,351,America/Chicago
 OWA,Owatonna,MN,44.1233,-93.2606,350,America/Chicago
-AIT,Aitkin Ndb,MN,46.5484,-93.6768,367,America/Chicago
+AIT,Aitkin,MN,46.5484,-93.6768,367,America/Chicago
 AUM,Austin Municipal,MN,43.6647,-92.9333,375,America/Chicago
 CBG,Cambridge Municipal,MN,45.5575,-93.2642,287,America/Chicago
-ETH,Wheaton Ndb,MN,45.7805,-96.5435,313,America/Chicago
+ETH,Wheaton,MN,45.7805,-96.5435,313,America/Chicago
 FSE,Fosston,MN,47.5928,-95.7735,389,America/Chicago
 HCO,Hallock,MN,48.7527,-96.9430,250,America/Chicago
 MFI,Marshfield,WI,44.6369,-90.1893,382,America/Chicago
@@ -1572,7 +1572,7 @@ PABV,Birchwood,AK,61.4164,-149.5072,29,America/Anchorage
 PAHL,Huslia,AK,65.6979,-156.3514,67,America/Anchorage
 PASL,Sleetmute,AK,61.7167,-157.1500,54,America/Anchorage
 CYKJ,Key Lake Airstrip,SK,57.2564,-105.6175,509,America/Regina
-MMMT,Minatitlan,Mexico,18.1034,-94.5807,40,America/Mexico_City
+MMMT,Minatitlan,Mexico,18.1034,-94.5807,11,America/Mexico_City
 MMSL,Cabo San Lucas,Mexico,22.9480,-109.9370,140,America/Mazatlan
 BBB,Benson Municipal,MN,45.3319,-95.6506,317,America/Chicago
 FVX,Farmville,VA,37.3575,-78.4378,125,America/New_York
@@ -1629,14 +1629,14 @@ IWI,Wiscasset,ME,43.9614,-69.7126,21,America/New_York
 CYNA,Natashquan,QC,50.1900,-61.7889,11,America/Montreal
 FET,Fremont Municipal,NE,41.4500,-96.5200,362,America/Chicago
 TQE,Tekamah,NE,41.7635,-96.1779,309,America/Chicago
-LAA,Lamar,CO,38.0700,-102.6881,1103,America/Denver
+LAA,Lamar,CO,38.0700,-102.6881,1129,America/Denver
 BML,Berlin Municipal,NH,44.5761,-71.1786,353,America/New_York
-FFC,Atlanta/Peachtree City,GA,33.3553,-84.5669,264,America/New_York
+FFC,Atlanta/Peachtree City,GA,33.3553,-84.5669,246,America/New_York
 ESN,Easton,MD,38.8042,-76.0690,22,America/New_York
 CFV,Coffeyville,KS,37.0941,-95.5719,226,America/Chicago
 DLL,Dells/Baraboo,WI,43.5220,-89.7710,298,America/Chicago
 DMO,Sedalia,MO,38.7074,-93.1759,274,America/Chicago
-EYE,Indianapolis,IN,39.8250,-86.2958,248,America/Indiana/Indianapolis
+EYE,Indianapolis/Eagle Creek,IN,39.8250,-86.2958,248,America/Indiana/Indianapolis
 ISW,Wisconsin Rapids,WI,44.3592,-89.8369,307,America/Chicago
 LWC,Lawrence,KS,39.0077,-95.2115,254,America/Chicago
 PPF,Parsons,KS,37.3278,-95.5042,274,America/Chicago
@@ -1668,15 +1668,15 @@ MIW,Marshalltown,IA,42.1106,-92.9163,297,America/Chicago
 VUO,Pearson Airpark Vancouver,WA,45.6204,-122.6565,8,America/Los_Angeles
 BMQ,Burnet Municipal/Kate Craddock,TX,30.7389,-98.2386,389,America/Chicago
 PAPB,St George Island,AK,56.5769,-169.6631,35,America/Anchorage
-AQP,Appleton Municip,MN,45.2275,-96.0043,311,America/Chicago
+AQP,Appleton Municipal,MN,45.2275,-96.0043,311,America/Chicago
 AUH,Aurora,NE,40.8941,-97.9946,546,America/Chicago
-CKC,Grand Marais/Coo,MN,47.8383,-90.3829,548,America/Chicago
-CQM,Cook Municipal Airpor,MN,47.8219,-92.6894,404,America/Chicago
+CKC,Grand Marais/Cook County,MN,47.8383,-90.3829,548,America/Chicago
+CQM,Cook Municipal,MN,47.8219,-92.6894,404,America/Chicago
 CYYN,Swift Current,SK,50.2919,-107.6906,818,America/Regina
-MWM,Windom Municipal Airp,MN,43.9134,-95.1094,430,America/Chicago
+MWM,Windom Municipal,MN,43.9134,-95.1094,430,America/Chicago
 OGA,Ogallala,NE,41.1195,-101.7697,992,America/Denver
 PNM,Princeton Municipal,MN,45.5599,-93.6082,298,America/Chicago
-PWC,Pine River Regio,MN,46.7248,-94.3817,395,America/Chicago
+PWC,Pine River Regional,MN,46.7248,-94.3817,395,America/Chicago
 DCU,Decatur/Pryor Field,AL,34.6525,-86.9453,177,America/Chicago
 DTS,Destin/Fort Walton Beach,FL,30.3934,-86.4674,7,America/Chicago
 BJJ,Wooster,OH,40.8748,-81.8882,343,America/New_York
@@ -1708,8 +1708,8 @@ EFT,Monroe,WI,42.6149,-89.5904,331,America/Chicago
 MDZ,Medford,WI,45.1008,-90.3033,448,America/Chicago
 AKQ,Wakefield,VA,36.9839,-77.0072,34,America/New_York
 DXX,Madison,MN,44.9864,-96.1779,330,America/Chicago
-MGY,Dayton,OH,39.5890,-84.2249,289,America/New_York
-ASJ,Ahoskie Tri Cou,NC,36.3000,-77.1700,21,America/New_York
+MGY,Dayton/Wright Brothers,OH,39.5890,-84.2249,289,America/New_York
+ASJ,Ahoskie/Tri-County,NC,36.3000,-77.1700,21,America/New_York
 FOZ,Bigfork,MN,47.7828,-93.6502,411,America/Chicago
 VPZ,Valparaiso,IN,41.4540,-87.0071,231,America/Chicago
 MGJ,Montgomery/Orange County,NY,41.5092,-74.2650,111,America/New_York
@@ -1720,7 +1720,7 @@ PHD,New Philadelphia,OH,40.4719,-81.4236,272,America/New_York
 FDR,Frederick,OK,34.3531,-98.9876,378,America/Chicago
 FPY,Perry,FL,30.0708,-83.5815,19,America/New_York
 BHK,Baker,MT,46.3476,-104.2595,906,America/Denver
-EDE,Edenton Northea,NC,36.0277,-76.5671,6,America/New_York
+EDE,Edenton/Northeastern Regional,NC,36.0277,-76.5671,6,America/New_York
 DPL,Kenansville/Duplin County,NC,35.0000,-77.9800,42,America/New_York
 FQD,Rutherfordton,NC,35.4282,-81.9351,329,America/New_York
 SVH,Statesville,NC,35.7650,-80.9539,294,America/New_York
@@ -1733,7 +1733,7 @@ DMH,Baltimore/Inner Harbor,MD,39.2814,-76.6098,3,America/New_York
 JYM,Hillsdale,MI,41.9213,-84.5858,360,America/Detroit
 GOK,Guthrie,OK,35.8498,-97.4156,326,America/Chicago
 HJO,Hanford,CA,36.3114,-119.6232,76,America/Los_Angeles
-CDJ,Chillicothe,MO,39.8233,-93.5792,234,America/Chicago
+CDJ,Chillicothe weather station,MO,39.8233,-93.5792,234,America/Chicago
 CCO,Atlanta/Newnan Coweta County,GA,33.3100,-84.7700,296,America/New_York
 CPK,Norfolk/Chesapeake,VA,36.6656,-76.3207,6,America/New_York
 D07,Faith,SD,45.0300,-102.0200,778,America/Denver
@@ -1749,7 +1749,7 @@ ETB,West Bend,WI,43.4222,-88.1279,270,America/Chicago
 BUY,Burlington-Alamance Regional,NC,36.0485,-79.4749,188,America/New_York
 OVE,Oroville,CA,39.4900,-121.6200,58,America/Los_Angeles
 PAGL,Golovin,AK,64.5433,-163.0394,8,America/Nome
-SPD,Springfield/Comanche Natl Grass,CO,37.2833,-102.6139,1335,America/Denver
+SPD,Springfield/Comanche National Grassland,CO,37.2833,-102.6139,1335,America/Denver
 GEV,Jefferson/Ashe County,NC,36.4300,-81.4200,969,America/New_York
 GNA,Grand Marais,MN,47.7453,-90.3457,185,America/Chicago
 BYG,Buffalo/Johnson County,WY,44.3800,-106.7200,1514,America/Denver
@@ -1776,7 +1776,7 @@ VCB,Vacaville,CA,38.3775,-121.9575,34,America/Los_Angeles
 OCW,Washington/Warren,NC,35.5700,-77.0500,12,America/New_York
 ODO,Odessa-Schlemeyer Field,TX,31.9206,-102.3867,915,America/Chicago
 PABL,Buckland,AK,65.9816,-161.1491,13,America/Anchorage
-DDH,Bennington More State,VT,42.8935,-73.2486,240,America/New_York
+DDH,Bennington/Morse State,VT,42.8935,-73.2486,240,America/New_York
 HZY,Ashtabula,OH,41.7780,-80.6955,276,America/New_York
 MGG,Maple Lake,MN,45.2360,-93.9856,313,America/Chicago
 RNM,Ramona,CA,33.0392,-116.9153,425,America/Los_Angeles
@@ -1786,7 +1786,7 @@ CHD,Chandler Municipal,AZ,33.2700,-111.8100,379,America/Phoenix
 ICR,Winner,SD,43.3903,-99.8422,612,America/Chicago
 MMPA,Poza Rica,Mexico,20.6027,-97.4608,142,America/Mexico_City
 IER,Natchitoches Regional,LA,31.7357,-93.0991,37,America/Chicago
-AKH,Gastonia McPl,NC,35.1967,-81.1558,244,America/New_York
+AKH,Gastonia Municipal,NC,35.1967,-81.1558,244,America/New_York
 EQY,Monroe,NC,35.0169,-80.6206,207,America/New_York
 OVS,Boscobel,WI,43.1561,-90.6775,202,America/Chicago
 VDI,Vidalia Municipal,GA,32.1900,-82.3700,84,America/New_York
@@ -1796,7 +1796,7 @@ UZA,Rock Hill,SC,34.9878,-81.0572,202,America/New_York
 VTA,Newark,OH,40.0247,-82.4618,268,America/New_York
 MWT,Mount Ida,AR,34.5467,-93.5781,241,America/Chicago
 MRN,Morganton-Lenoir,NC,35.8200,-81.6100,387,America/New_York
-MWK,Mount Airy/Surry County Aprt,NC,36.4600,-80.5500,380,America/New_York
+MWK,Mount Airy/Surry County,NC,36.4600,-80.5500,380,America/New_York
 PTW,Pottstown Limerick,PA,40.2383,-75.5572,94,America/New_York
 VWU,Waskish Municipal,MN,48.1539,-94.5167,360,America/Chicago
 HWO,Hollywood/N. Perry,FL,25.9995,-80.2412,3,America/New_York
@@ -1817,7 +1817,7 @@ LDM,Ludington/Mason,MI,43.9625,-86.4079,197,America/Detroit
 LKU,Louisa County/Freeman Field,VA,38.0100,-77.9700,150,America/New_York
 CYDN,Dauphin Barker,MB,51.1008,-100.0525,305,America/Winnipeg
 CYFO,Flin Flon,MB,54.6781,-101.6817,304,America/Winnipeg
-CYTE,Cape Dorset Airp,NU,64.2300,-76.5267,47,America/Iqaluit
+CYTE,Kinngait/Cape Dorset,NU,64.2300,-76.5267,47,America/Iqaluit
 CYEK,Arviat,NU,61.0942,-94.0708,10,America/Rankin_Inlet
 CYHK,Gjoa Haven,NU,68.6356,-95.8497,46,America/Cambridge_Bay
 CYAH,La Grande-4,QC,53.7547,-73.6753,306,America/Montreal
@@ -1828,21 +1828,21 @@ CYHE,Hope,BC,49.3699,-121.4936,39,America/Vancouver
 CYNM,Matagami,QC,49.7617,-77.8028,281,America/Montreal
 CYPW,Powell River,BC,49.8342,-124.5000,130,America/Vancouver
 CYPY,Fort Chipewyan,AB,58.7667,-111.1167,232,America/Edmonton
-CYRV,Revelstoke Airpo,BC,50.9667,-118.1833,443,America/Vancouver
+CYRV,Revelstoke,BC,50.9667,-118.1833,443,America/Vancouver
 CYXH,Medicine Hat,AB,50.0189,-110.7208,716,America/Edmonton
 CYXR,Timiskaming Regional/Earlton,ON,47.6950,-79.8489,243,America/Toronto
 CYZE,Gore Bay,ON,45.8853,-82.5678,193,America/Toronto
 CYZP,Sandspit,BC,53.2542,-131.8139,6,America/Vancouver
 CYZR,Sarnia,ON,42.9951,-82.3073,181,America/Toronto
-CYZY,Mackenzie Airpor,BC,55.3044,-123.1322,690,America/Vancouver
+CYZY,Mackenzie,BC,55.3044,-123.1322,690,America/Vancouver
 CZBF,Bathurst,NB,47.6292,-65.7483,59,America/Moncton
 CZUM,Churchill Falls,NL,53.5578,-64.0939,440,America/Goose_Bay
 TTCP,Scarborough,Trinidad and Tobago,11.1493,-60.8360,13,America/Port_of_Spain
-MSSS,San Salvador,El Salvador,13.7000,-89.1167,616,America/El_Salvador
+MSSS,San Salvador/Ilopango,El Salvador,13.7000,-89.1167,616,America/El_Salvador
 DAW,Rochester,NH,43.2800,-70.9200,104,America/New_York
 RUQ,Salisbury/Rowan County,NC,35.6459,-80.5203,236,America/New_York
 JKJ,Moorhead Municipal,MN,46.8393,-96.6640,280,America/Chicago
-FIG,Clearfield-Lawrence Apt,PA,41.0467,-78.4117,462,America/New_York
+FIG,Clearfield-Lawrence,PA,41.0467,-78.4117,462,America/New_York
 UDG,Darlington County Jetport,SC,34.4500,-79.8900,59,America/New_York
 ADC,Wadena Municipal,MN,46.4503,-95.2109,418,America/Chicago
 HNR,Harlan,IA,41.5841,-95.3358,364,America/Chicago
@@ -1901,10 +1901,10 @@ OVL,Olivia,MN,44.7786,-95.0328,328,America/Chicago
 JWG,Watonga,OK,35.8647,-98.4207,472,America/Chicago
 JQF,Concord,NC,35.3878,-80.7091,210,America/New_York
 TQPF,The Valley,Anguilla,18.2048,-63.0551,31,America/Anguilla
-TBR,Statesboro/Bulloch CO,GA,32.4827,-81.7369,57,America/New_York
+TBR,Statesboro/Bulloch Co.,GA,32.4827,-81.7369,57,America/New_York
 CTZ,Clinton,NC,34.9756,-78.3644,45,America/New_York
 GLE,Gainesville,TX,33.6514,-97.1969,256,America/Chicago
-DEQ,J Lynn Helms/de Queen,AR,34.0470,-94.3994,108,America/Chicago
+DEQ,De Queen/J Lynn Helms,AR,34.0470,-94.3994,108,America/Chicago
 1H2,Effingham,IL,39.0705,-88.5335,179,America/Chicago
 C75,Lacon,IL,41.0193,-89.3864,173,America/Chicago
 ENL,Centralia,IL,38.5151,-89.0911,163,America/Chicago
@@ -1931,7 +1931,7 @@ CCU,Red Cliff Pass,CO,39.4750,-106.1530,3680,America/Denver
 AAA,Lincoln,IL,40.1587,-89.3350,182,America/Chicago
 HMZ,Bedford,PA,40.0853,-78.5122,351,America/New_York
 SJX,Beaver Island,MI,45.6923,-85.5666,204,America/Detroit
-MHTR,Trujillo Honduras,Honduras,15.9258,-85.9387,3,America/Tegucigalpa
+MHTR,Trujillo,Honduras,15.9258,-85.9387,3,America/Tegucigalpa
 RPJ,Rochelle,IL,41.8930,-89.0783,238,America/Chicago
 3T5,La Grange/Fayette Regional,TX,29.9100,-96.9500,99,America/Chicago
 FWS,Fort Worth/Spinks,TX,32.5651,-97.3084,209,America/Chicago
@@ -1940,7 +1940,7 @@ FPK,Charlotte,MI,42.5745,-84.8114,272,America/Detroit
 JYR,York,NE,40.8967,-97.6228,505,America/Chicago
 PALP,Nuiqsut/Alpine,AK,70.3443,-150.9447,8,America/Anchorage
 SLH,Cheboygan,MI,45.6537,-84.5193,195,America/Detroit
-EMV,Emporia-Greensville Rgl,VA,36.6869,-77.4827,39,America/New_York
+EMV,Emporia-Greensville Regional,VA,36.6869,-77.4827,39,America/New_York
 JAS,Jasper County-Bell Field,TX,30.8857,-94.0349,65,America/Chicago
 ACQ,Waseca,MN,44.0735,-93.5529,343,America/Chicago
 LXT,Lee's Summit,MO,38.9597,-94.3714,306,America/Chicago
@@ -1951,7 +1951,7 @@ CPC,Whiteville/Columbus County Municipal,NC,34.2753,-78.7146,30,America/New_York
 GWW,Goldsboro-Wayne Municipal,NC,35.4606,-77.9649,41,America/New_York
 EYF,Elizabethtown/Curtis Brown Field,NC,34.6000,-78.5800,40,America/New_York
 HNZ,Henderson-Oxford,NC,36.3600,-78.5300,161,America/New_York
-BGE,Bainbridge/Decatur County Indus,GA,30.9716,-84.6369,43,America/New_York
+BGE,Bainbridge/Decatur County Industrial,GA,30.9716,-84.6369,43,America/New_York
 VTI,Vinton,IA,42.2176,-92.0248,255,America/Chicago
 T82,Fredericksburg/Gillespie County,TX,30.2432,-98.9092,517,America/Chicago
 FKA,Preston,MN,43.6767,-92.1797,389,America/Chicago
@@ -2013,7 +2013,7 @@ COM,Coleman,TX,31.8411,-99.4036,517,America/Chicago
 FFA,Kill Devil Hills,NC,36.0200,-75.6700,4,America/New_York
 HJH,Hebron,NE,40.1523,-97.5870,444,America/Chicago
 HZX,McGregor,MN,46.6188,-93.3098,374,America/Chicago
-LUM,Menomonie WI,WI,44.8923,-91.8678,273,America/Chicago
+LUM,Menomonie,WI,44.8923,-91.8678,273,America/Chicago
 SCR,Siler City,NC,35.7043,-79.5043,180,America/New_York
 XBP,Bridgeport,TX,33.1753,-97.8284,260,America/Chicago
 GNC,Seminole,TX,32.6753,-102.6527,1010,America/Chicago
@@ -2026,7 +2026,7 @@ JDD,Mineola/Quitman,TX,32.7422,-95.4965,132,America/Chicago
 JXI,Gilmer/Fox Stephens Field,TX,32.7000,-94.9500,127,America/Chicago
 AJG,Mount Carmel,IL,38.6065,-87.7267,131,America/Chicago
 DUX,Dumas,TX,35.8580,-102.0130,1129,America/Chicago
-M30,Metropolis IL,IL,37.1859,-88.7506,117,America/Chicago
+M30,Metropolis,IL,37.1859,-88.7506,117,America/Chicago
 HXD,Hilton Head Island,SC,32.2244,-80.6975,5,America/New_York
 TIF,Thedford,NE,41.9622,-100.5690,887,America/Chicago
 AQO,Llano Municipal,TX,30.7836,-98.6619,336,America/Chicago
@@ -2083,7 +2083,7 @@ DBN,Dublin,GA,32.5644,-82.9853,94,America/New_York
 BWP,Wahpeton,ND,46.2441,-96.6074,295,America/Chicago
 RCX,Ladysmith,WI,45.4968,-91.0005,377,America/Chicago
 4O4,Idabel,OK,33.9094,-94.8594,144,America/Chicago
-9L2,Edwards N-Aux,CA,34.9908,-117.8631,701,America/Los_Angeles
+9L2,Edwards AF Aux North,CA,34.9908,-117.8631,701,America/Los_Angeles
 LCG,Wayne,NE,42.2419,-96.9814,433,America/Chicago
 PATQ,Atqasuk,AK,70.4673,-157.4357,29,America/Anchorage
 48I,Sutton,WV,38.6870,-80.6518,387,America/New_York
@@ -2098,7 +2098,7 @@ PAMB,Manokotak,AK,58.9321,-158.9019,32,America/Anchorage
 PAOO,Toksook Bay,AK,60.5413,-165.0872,18,America/Nome
 PAOU,Nelson Lagoon,AK,56.0100,-161.1600,4,America/Anchorage
 PAVC,King Cove,AK,55.1163,-162.2662,47,America/Nome
-CYLH,Lansdowne House Lwis,ON,52.1954,-87.9341,254,America/Toronto
+CYLH,Lansdowne House,ON,52.1954,-87.9341,254,America/Toronto
 SIF,Reidsville,NC,36.4372,-79.8510,211,America/New_York
 1P1,Plymouth,NH,43.7792,-71.7537,154,America/New_York
 TPF,Tampa/Knight,FL,27.9156,-82.4493,2,America/New_York
@@ -2247,7 +2247,7 @@ IXA,Roanoke Rapids,NC,36.3298,-77.6352,44,America/New_York
 BTN,Britton,SD,45.8150,-97.7428,398,America/Chicago
 CGC,Crystal River,FL,28.8673,-82.5713,3,America/New_York
 INF,Inverness,FL,28.8036,-82.3182,16,America/New_York
-BAN,Usmc Mtn Warfare Tra,CA,38.3636,-119.5200,2067,America/Los_Angeles
+BAN,Pickel Meadows/Mountain Warfare Center,CA,38.3636,-119.5200,2067,America/Los_Angeles
 BXK,Buckeye,AZ,33.4204,-112.6862,311,America/Phoenix
 PSO,Pagosa Springs,CO,37.2863,-107.0560,2336,America/Denver
 6R3,Cleveland,TX,30.3564,-95.0080,46,America/Chicago
@@ -2264,7 +2264,7 @@ EIK,Erie,CO,40.0102,-105.0480,1564,America/Denver
 VES,Versailles,OH,40.2044,-84.5319,307,America/New_York
 AEJ,Buena Vista,CO,38.8142,-106.1207,2422,America/Denver
 6S2,Florence,OR,43.9828,-124.1114,16,America/Los_Angeles
-5C1,San Antonio,TX,29.7239,-98.6946,422,America/Chicago
+5C1,San Antonio/Boerne Stage,TX,29.7239,-98.6946,422,America/Chicago
 JES,Jesup,GA,31.5540,-81.8825,33,America/New_York
 MAN,Nampa Municipal,ID,43.5813,-116.5231,771,America/Boise
 CYOO,Oshawa,ON,43.9228,-78.8833,139,America/Toronto
@@ -2283,7 +2283,7 @@ F17,Center,TX,31.8316,-94.1564,95,America/Chicago
 FYM,Fayetteville,TN,35.0597,-86.5640,296,America/Chicago
 M02,Dickson,TN,36.1279,-87.4298,262,America/Chicago
 MBT,Murfreesboro,TN,35.8775,-86.3775,187,America/Chicago
-RNC,Mc Minnville,TN,35.6987,-85.8438,309,America/Chicago
+RNC,McMinnville,TN,35.6987,-85.8438,309,America/Chicago
 SYI,Shelbyville,TN,35.5594,-86.4425,243,America/Chicago
 THA,Tullahoma,TN,35.3800,-86.2467,330,America/Chicago
 JWN,Nashville/John C Tune,TN,36.1824,-86.8867,147,America/Chicago
@@ -2330,8 +2330,8 @@ JFX,Jasper,AL,33.9020,-87.3142,147,America/Chicago
 UBE,Cumberland,WI,45.5060,-91.9811,378,America/Chicago
 BMT,Beaumont,TX,30.0702,-94.2151,10,America/Chicago
 DLZ,Delaware,OH,40.2797,-83.1148,287,America/New_York
-TJIG,San Juan,PR,18.4568,-66.0985,3,America/Puerto_Rico
-LMO,Longmont/Vbrand,CO,40.1637,-105.1630,1541,America/Denver
+TJIG,San Juan/Isla Grande,PR,18.4568,-66.0985,3,America/Puerto_Rico
+LMO,Longmont/Vance Brand,CO,40.1637,-105.1630,1541,America/Denver
 RYA,Wray,CO,40.1003,-102.2410,1118,America/Denver
 O69,Petaluma,CA,38.2578,-122.6053,28,America/Los_Angeles
 FHB,Fernandina Beach,FL,30.6118,-81.4612,5,America/New_York
@@ -2348,7 +2348,7 @@ CQF,Fairhope,AL,30.4605,-87.8770,27,America/Chicago
 LUA,Luray,VA,38.6671,-78.5006,275,America/New_York
 SBO,Swainsboro,GA,32.6091,-82.3699,100,America/New_York
 ACJ,Americus,GA,32.1108,-84.1889,143,America/New_York
-FEW,Cheyenne FEW,WY,41.1333,-104.8672,1878,America/Denver
+FEW,Cheyenne/Warren AFB,WY,41.1333,-104.8672,1878,America/Denver
 E16,San Martin,CA,37.0816,-121.5968,86,America/Los_Angeles
 FOT,Fortuna,CA,40.5539,-124.1327,112,America/Los_Angeles
 GOO,Grass Valley,CA,39.2240,-121.0031,950,America/Los_Angeles
@@ -2407,7 +2407,7 @@ PRS,Presidio Lely,TX,29.6342,-104.3615,889,America/Chicago
 Y23,Chetek,WI,45.3106,-91.6381,317,America/Chicago
 CMD,Cullman,AL,34.2687,-86.8580,289,America/Chicago
 GUR,Guernsey,WY,42.2597,-104.7283,1330,America/Denver
-DWX,DIxon,WY,41.0374,-107.4925,1984,America/Denver
+DWX,Dixon,WY,41.0374,-107.4925,1984,America/Denver
 FBR,Fort Bridger,WY,41.3941,-110.4059,2141,America/Denver
 DYA,Demopolis,AL,32.4638,-87.9541,32,America/Chicago
 FWB,Branson West Municipal,MO,36.6985,-93.4022,394,America/Chicago
@@ -2529,7 +2529,7 @@ JHN,Johnson City,KS,37.5782,-101.7304,1013,America/Chicago
 K88,Iola,KS,37.8682,-95.3869,306,America/Chicago
 BYL,Williamsburg,KY,36.7950,-84.1995,354,America/New_York
 TKX,Kennett,MO,36.2259,-90.0366,78,America/Chicago
-GDK,Dayton,OH,39.6907,-83.9928,282,America/New_York
+GDK,Dayton/Greene County,OH,39.6907,-83.9928,282,America/New_York
 82C,New Lisbon/Mauston,WI,43.8387,-90.1377,271,America/Chicago
 JTC,Springerville,AZ,34.1294,-109.3109,2148,America/Phoenix
 GZN,Cisco,TX,32.3658,-99.0237,523,America/Chicago
@@ -2602,7 +2602,7 @@ XNO,North Air Force,SC,33.6117,-81.0701,91,America/New_York
 BRY,Bardstown/Samuels Field,KY,37.8143,-85.4996,194,America/New_York
 SDC,Williamson/Sodus,NY,43.2346,-77.1195,128,America/New_York
 FRH,French Lick,IN,38.5062,-86.6369,237,America/Indiana/Indianapolis
-F45,West Palm Beach,FL,26.8459,-80.2223,9,America/New_York
+F45,West Palm Beach/North County,FL,26.8459,-80.2223,9,America/New_York
 PTD,Potsdam,NY,44.6757,-74.9469,140,America/New_York
 D73,Monroe,GA,33.7825,-83.6928,257,America/New_York
 GNB,Granby,CO,40.0904,-105.9113,2502,America/Denver
@@ -2665,14 +2665,14 @@ MIO,Miami Municipal,OK,36.9092,-94.8875,244,America/Chicago
 MYSM,San Salvador Island/Cockburn Town,Bahamas,24.0633,-74.5240,7,America/Nassau
 3U3,Anaconda,MT,46.1531,-112.8678,1525,America/Denver
 6S8,Laurel,MT,45.7031,-108.7611,1058,America/Denver
-7S0,Ronanairport,MT,47.5683,-114.1001,938,America/Denver
+7S0,Ronan,MT,47.5683,-114.1001,938,America/Denver
 PWD,Plentywood Sher-Wood,MT,48.7886,-104.5232,680,America/Denver
 CPF,Hazard/Wendell H Ford,KY,37.3874,-83.2616,370,America/New_York
 E41,Big Lake Reagan,TX,31.1989,-101.4725,818,America/Chicago
 MJD,Picayune,MS,30.4875,-89.6512,16,America/Chicago
 VGC,Hamilton,NY,42.8434,-75.5612,343,America/New_York
 VHN,Van Horn,TX,31.0578,-104.7838,1200,America/Chicago
-X26,Sebastian/Valkaria AFS,FL,27.8126,-80.4959,9,America/New_York
+X26,Sebastian Municipal,FL,27.8126,-80.4959,9,America/New_York
 T69,Sinton,TX,28.0386,-97.5425,18,America/Chicago
 DWA,Davis/Woodland/Yolo County,CA,38.5794,-121.8569,27,America/Los_Angeles
 63S,Colville,WA,48.5442,-117.8835,569,America/Los_Angeles
@@ -2698,12 +2698,12 @@ T78,Liberty,TX,30.0778,-94.6986,22,America/Chicago
 IUA,Canandaigua,NY,42.9089,-77.3252,245,America/New_York
 9S9,Lexington,OR,45.4541,-119.6903,488,America/Los_Angeles
 K62,Falmouth,KY,38.7041,-84.3918,272,America/New_York
-MQW,Mc Rae,GA,32.0969,-82.8794,60,America/New_York
+MQW,McRae,GA,32.0969,-82.8794,60,America/New_York
 UMP,Indianapolis/Indy Metro,IN,39.9350,-86.0450,242,America/Indiana/Indianapolis
 EGT,Wellington,KS,37.3250,-97.3883,387,America/Chicago
 8T6,George West/Live Oak,TX,28.3628,-98.1165,37,America/Chicago
 36K,Lakin,KS,37.9695,-101.2554,934,America/Chicago
-MPR,Mc Pherson,KS,38.3524,-97.6913,455,America/Chicago
+MPR,McPherson,KS,38.3524,-97.6913,455,America/Chicago
 15M,Iuka,MS,34.7723,-88.1659,183,America/Chicago
 10G,Millersburg,OH,40.5372,-81.9544,366,America/New_York
 2G2,Steubenville,OH,40.3594,-80.7001,362,America/New_York
@@ -2808,8 +2808,8 @@ NWL,Corpus Christi/Waldron Field,TX,27.6358,-97.3134,7,America/Chicago
 RIF,Richfield,UT,38.7341,-112.1000,1611,America/Denver
 1L8,Hurricane,UT,37.1402,-113.3060,1021,America/Denver
 BDQ,Morrilton,AR,35.1362,-92.7137,98,America/Chicago
-K51,Medicine Lodge,KS,37.2660,-98.5481,463,America/Chicago
-CHT,Chillicothe,MO,39.7820,-93.4962,236,America/Chicago
+K51,Medicine Lodge Airport,KS,37.2660,-98.5481,463,America/Chicago
+CHT,Chillicothe Municipal,MO,39.7820,-93.4962,236,America/Chicago
 PACI,Chalkyitsik,AK,66.6450,-143.7399,167,America/Anchorage
 PAAE,Ouzinkie,AK,57.9422,-152.4650,40,America/Anchorage
 N66,Oneonta,NY,42.5248,-75.0644,536,America/New_York
@@ -2826,7 +2826,7 @@ PFSV,Stevens Village,AK,66.0172,-149.0544,93,America/Anchorage
 OVO,North Vernon,IN,39.0453,-85.6056,229,America/Indiana/Indianapolis
 15J,Adel,GA,31.1368,-83.4542,71,America/New_York
 PFAL,Allakaket,AK,66.5519,-152.6222,134,America/Anchorage
-PAAF,Minto Al,AK,65.1481,-149.3686,155,America/Anchorage
+PAAF,Minto,AK,65.1481,-149.3686,155,America/Anchorage
 1O2,Lakeport,CA,38.9906,-122.9007,419,America/Los_Angeles
 PAAV,Ekwok,AK,59.3547,-157.4722,37,America/Anchorage
 0B1,Bethel,ME,44.4253,-70.8100,201,America/New_York

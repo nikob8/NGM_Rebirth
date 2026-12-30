@@ -138,8 +138,9 @@ function renderAirport() {
   }
   $('airportwhere').textContent = a.id + ', ' + Math.round(a.height) + ' m above the sea. Times are local.';
 
-  /* how close this forecast has come at this airport so far, without the hours that it knew */
-  const known = seen.map((v, h) => h).filter((h) => h > run.age && seen[h] === seen[h]);
+  /* how close this forecast has come at this airport in the hours after it was made */
+  const made = (Date.parse(currentCase().made) - S.start.getTime()) / 3600e3;
+  const known = seen.map((v, h) => h).filter((h) => h > made && h > run.age && seen[h] === seen[h]);
   const off = (r) => apart(meanOf(known.map((h) => Math.abs(r[h] - seen[h]))), 1);
   $('airportsofar').textContent = known.length < 3 ? ''
     : 'In the ' + known.length + ' hours measured since it was made, this forecast has been off by ' + off(row) + ' on average, and by ' + off(model) + ' without the correction.';
@@ -232,6 +233,9 @@ function wireAirportPlot(svg) {
   svg.addEventListener('pointerdown', (e) => readAirport(hourAt(e)));
   svg.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') readAirport(-1); });
   svg.addEventListener('blur', () => readAirport(-1));
+  /* after a touch the read-out stays until something else is touched, or until the finger scrolls the page */
+  svg.addEventListener('pointercancel', () => readAirport(-1));
+  document.addEventListener('pointerdown', (e) => { if (AIR.at >= 0 && !svg.contains(e.target)) readAirport(-1); });
   svg.addEventListener('keydown', (e) => {
     const last = AIR.now.row.length - 1, at = AIR.at < 0 ? S.hour : AIR.at;
     const to = { ArrowLeft: Math.max(0, at - 1), ArrowRight: Math.min(last, at + 1), Home: 0, End: last, Escape: -1 }[e.key];
@@ -268,12 +272,12 @@ function chooseAirport(id) {
 
 /* words to search by: "St. John's" is st johns, and as good as saint johns */
 const plainWords = (text) => text.normalize('NFD').replace(/[\u0300-\u036f.']/g, '').toLowerCase()
-  .replace(/[^a-z0-9]+/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/\bmount\b/g, 'mt').trim();
+  .replace(/[^a-z0-9]+/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/\bmount\b/g, 'mt').replace(/\bsainte\b/g, 'ste').replace(/\bintl\b/g, 'international').trim();
 
 /* airports whose code or name begins with what was typed come first, then those that have a word that begins with each of
  * the words typed, then those that have them anywhere; among equals the list has the larger ones first */
 function findAirports(text) {
-  const q = plainWords(text), words = q.split(' ');
+  const q = plainWords(text).replace(/ airp(o(rt?)?)?$/, ''), words = q.split(' ');
   if (!q) return [];
   const rank = (a) => {
     const id = a.id.toLowerCase(), name = a.plain = a.plain || plainWords(airportTitle(a)), all = ' ' + name + ' ' + id;
@@ -313,7 +317,9 @@ function wireAirports() {
     if (AIR.pick >= 0) input.setAttribute('aria-activedescendant', 'hit' + AIR.pick);
   };
   const take = (a) => { input.value = ''; close(); input.blur(); chooseAirport(a.id); };
-  input.addEventListener('input', () => { AIR.found = findAirports(input.value); AIR.pick = AIR.found.length ? 0 : -1; show(); });
+  const search = () => { AIR.found = findAirports(input.value); AIR.pick = AIR.found.length ? 0 : -1; show(); };
+  input.addEventListener('input', search);
+  input.addEventListener('focus', search);
   input.addEventListener('blur', close);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (input.value) e.stopPropagation(); return; }      /* these move the cursor here, not the map */

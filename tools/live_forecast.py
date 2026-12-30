@@ -262,7 +262,7 @@ class Live:
         self.notes = []
         self.ngma = {}          # GFS data downloaded during this session: (time, lead) -> path
         self.on_original = {}   # the same on the original NGM's grids: time -> what on_grids() returns
-        self.airports = airports.Airports()
+        self.airports, self.correction = airports.Airports(), airports.Correction()
         self.at_airports = {}   # what the forecasts made during this session say at the airports: id -> what read_off() returns
         self.reconcile()
 
@@ -544,13 +544,13 @@ class Live:
             self.say("Reports of the airports: %s" % problem)
         reports.save()
 
-        past, correction = self.learn_from_airports(stored, reports, now), airports.Correction()
+        past = self.learn_from_airports(stored, reports, now)
         for name, rows in self.at_airports.items():
             run, start = self.run(name), from_rid(name)
             # the newest of the first hours that were measured already when the forecast was made
             age = max([h for h in range(airports.KNOWN + 1) if start + dt.timedelta(hours=h) in reports.hours], default=0)
             latest = airports.errors(rows["t"][:, age], reports.at(start + dt.timedelta(hours=age)))
-            corrected = rows["t"] - correction.error(past, rows, start, age, latest)
+            corrected = rows["t"] - self.correction.error(past, rows, start, age, latest)
             airports.write_rows(self.airport_file(run), self.airports, {"model": rows["t"], "corrected": corrected}, start=iso(start), age=age)
             if is_scored(run):
                 airports.write_weather(self.airport_file(run, "npz"), airports.weather(rows), self.airports)

@@ -14,8 +14,8 @@ one block of days are corrected with weights from the others, without the two da
 --write puts the weights from all of them into tools/airport_weights.json, and what the model has got wrong at each airport until
 the end of the period into tools/airport_past.npz, with which the live job begins when it has nothing of its own yet.
 
-Everything is kept in the work directory, some 5 MB for each start, and a second call goes on where the first one stopped.  A
-start takes about two minutes on four processor cores.  The live job goes on learning what is usual at each airport after a
+Everything is kept in the work directory, some 5 MB for each start, and a second call goes on where the first one stopped, as
+long as the list of airports has not changed.  A start takes about two minutes on four processor cores.  The live job goes on learning what is usual at each airport after a
 change of the model, and has forgotten most of the old errors after a month, so this need not be run again for every change.
 """
 import argparse
@@ -182,6 +182,15 @@ def main():
     o = ap.parse_args()
     os.makedirs(o.work, exist_ok=True)
     a, kept = airports.Airports(), []
+    # the files in the work directory have the airports by their place in the list, and the temperatures for their height
+    listed, path = "\n".join(" ".join(r[k] for k in ("station", "lat", "lon", "height_m")) for r in a.rows), os.path.join(o.work, "airports.txt")
+    if os.path.exists(path):
+        with open(path) as f:
+            if f.read() != listed:
+                sys.exit("airports.csv has changed since the files in %s were made. Begin again with an empty work directory." % o.work)
+    else:
+        with open(path, "w") as f:
+            f.write(listed)
     for period in o.period:
         some, past = go_through(*(fetch_gfs.parse_time(t, 12) for t in period), o, a)
         kept.append(some)

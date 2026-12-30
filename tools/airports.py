@@ -32,6 +32,7 @@ import os
 import sys
 import time
 import zipfile
+import zlib
 
 import numpy as np
 
@@ -246,7 +247,7 @@ class Past:
                 p.sums[at[at >= 0]] = both[at >= 0]
                 p.until = dt.datetime.strptime(str(f["until"]), "%Y%m%d%H")
                 p.learned = {k: int(v) for k, v in json.loads(str(f["learned"])).items()}
-        except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile):
+        except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile, zlib.error):
             return None
         return p
 
@@ -296,7 +297,7 @@ def read_weather(path, airports):
     try:
         with np.load(path) as f:
             ids, x = str(f["airports"]).split(" "), f["x"] * FINE
-    except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile):
+    except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile, zlib.error):
         return None
     if x.shape != (len(ids), HOURS + 1, WEATHER - 1):
         return None
@@ -360,7 +361,7 @@ def read_rows(path, airports):
         if j["format"] != FORMAT:
             return None
         ids, arrays = j.pop("airports").split(" "), unpack_fields(j)
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError):
         return None
     out = {}
     for name, a in zip(j["fields"], arrays):
