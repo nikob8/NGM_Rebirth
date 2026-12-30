@@ -45,6 +45,12 @@ The chart called **Temperature** shows it 2 m above the ground, where thermomete
 10 °C with the freezing line drawn in. Forecasts that were stored before it came, at the end of December
 2026, have the temperature of the model's lowest layer in its place, whose middle was some 90 m up.
 
+On a live forecast the numbers on this chart are the temperatures at airports, corrected by what the model
+got wrong there in the past weeks (see "Temperature at the airports"). The panel under the map has the 48 hours
+at one airport of some 2,800: type its name or code, or click near it on the map. It shows the corrected
+and the uncorrected forecast, what the airport has measured since the start, and the highs and lows. The page
+remembers the airport and whether you want °C or °F, in your browser only.
+
 The chart called **Precip type** shows what the precipitation falls as: rain, snow, sleet
 or freezing rain. Each type has its own colour and the symbol that weather maps use for it.
 The colour is the type that most of the precipitation since the chart before fell as, and
@@ -149,10 +155,13 @@ A pass of the job
 3. scores the stored forecasts from the 00 and 12 UTC analyses whose hours have passed against
    the GFS analyses for those times, and adds the scores to the track record, with those of the
    GFS's own forecasts from the same starts;
-4. keeps the eight newest forecasts (one day) and the six newest from the 00 and 12 UTC analyses
+4. corrects the temperatures of the new forecasts at the airports by what earlier ones got wrong there, and
+   scores the corrected and the uncorrected ones against the airports' reports (see "Temperature at the
+   airports");
+5. keeps the eight newest forecasts (one day) and the six newest from the 00 and 12 UTC analyses
    (three days), and drops older ones, whose scores stay in the record. The newest four keep
    their hourly charts, the others one for every third hour;
-5. publishes the page with the forecasts to GitHub Pages.
+6. publishes the page with the forecasts to GitHub Pages.
 
 The page then opens on the latest forecast, at the chart nearest to the present. Earlier
 forecasts stay in the list with their scores and error maps. "Live track record" shows the
@@ -1772,6 +1781,82 @@ Neither yardstick is quite independent: the GFS analyses have seen the same airp
 `tests/check_physics.c` checks the formulas for one and two stations, that a correction lasts, also
 on a mountainside, that all of it is fed in and no more, and that a wrong barometer is left out.
 
+## Temperature at the airports
+
+A point of the grid stands for a square of 45 km, or of 180 km in Hawaii. An airport is one place in it: in a
+valley, by the water, at the edge of a city. So the model is often wrong at an airport in the same way day
+after day, and that can be taken off the next forecast. The Weather Service has done so since 1969 and calls
+it model output statistics, or MOS. The NGM had its own from 1989 on ([Dallavalle
+2015](https://www.weather.gov/media/mdl/AMSGlahnSymp2015_Dallavalle_paper.pdf)).
+
+The live job does this for the temperature 2 m above the ground at 2,835 airports: those of the United States
+and Canada, and some of Mexico, Central America, the Caribbean, northern South America and Greenland. The maps
+stay as they are. `tools/airports.py` has the four steps:
+
+* **Reading off.** The forecast is taken from the four points around the airport on the finest grid that has
+  it, and from the height of the model's ground to that of the airport at 6.5 °C per km.
+* **Learning.** For each airport and each three hours of the day the job keeps a regression of the errors on
+  the weather that the model forecast there: the wind and where it is from, the moisture, the temperature, how
+  much warmer it is than at 850 mb, and how much warmer the model's lowest layer is than the air at 2 m. So a
+  valley that the model keeps too warm on calm, clear nights is corrected on such nights and left alone on
+  windy ones. It learns from the forecasts from 00 and 12 UTC, twice a day, and an error counts for less the
+  older it is, by half after three weeks.
+* **The newest reports.** A forecast from the analyses for 00 and 12 UTC is made three to four hours after its
+  start. What it got wrong at its third hour is taken off its next hours too, by less and less. The other
+  forecasts are made earlier, and for them it is the error in the newest hour that has reports, mostly the
+  start itself.
+* **Putting it together.** The errors to expect at the airport and at those around it, and the newest errors
+  at both, each get a weight by the hours ahead and the time of the day. `tools/learn_airports.py` works out
+  these weights, from the starts below.
+
+A corrected forecast is stored once and never changed. Its scores against the airports' reports go into the
+track record, from four hours after the start on, because the first three were known when it was made. The
+panel on the page shows them.
+
+**What it is worth.** Tried on past starts, made again with today's model: 35 from 28 June to 29 July and 33
+from 12 to 28 December 2026. Each was corrected with what had been learned from the days before it, and with
+weights from other days. The error (root mean square, °C) at all airports, hour by hour:
+
+| hours after the start | June and July: as it was | corrected | December: as it was | corrected |
+|------|------|------|------|------|
+| +4 to +12 | 2.65 | 1.56 | 2.60 | 1.65 |
+| +13 to +24 | 2.54 | 1.79 | 2.82 | 2.07 |
+| +25 to +36 | 2.71 | 1.97 | 2.95 | 2.27 |
+| +37 to +48 | 2.74 | 2.07 | 3.08 | 2.41 |
+
+It got better at 99% of the airports in summer and at 93% in December, and in every one of the 68 forecasts.
+At some 890 airports it can be set beside the GFS, taken to the airport's height in the same way, and beside
+the Weather Service's own MOS for the GFS. Every third hour from +6 to +48:
+
+| | June and July | December | in West Virginia: June and July | December |
+|------|------|------|------|------|
+| Updated NGM | 2.73 | 2.90 | 2.19 | 2.10 |
+| Updated NGM, corrected | 1.87 | 2.13 | 1.66 | 1.83 |
+| GFS | 2.37 | 2.71 | 2.37 | 2.25 |
+| MOS for the GFS | 1.72 | 1.98 | 1.66 | 1.63 |
+
+So the corrected NGM came closer than the GFS itself in all 67 forecasts that have both, and came near the
+MOS, which begins with the better model. In December it gains most at night: the lows were 3.4 °C off before
+and 2.2 °C after, the highs 2.3 and 1.9. In summer the highs were 2.8 and 1.8 °C off, and the lows 2.4 and 1.6.
+Errors of more than 5 °C became less than half as frequent. It is no cure for
+everything: one hour in 40 got worse by more than 2 °C, where one in seven got better by as much.
+
+The weights hold in both seasons. With those from December alone the summer's errors were 1% larger, and the
+other way round 1 to 3%. More memory than a month, other terms in the regression, or a model of decision trees
+on top gained 1% at most.
+
+Things to know:
+
+* `tools/airport_past.npz` is what the reruns from 6 to 28 December had taught. The live job begins with it
+  and goes on from there by itself, in the folder `airports` on the branch `forecast-data`. After a change of
+  the model it takes two to three weeks until most of what it knows is about the new version.
+* The reports come from the Iowa Environmental Mesonet. If it cannot be reached, the forecast goes out with
+  the correction from the errors learned before, and the hours that are missing are made up for later.
+* A report more than 25 °C from the forecast is taken for a broken thermometer and left out. In Alaska's
+  valleys the model can be 20 °C off in the coldest weather, so the limit is no closer.
+* A high here is the highest hourly value from 7 AM to 7 PM local time and a low the lowest from 7 PM to 8 AM.
+  The true extremes fall between the hours, and are a little higher and lower.
+
 ## Known weaknesses
 
 * The storm of March 1993 comes out too deep in the modern mode, by 12 hPa at 36 h and at 48 h
@@ -1824,7 +1909,8 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   the equator to 20N, are 27 to 38% smaller than in the version with the wall.
 * Near the ground it is about 1 °C too warm in winter at the airports of Canada and, but for the afternoons, of
   the West, where it was about half a degree before the model took out what it gets wrong every time. In summer it is
-  about 1 °C too warm in the West, again but for the afternoons. On summer nights elsewhere it is up to half a degree too
+  about 1 °C too warm in the West, again but for the afternoons. The temperatures that the page shows for the airports
+  are corrected for this. On summer nights elsewhere it is up to half a degree too
   warm, where it was up to 1.3 °C.
 * The lowest layers over warm seas, and over land near them, came out too moist after two days, by up to
   2 g/kg. What the model has learned takes some of that away, but not its cause.
@@ -1839,7 +1925,7 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
 2. What makes the air near warm seas too moist.
 3. Assimilation: the pressure at airports is a first step (see "Pressure from the airports"), and
    the quieter start a second. Wind and temperature from balloons and aircraft come next.
-4. The classic four-panel chart, station meteograms and model output statistics.
+4. The classic four-panel chart. Wind, dew point and the chance of rain at the airports, corrected like the temperature.
 5. A longer look at the live track record as it grows, by season and by lead time, and
    verification against rain gauges there too.
 6. The fourth-order differencing the NGM was given in late 1990, if a description can be
@@ -1864,13 +1950,15 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
                 types, the mountains and coasts and the drag of small mountains, the ground, how an
                 analysis is read, the assimilation, the quieter start, the steady tropics, the edge
                 beyond the equator and what the model has learned (make check)
-    web/        the page: index.html, app.js, worker.js, sw.js, ngm.wasm and ngm-threads.wasm (for
-                several processor cores), basemap.json, demo/
+    web/        the page: index.html, app.js, airports.js (the temperature at an airport), worker.js,
+                sw.js, ngm.wasm and ngm-threads.wasm (for several processor cores), basemap.json, demo/
     tools/      fetch_era5.py and fetch_gfs.py (starting data), fetch_obs.py (pressure at
                 airports), station_offsets.py and .csv (what they usually differ from the model
                 by), live_forecast.py (the three-hourly forecasts, their scores and the published
-                site), live_check.py (the look for a forecast that is due), pack_web.py,
-                track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
+                site), airports.py (the temperature at the airports and its correction), airports.csv
+                (their list), learn_airports.py (learns the correction from past starts and makes
+                airport_weights.json and airport_past.npz), live_check.py (the look for a forecast
+                that is due), pack_web.py, track.py, ngmrun.py, make_basemap.py, make_terrain.py (builds
                 ngm_terrain.c), learn.py (learns what the modern mode gets wrong every time and
                 builds ngm_learned.c), wasm_test.mjs (runs the builds for the browser), lw_table82.py
                 (checks the original numerics against Phillips's table of wave speeds)

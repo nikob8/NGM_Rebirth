@@ -22,9 +22,11 @@ Each time it is run it
   3. compares every stored forecast with the GFS analyses for the hours that have passed.
      The scores of those from 00 and 12 UTC, the start times of the NGM, go into the track
      record, with those of the GFS's own forecasts from the same starts beside them;
-  4. drops all but the last few forecasts (the scores stay in the record), and of the older
+  4. corrects the temperatures that new forecasts have for the airports by what earlier ones got wrong
+     there (tools/airports.py), and scores these too;
+  5. drops all but the last few forecasts (the scores stay in the record), and of the older
      ones among these the charts between the three-hourly ones;
-  5. with --site, puts the web page and the stored data together into one folder that
+  6. with --site, puts the web page and the stored data together into one folder that
      any static host can serve.
 
 A forecast from an analysis is stored once and never recomputed, so the track record is a
@@ -35,10 +37,14 @@ The data folder holds
     index.json                the stored forecasts, newest first
     record.json               the track record, one entry per forecast and lead time: "scores"
                               for the modern mode, "original" for the original NGM, "gfs" for
-                              the GFS itself
+                              the GFS itself, and "airports" for the temperature at the airports
     runs/<start>/             a forecast from 00 or 12 UTC: meta.json and a chart for every third hour
     runs/<start>/original/    the original NGM's forecast from the same start: the scored
                               fields at the scored lead times
+    runs/<start>/airports.json    the temperature at every airport and hour, as the model has it and corrected,
+                              and in airports.npz the weather that the errors there may go by
+    airports/                 what the airports measured in the past days (measured.json), and what the model
+                              usually gets wrong there (past.npz)
     analyses/<time>-<grid>.json   GFS analyses on the model's grids, to start from and score against
     analyses/<time>f<hours>-<grid>.json   the same for a GFS forecast that a forecast here started from
     brief/                    what is kept for a day at most, and can be done without: the hourly charts
@@ -68,6 +74,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import airports                                     # noqa: E402
 import fetch_gfs                                    # noqa: E402
 from pack_web import FORECAST_ONLY, TYPES, drawn, pack_analysis, pack_frame, unpack_fields      # noqa: E402
 
@@ -94,6 +101,7 @@ SCORE_DX = 80e3             # scores are taken on the finest grid that is no fin
 # Whatever grids a forecast ran on, the area that is scored is the NGM's grid C of 1985, less its edge.
 AREA = {"nx": 85, "ny": 83, "dx": 90754.64, "x0": -3085657.76, "y0": -8893954.72}
 SCORED = ["mslp", "z500", "t850"]
+AIRPORT_LEADS = [(4, 12), (13, 24), (25, 36), (37, 48)]     # hours whose airport temperatures are scored together; the first three can be known when a forecast is made
 UTC = dt.timezone.utc
 
 
@@ -248,12 +256,14 @@ class Live:
         self.start_analysis = os.path.join(data, "brief", "start", "analysis.json")
         self.index = read_json(os.path.join(data, "index.json")) or {"runs": []}
         self.record = read_json(os.path.join(data, "record.json")) or {"scores": []}
-        for name in ("original", "gfs"):
+        for name in ("original", "gfs", "airports"):
             self.record.setdefault(name, [])
         self.changed = False
         self.notes = []
         self.ngma = {}          # GFS data downloaded during this session: (time, lead) -> path
         self.on_original = {}   # the same on the original NGM's grids: time -> what on_grids() returns
+        self.airports, self.correction = airports.Airports(), airports.Correction()
+        self.at_airports = {}   # what the forecasts made during this session say at the airports: id -> what read_off() returns
         self.reconcile()
 
     def say(self, text):
@@ -434,6 +444,7 @@ class Live:
         write_json(os.path.join(self.run_dir(run), "meta.json"), stored, indent=1)
         key = grid_key(stored)
         self.store_analysis(when, os.path.join(out, "a_000.bin"), meta, key, lead)
+        self.at_airports[run["id"]] = airports.read_off(out, meta, self.airports)
         shutil.rmtree(out)
         entry = {
             "id": rid(when), "start": iso(when), "lead": lead, "hours": HOURS, "every": EVERY, "frames": frames,
@@ -485,6 +496,89 @@ class Live:
                 self.say("Scored %s +%d h: pressure error %.1f hPa (no change %.1f), 500 mb %.0f m (no change %.0f)"
                          % (start.strftime("%H UTC %d %b"), lead, s["mslp"], s["mslp_nc"], s["z500"], s["z500_nc"]))
         self.record["scores"].sort(key=lambda s: (s["start"], s["lead"]))
+
+    # -- the temperature at the airports -----------------------------------
+    def airport_file(self, run, kind="json"):
+        return os.path.join(self.run_dir(run), "airports." + kind)
+
+    def learn_from_airports(self, stored, reports, now):
+        """What the model gets wrong at the airports, brought up to date with the hours of the stored forecasts that have passed."""
+        path = os.path.join(self.data, "airports", "past.npz")
+        past = airports.Past.load(path, self.airports) or airports.Past.load(airports.START, self.airports) or airports.Past(self.airports)
+        # twice a day is enough, and keeps down what is written to the repository
+        if past.until and now - past.until < dt.timedelta(hours=12) and not any(is_scored(self.run(name)) for name in self.at_airports):
+            return past
+        past.fade(now.replace(minute=0))
+        for name, rows in stored.items():
+            start, done = from_rid(name), past.learned.get(name, 0)
+            hour = lambda h: start + dt.timedelta(hours=h)
+            # an hour whose reports could not be had is waited for, but not for longer than half a day
+            until = next((h - 1 for h in range(done + 1, HOURS + 1) if not reports.complete(hour(h)) and hour(h) > now - dt.timedelta(hours=12)), HOURS)
+            x = airports.read_weather(self.airport_file(self.run(name), "npz"), self.airports) if until > done else None
+            if x is not None:
+                hours = range(done + 1, until + 1)
+                seen = np.array([reports.at(hour(h)) for h in hours]).T
+                past.learn(start, hours, airports.errors(rows["model"][:, hours], seen), x[:, hours])
+                past.learned[name] = until
+        past.learned = {name: h for name, h in past.learned.items() if from_rid(name) > now - dt.timedelta(days=10)}
+        past.save(path)
+        self.changed = True
+        return past
+
+    def correct_airports(self, now):
+        """Correct the temperatures at the airports of the new forecasts by what the model got wrong there before, and score the
+        older ones.  A corrected forecast is stored once and not changed later."""
+        folder = os.path.join(self.data, "airports")
+        os.makedirs(folder, exist_ok=True)
+        stored = {}                     # the forecasts that count, with what they say at the airports
+        for r in self.index["runs"]:
+            if is_scored(r) and r.get("airports") and r["id"] not in self.at_airports:
+                rows = airports.read_rows(self.airport_file(r), self.airports)
+                if rows and {"model", "corrected"} <= set(rows[0]):
+                    stored[r["id"]] = rows[0]
+
+        reports = airports.Reports(self.airports, os.path.join(folder, "measured.json"))
+        first = min([from_rid(r["id"]) for r in self.index["runs"] if r.get("airports") or r["id"] in self.at_airports] + [now]).replace(minute=0)
+        new, problem = reports.update(max(first, now.replace(minute=0) - dt.timedelta(days=4)), now)
+        if problem:
+            self.say("Reports of the airports: %s" % problem)
+        reports.save()
+
+        past = self.learn_from_airports(stored, reports, now)
+        for name, rows in self.at_airports.items():
+            run, start = self.run(name), from_rid(name)
+            # the newest of the first hours that were measured already when the forecast was made
+            age = max([h for h in range(airports.KNOWN + 1) if start + dt.timedelta(hours=h) in reports.hours], default=0)
+            latest = airports.errors(rows["t"][:, age], reports.at(start + dt.timedelta(hours=age)))
+            corrected = rows["t"] - self.correction.error(past, rows, start, age, latest)
+            airports.write_rows(self.airport_file(run), self.airports, {"model": rows["t"], "corrected": corrected}, start=iso(start), age=age)
+            if is_scored(run):
+                airports.write_weather(self.airport_file(run, "npz"), airports.weather(rows), self.airports)
+            run["airports"] = True
+        if new or self.at_airports:
+            self.changed = True
+            self.say("Airports: %d new hour%s of reports, %d forecast%s corrected"
+                     % (new, "" if new == 1 else "s", len(self.at_airports), "" if len(self.at_airports) == 1 else "s"))
+
+        done = {(s["start"], s["lead"]) for s in self.record["airports"]}
+        for name, rows in stored.items():
+            run, start = self.run(name), from_rid(name)
+            if from_iso(run["made"]) > start + dt.timedelta(hours=6):
+                continue                # made up for later on, when more was known than there would have been in time
+            for a, b in AIRPORT_LEADS:
+                times = [start + dt.timedelta(hours=h) for h in range(a, b + 1)]
+                if (run["start"], b) in done or not all(map(reports.complete, times)):
+                    continue
+                seen, part = np.array([reports.at(t) for t in times]).T, slice(a, b + 1)
+                error = airports.errors(rows["model"][:, part], seen)
+                ok, rms = np.isfinite(error), lambda e: round(float(np.sqrt(np.mean(e[ok] ** 2))), 3)
+                if ok.any():
+                    s = {"start": run["start"], "lead": b, "n": int(ok.sum()), "model": rms(error), "corrected": rms(rows["corrected"][:, part] - seen)}
+                    self.record["airports"].append(s)
+                    self.changed = True
+                    self.say("Airports %s +%d to +%d h: temperature error %.2f, uncorrected %.2f"
+                             % (start.strftime("%H UTC %d %b"), a, b, s["corrected"], s["model"]))
+        self.record["airports"].sort(key=lambda s: (s["start"], s["lead"]))
 
     # -- the original NGM, for the comparison ------------------------------
     def original_dir(self, start):
@@ -659,7 +753,9 @@ def build_site(live, site):
     out = os.path.join(site, "live")
     shutil.rmtree(out, ignore_errors=True)
     # the page shows the original NGM's scores, not its charts
-    shutil.copytree(live.data, out, ignore=shutil.ignore_patterns(".git", "*.part", "original", "brief"))
+    shutil.copytree(live.data, out, ignore=shutil.ignore_patterns(".git", "*.part", "*.npz", "original", "brief"))
+    os.makedirs(os.path.join(out, "airports"), exist_ok=True)
+    write_json(os.path.join(out, "airports", "list.json"), live.airports.listing(), separators=(",", ":"))
     shutil.copytree(os.path.dirname(live.start_analysis), os.path.join(out, "start"))
     for r in live.index["runs"]:
         if os.path.isdir(live.brief_dir(r)):
@@ -691,7 +787,7 @@ def main():
     if not 0 <= a.backfill <= 720 or a.keep < 1 or a.keep_scored < 0:
         sys.exit("--backfill must be 0 to 720 hours, --keep at least 1 and --keep-scored at least 0")
 
-    now = dt.datetime.now(UTC).replace(tzinfo=None)
+    now = dt.datetime.now(UTC).replace(tzinfo=None, second=0, microsecond=0)
     if a.now:
         try:
             now = dt.datetime.strptime(a.now, "%Y-%m-%dT%H:%M")
@@ -715,6 +811,10 @@ def main():
         except (OSError, RuntimeError) as e:
             # scoring can wait for the next run; the forecast itself still goes out
             live.say("Scoring was cut short: %s" % e)
+        try:
+            live.correct_airports(now)
+        except (OSError, RuntimeError, ValueError, KeyError) as e:
+            live.say("The airports have to wait: %s" % e)
         live.prune(a.keep, a.keep_scored, now)
         live.save()
     if a.site:

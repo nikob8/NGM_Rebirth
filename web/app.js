@@ -711,6 +711,7 @@ function draw() {
     boxes.push([x, y, w, h]);
     return true;
   };
+  keepAirportPlace(X, Y, clear);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   for (const m of marks) {
@@ -729,6 +730,7 @@ function draw() {
     if (!clear(l[0] - w / 2 - 14, l[1] - 12, w + 28, 24)) continue;
     ctx.strokeText(l[2], l[0], l[1]); ctx.fillText(l[2], l[0], l[1]);
   }
+  drawAirportsOnMap(ctx, X, Y, W, H, clear);
   ctx.restore();
 
   /* nest outlines on the hemisphere view */
@@ -842,6 +844,11 @@ function renderLegend() {
     k.appendChild(document.createTextNode(S.source === 'd' ? l.key + ' (analysis)' : l.key));
     lines.appendChild(k);
   }
+  if (airportsOnMap()) {
+    const k = el('span', 'key');
+    k.append(el('b', '', '12'), 'Corrected temperature at airports (°C)');
+    lines.appendChild(k);
+  }
   box.appendChild(lines);
 }
 
@@ -872,6 +879,7 @@ function refresh() {
   renderChoice();
   renderLegend();
   draw();
+  if (!(AIR.at >= 0)) readAirport(-1);      /* its line follows the hour of the map, unless another one is being read */
 }
 
 /* The player.  Its time axis covers the whole forecast from the start, also while charts are
@@ -1405,8 +1413,8 @@ function unpackQ16(j, out, pos) {
   return pos;
 }
 
-async function fetchOk(url) {
-  const r = await fetch(url);
+async function fetchOk(url, options) {
+  const r = await fetch(url, options);
   if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
   return r;
 }
@@ -1523,6 +1531,7 @@ async function showCase() {
   $('run').disabled = !c || Boolean(c.stored && !c.analysis);
   $('run').title = c && c.stored ? (c.analysis ? 'Compute this forecast again inside your browser' : 'Only the newest forecast can be run again here') : '';
   renderFacts();
+  renderAirport();
   const sel = $('hours');
   sel.textContent = '';
   for (const h of (c && c.lengths) || [48]) {
@@ -1588,6 +1597,7 @@ async function loadStored(c, my) {
   S.stored = true;
   renderFacts();
   await one();                                   /* the chart to open on comes first, so it shows quickly */
+  loadAirportRun(c);
   await Promise.all([rest(), rest(), rest(), rest(), rest(), rest()]);
   if (!live()) return;
   renderScores();
@@ -1626,6 +1636,7 @@ function startRun() {
   setBar(0);
   setMsg('Starting');
   renderChoice();
+  renderAirport();
   const done = (sec) => {
     S.running = false;
     $('run').textContent = 'Run forecast';
@@ -1788,7 +1799,7 @@ async function loadLive() {
     idx = await r.json();
   } catch (err) { return []; }
   fetch('live/record.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null))
-    .then((j) => { S.record = j; renderRecord(); }).catch(() => {});
+    .then((j) => { S.record = j; renderRecord(); renderAirport(); }).catch(() => {});
   return (idx.runs || []).map((r, i) => {
     const leads = r.leads || idx.leads || [12, 24, 36, 48], base = 'live/runs/' + r.id + '/', frames = {}, verification = {};
     const recorded = new Date(r.start).getUTCHours() % 12 === 0;      /* it goes into the track record */
@@ -1799,7 +1810,7 @@ async function loadLive() {
       id: 'live-' + r.id, live: true,
       name: (i === 0 ? 'Latest forecast, from ' : 'Earlier forecast, from ') + stamp(new Date(r.start)),
       start: r.start, hours: r.hours, lengths: [r.hours], every: r.every, made: r.made,
-      stored: { meta: base + 'meta.json' + v, frames },
+      stored: { meta: base + 'meta.json' + v, frames, airports: r.airports ? base + 'airports.json' + v : null },
       preview: { meta: base + 'meta.json' + v, frame: 'live/' + r.start_analysis },
       lead: r.lead || 0,      /* hours from the GFS analysis to the start: 0, or 3 or 6 for a start from the GFS's own forecast */
       /* the others go after a day, before most of their scores are due */
@@ -1853,7 +1864,8 @@ function wire() {
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
   /* The left and right arrow keys step through time from anywhere on the page, also while a
-   * menu or the slider has the focus.  Only the date field keeps them for itself. */
+   * menu or the slider has the focus.  Only the date field keeps them for itself, and the field for
+   * an airport while there is text in it. */
   let drawn = 0;
   document.addEventListener('keydown', (e) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -1882,6 +1894,8 @@ function wire() {
     }
     $('fetch').disabled = false;
   });
+
+  wireAirports();
 
   /* pointer read-out */
   const wrap = $('cwrap'), tip = $('tip');
