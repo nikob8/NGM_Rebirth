@@ -38,7 +38,7 @@
 #define DRY_BASE   -3875.0f
 #define DRY_FREEZE -5875.0f
 #define DRY_TOP    -1875.0f
-#define SLOW 0.85f                  /* and only this much of it for the least efficient clouds, as at NCEP; not over land */
+#define SLOW 0.85f                  /* and only this much of it for the least efficient clouds, as at NCEP; not over low land */
 #define SHOWERS 0.05f               /* the part of a grid square that it rains on */
 
 /* temperature (K) at which air of temperature t and relative humidity rh is saturated once lifted (Bolton 1980) */
@@ -135,8 +135,8 @@ static int shallow(int lb, int lt, const float *p, const float *dp, const float 
     return 1;
 }
 
-/* a cloud in layers lt to lb of one column, as deep as it may be; tm: temperature of the rising air; share: of the
- * way to the adjusted air that this step goes; land: 1 over land, and less where that is high (see ngm_convection).
+/* a cloud in layers lt to lb of one column, as deep as it may be; tm: temperature of the rising air; ps: pressure at
+ * the ground; dt: the time step; land: 1 over land, and less where that is high (see ngm_convection).
  * Changes T and q, returns the rain (kg/m2), and in did whether it changed anything. */
 static float convect(int lb, int lt, const float *p, const float *dp, const float *tm, float ps, float dt, float land,
                      float *T, float *q, int *did)
@@ -167,7 +167,7 @@ static float convect(int lb, int lt, const float *p, const float *dp, const floa
     }
     /* How much entropy the cloud gains for the heat it moves is its efficiency, e (Janjic 1994).  The less, the slower
      * it works and the moister it leaves the air.  A middling one to begin with gives a better one.  Over land it does
-     * neither: Vaidya and Singh (2000) found that to rain better, and here heavy showers in summer were too few. */
+     * neither, because heavy showers were too few there in summer.  Vaidya and Singh (2000) left the air as dry over land. */
     float e = 0.6f, heat = 0, ds = 0, wet = 0;
     for (int round = 0; round < 2; round++) {
         const float dry = 1 - (1 - land) * (1 - SLOW) * (1 - e) * (1 / 0.8f);
@@ -256,9 +256,9 @@ void ngm_convection(const NgmModel *M, const NgmGrid *g, const int *at, int n, f
             tm1[k] = tm[k][c]; T1[k] = Tc[k][c]; q1[k] = qc[k][c];
         }
         int did = 0, lb = (int)base[c];
-        /* What is said of land here holds for low land.  Up to where the pressure is 820 hPa it fades out, because too much
-         * would fall on the mountains.  There the cloud takes in the layer below the condensation level too, as at NCEP, if
-         * that is 25 hPa or more above the lowest one. */
+        /* What convect() does otherwise over land it does on low land alone.  From 900 to 820 hPa at the ground it fades out,
+         * because too much would fall on the mountains.  Where that pressure is 860 hPa or more, the cloud also takes in the
+         * layer below the condensation level, as at NCEP, if that is 25 hPa or more above the lowest one. */
         const int land = g->land[at[i]] > 0.5;
         const float low = land ? least(most((pc[c] - 82000) * (1 / 8000.0f), 0), 1) : 0;
         if (low >= 0.5f && p1[kb] - p1[lb + 1] >= 2500) lb++;

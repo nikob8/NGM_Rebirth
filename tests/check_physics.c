@@ -201,6 +201,26 @@ static void moist_column(const NgmModel *M, Air *a, double ground, double expone
     }
 }
 
+/* one that the sun has stirred: potential temperature and vapour are the same up to where it is saturated */
+static void stirred_column(const NgmModel *M, Air *a, double ps, double ground, double humidity, double above)
+{
+    const int nz = M->nz;
+    const double q = humidity * ngm_qsat(ground, ps);
+    double T = ground;
+    int cloud = 0;
+    a->ps[0] = ps;
+    for (int k = nz - 1; k >= 0; k--) {
+        if (k < nz - 1) T *= pow(M->sigf[k] / M->sigf[k + 1], cloud ? 0.21 : NGM_KAPPA);
+        if (T < 205.0) T = 205.0;
+        a->T[k][0] = T;
+        a->sat[k][0] = ngm_qsat(T, M->sigf[k] * ps);
+        cloud |= a->sat[k][0] < q;
+        a->q[k][0] = cloud ? above * a->sat[k][0] : q;
+        a->z[k][0] = k == nz - 1 ? -NGM_RD * T / NGM_G * log(M->sigf[k])
+                                 : a->z[k + 1][0] + NGM_RD / NGM_G * 0.5 * (T + a->T[k + 1][0]) * log(M->sigf[k + 1] / M->sigf[k]);
+    }
+}
+
 /* water, and energy with vapour as its zero, of the air in kg/m2 and J/m2 */
 static void contents(const NgmModel *M, const NgmGrid *g, const Air *a, double *water, double *energy)
 {
@@ -279,6 +299,22 @@ static void check_moist(void)
         printf("  over land and sea, %-19s %.2f and %.2f mm;  lost %.4f", l[i].air, fell[1], fell[0], gone);
         verdict(fell[1] - fell[0] >= l[i].more[0] && fell[1] - fell[0] <= l[i].more[1] && gone < 0.002);
     }
+    /* where the pressure at the ground is 860 hPa or more, a cloud over land takes in the layer below the condensation level */
+    int from[3], wet[3];                                    /* the lowest layer that the cloud changes, and the lowest saturated one */
+    for (int i = 0; i < 3; i++) {
+        stirred_column(M, &a, i == 0 ? 85900 : 86100, 305, 0.60, 0.80);
+        was = a;
+        wet[i] = from[i] = M->nz - 1;
+        while (was.q[wet[i]][0] == was.q[M->nz - 1][0]) wet[i]--;
+        a.rain[0] = 0;
+        g->land[0] = i < 2;
+        ngm_convection(M, g, &at, 1, 400, a.ps, a.z, a.T, a.q, a.sat, a.rain);
+        while (from[i] > 0 && fabs(NGM_CP * (a.T[from[i]][0] - was.T[from[i]][0]) + NGM_LV * (a.q[from[i]][0] - was.q[from[i]][0])) < 2) from[i]--;
+    }
+    g->land[0] = 0;
+    printf("  the cloud begins %d layers below the condensation level over land at 859 mb, %d at 861 mb, and %d over the sea there",
+           from[0] - wet[0], from[1] - wet[1], from[2] - wet[2]);
+    verdict(from[0] == wet[0] && from[1] == wet[1] + 1 && from[2] == wet[2]);
 
     const size_t n2 = (size_t)g->nx * g->ny;
     static const struct { const char *air; double ground, low, high, snow[2], soon[2]; } s[] = {

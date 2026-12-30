@@ -161,9 +161,10 @@ UTC analyses count there and in the plot, so that the record goes on as it began
 models in it start from the same data. Such a forecast is stored once and never recomputed: the
 record shows what the model said at the time, whatever is changed in the model later. The modern
 mode got higher mountains, finer grids, a new way of making rain and snow, more layers, a closer and
-quieter start, a cure for its steady errors, a larger 45 km grid, a ground with snow and soil, and then an
-outer grid without a wall at the equator and a correction of what it gets wrong every time, all at the end of December 2026 (see "Upgrades to the modern mode"), so its errors from before and after that do
-not come from the same model.
+quieter start, a cure for its steady errors, a larger 45 km grid, a ground with snow and soil, an outer
+grid without a wall at the equator, a correction of what it gets wrong every time, and then heavier
+showers over land, all at the end of December 2026 (see "Upgrades to the modern mode"), so its errors
+from before and after that do not come from the same model.
 
 The plot under the map follows the error of both modes over time, with that of the GFS for
 comparison. The page calls the modes Original NGM and Updated NGM; the second is the modern
@@ -597,7 +598,7 @@ Both modes were run on two winter storms, on a summer case and on the standard i
 wave. The tables are in the next section. In short:
 
 * **The original mode is behind the modern one, more so in the winter storms than in July.**
-  Its sea-level pressure errors are 0.7 to 4.0 hPa larger in the storms, and 0.1 to 0.8 hPa in
+  Its sea-level pressure errors are 0.7 to 4.0 hPa larger in the storms, and up to 0.8 hPa in
   July. Its 500 mb height errors are 1 to 16 m larger. The two were even in July until
   the modern mode got its new rain and snow.
 * **Over December 2026 the modern mode was well ahead of the original, and the GFS far ahead
@@ -626,14 +627,14 @@ wave. The tables are in the next section. In short:
   The quieter start takes off 3% in both, most of it in the first 24 hours. The mended steady errors
   and the larger 45 km grid take off another 21% in pressure, 18% in 500 mb height and 14% in 850 mb
   temperature. The ground with snow and soil takes off 4, 2 and 6%, and 36% of the error in the temperature
-  at the airports. The outermost grid without a wall, the new radiation and what the model has learned,
-  which came last, take off another 7, 8 and 1%.
+  at the airports. The outermost grid without a wall, the new radiation and what the model has learned
+  take off another 7, 8 and 1%. The heavier showers over land, which came last, change these errors by 1% at most.
 * **The NGM's physics does worse than the modern one in the winter storms**, and a little worse in July.
   Sea-level pressure error averaged over the four lead times, hPa:
 
   | numerics | physics | March 1993 | January 1996 | July 1993 |
   |------|------|------|------|------|
-  | modern | modern | 2.7 | 1.8 | 1.5 |
+  | modern | modern | 2.7 | 1.8 | 1.6 |
   | modern | the NGM's | 3.7 | 3.6 | 1.7 |
   | original | modern | 3.0 | 3.5 | 2.0 |
   | original | the NGM's | 4.0 | 4.5 | 2.1 |
@@ -646,7 +647,7 @@ wave. The tables are in the next section. In short:
   reaches 987, against 990 analysed. The heaviest rain drops from 111 to 87 mm in 1993 and
   from 70 to 60 mm around the 1996 storm.
 * **It does not cure the 1993 storm**, which still comes out 4 and 10 hPa too deep at 36 and
-  48 h. The modern mode makes both storms 2 to 13 hPa too deep. So numerical damping is not
+  48 h. The modern mode makes both storms 2 to 12 hPa too deep. So numerical damping is not
   what makes mature storms too deep, and physics is only part of it. The terrain and the grids
   are not the reason either: the modern mode's new mountains changed the centres of the two
   storms by about 1 hPa at most, and its finer grids only that of 1993 at 48 h by more, by 5 hPa
@@ -783,29 +784,29 @@ Storm of the Century, from 12 UTC 12 March 1993:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 1.2 / 2.1 (5.5) | 5 / 11 (40) | 994.9 hPa, 28.4N 90.2W | 993.6 hPa, 27.8N 90.7W | 993.6 hPa, 27.8N 89.2W |
-| 24 h | 2.3 / 3.9 (11.6) | 11 / 27 (90) | 978.0 hPa, 31.6N 83.3W | 983.2 hPa, 33.7N 81.9W | 975.9 hPa, 32.9N 82.8W |
-| 36 h | 2.7 / 4.6 (16.1) | 16 / 25 (127) | 952.5 hPa, 38.4N 77.2W | 962.0 hPa, 37.8N 76.6W | 965.1 hPa, 39.0N 75.8W |
-| 48 h | 4.6 / 5.3 (17.2) | 30 / 31 (152) | 955.1 hPa, 42.1N 73.4W | 958.4 hPa, 42.0N 71.2W | 966.8 hPa, 43.4N 70.5W |
+| 12 h | 1.2 / 2.1 (5.5) | 5 / 11 (40) | 995.0 hPa, 28.2N 90.6W | 993.6 hPa, 27.8N 90.7W | 993.6 hPa, 27.8N 89.2W |
+| 24 h | 2.3 / 3.9 (11.6) | 11 / 27 (90) | 977.7 hPa, 31.9N 83.2W | 983.2 hPa, 33.7N 81.9W | 975.9 hPa, 32.9N 82.8W |
+| 36 h | 2.7 / 4.6 (16.1) | 16 / 25 (127) | 952.8 hPa, 38.4N 77.2W | 962.0 hPa, 37.8N 76.6W | 965.1 hPa, 39.0N 75.8W |
+| 48 h | 4.6 / 5.3 (17.2) | 30 / 31 (152) | 954.9 hPa, 42.4N 73.1W | 958.4 hPa, 42.0N 71.2W | 966.8 hPa, 43.4N 70.5W |
 
 Blizzard of 1996, from 12 UTC 6 January 1996:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) | storm centre, modern | storm centre, original | storm centre, ERA5 1.5 degree |
 |------|------|------|------|------|------|
-| 12 h | 1.1 / 2.4 (5.1) | 5 / 13 (57) | 1011.4 hPa, 31.9N 86.6W | 1013.1 hPa, 32.3N 86.8W | 1011.6 hPa, 29.8N 87.8W |
-| 24 h | 1.7 / 4.0 (9.9) | 9 / 16 (96) | 1004.1 hPa, 33.7N 81.9W | 1004.9 hPa, 35.2N 82.0W | 1004.3 hPa, 32.6N 82.0W |
-| 36 h | 1.8 / 5.8 (13.4) | 13 / 27 (120) | 990.8 hPa, 37.7N 75.6W | 992.4 hPa, 36.5N 75.5W | 992.9 hPa, 36.9N 74.7W |
-| 48 h | 2.5 / 5.8 (15.8) | 19 / 32 (125) | 984.7 hPa, 39.1N 74.1W | 987.2 hPa, 38.3N 74.2W | 989.2 hPa, 39.0N 73.1W |
+| 12 h | 1.1 / 2.4 (5.1) | 5 / 13 (57) | 1011.1 hPa, 31.3N 86.8W | 1013.1 hPa, 32.3N 86.8W | 1011.6 hPa, 29.8N 87.8W |
+| 24 h | 1.7 / 4.0 (9.9) | 9 / 16 (96) | 1003.5 hPa, 33.9N 78.6W | 1004.9 hPa, 35.2N 82.0W | 1004.3 hPa, 32.6N 82.0W |
+| 36 h | 1.8 / 5.8 (13.4) | 13 / 27 (120) | 991.1 hPa, 37.7N 75.6W | 992.4 hPa, 36.5N 75.5W | 992.9 hPa, 36.9N 74.7W |
+| 48 h | 2.6 / 5.8 (15.8) | 20 / 32 (125) | 984.2 hPa, 39.1N 74.1W | 987.2 hPa, 38.3N 74.2W | 989.2 hPa, 39.0N 73.1W |
 
 A summer case, from 12 UTC 10 July 1993, during the Midwest floods. There is no single
 storm to follow:
 
 | lead | sea-level pressure error, hPa (no change) | 500 mb height error, m (no change) |
 |------|------|------|
-| 12 h | 1.8 / 1.9 (2.5) | 8 / 11 (23) |
+| 12 h | 1.9 / 1.9 (2.5) | 8 / 11 (23) |
 | 24 h | 1.2 / 2.0 (3.2) | 8 / 14 (35) |
-| 36 h | 1.7 / 2.3 (4.1) | 10 / 16 (40) |
-| 48 h | 1.4 / 2.1 (3.8) | 13 / 18 (49) |
+| 36 h | 1.8 / 2.3 (4.1) | 10 / 16 (40) |
+| 48 h | 1.5 / 2.1 (3.8) | 14 / 18 (49) |
 
 Forecasts from GFS analyses are scored the same way against later GFS analyses. In a
 rehearsal of the live system, seven forecasts started between 12 UTC 30 November and
@@ -1414,7 +1415,8 @@ guess. In summer the sun was too strong and the ground much too cool at noon. Wh
   heats the lowest layers by radiation.
 * **Showers.** All their rain used to reach the ground. Now it evaporates in dry air below the cloud (Kessler,
   1969). With the ground as hot as it should be there was too much rain in the West in summer without that. And
-  the one number in which the showers differed from NCEP's version is as it is there again.
+  one number in which the showers differed from NCEP's version is as it is there again. (Over low land it no longer
+  counts, see "Heavy showers over land in summer".)
 
 **What it brings.** First at the airports, 6 to 48 hours after the start. Before is the temperature that the charts
 showed, that of the lowest layer, and now the one at 2 m. The mean errors are in brackets:
@@ -1600,6 +1602,71 @@ the tide while the air there stays calm, that the table is read as it is written
 should be, that it takes no vapour out of any column, and that a run that follows an analysis does so at the
 right pace.
 
+### Heavy showers over land in summer, end of December 2026
+
+After these changes it rained too little in July and August: 27% less than at the gauges in four cases, and a day
+with 25 mm or more came only 0.3 times as often as it should.
+
+**Why.** The scheme for showers draws the air towards the temperatures and humidities that are observed around
+such clouds, and only what is then left over of the water is rain. In ERA5's analyses of these four cases the
+air near the ground could rise 200 mb or more in 80,000 columns over the United States east of 104W. In 84% of
+them the scheme gave no rain, because the air that it aims for holds more water than there was. What the model
+has learned makes that worse, because it cools and dries the lowest layers there in summer. And the scheme was
+harder to satisfy than NCEP's own, in one point by mistake.
+
+**What is different.** Both changes are in `src/ngm_moist.c` and hold where the land is low, because over the high
+plains and the mountains there was then too much rain. The first ends where the pressure at the ground is 860 hPa, and
+the second fades out between 900 and 820 hPa.
+
+* **The bottom of the cloud.** The cloud began in the first layer above the level at which the rising air is
+  saturated. At NCEP it is the layer below that, which is the moistest one of the cloud. Now it is here too.
+* **No slow clouds over land.** A cloud that gains little entropy for the heat that it moves works more slowly in
+  this scheme, and leaves the air moister (Janjic, 1994). Over India in the monsoon Vaidya and Singh (2000) got better
+  rain with the moister air over the sea alone, and with that better heights than with the scheme of 1986. So it is
+  here now, and over land every cloud also works at the full pace. NCEP's version does neither.
+
+The table of what the model gets wrong every time belongs to the physics that it was learned with, so it is
+learned anew. The changes were chosen by ten summer cases, on the two outer grids: the four, and six from the dates
+that the table is learned from.
+
+**What it brings.** Rain at the gauges, in mm a day, and how often it is 25 mm or more in a day, as a multiple of how
+often the gauges have that much. "Before the table" is the version with the wall at the equator, and "with it" the one
+after that:
+
+| cases | rain measured | before the table | with it | now | 25 mm or more: before the table | with it | now |
+|------|------|------|------|------|------|------|------|
+| 4 from July and August | 2.6 | 2.4 | 1.9 | 2.4 | 0.45 | 0.30 | 0.58 |
+| 16 kept aside | 4.1 | 3.7 | 3.5 | 3.8 | 0.67 | 0.53 | 0.69 |
+| 28 from all seasons | 3.9 | 3.8 | 3.5 | 3.8 | | | |
+
+* In July and August it now rains 7% less than was measured, where it was 27%, and over the 28 cases 3% less, where it
+  was 11%. The four from July and August are among the ten that the changes were chosen by. The 16 kept aside had no part
+  in it.
+* The heavy showers in July and August are a little better placed: the threat score for 25 mm or more is 0.131, where it
+  was 0.108, and 0.127 before the table.
+* All in all the rain is not better placed. Its correlation with the gauges is 0.47 in July and August, as before, 0.63 in
+  the cases kept aside, where it was 0.65, and 0.745 in the 15 storms, where it was 0.754. Its typical errors grow by 3 to
+  4%, as they do when more showers fall and many of them miss.
+* The heights, pressure and temperature stay as good as they were. Averaged over the four lead times the errors in
+  pressure / 500 mb height / 850 mb temperature change by 0 / 0 / 0% in the 15 storms, by -1 / -1 / 0% in the twelve starts
+  from December 2026, by +1 / +1 / +1% in the four cases from July and August, by +1 / 0 / 0% in the 16 kept aside and by
+  +1 / -2 / 0% in the 14 starts from April to October 2026. So do the pressure, temperature and wind at the airports, where
+  the largest change is 1%. In summer the first day loses a little: in the four cases from July and August the pressure is
+  4% (0.04 hPa) worse after 12 and 24 hours, and 3% better after 48.
+* In the Appalachians the rain is worse placed again: 4.1 mm a day in the cases kept aside, where it was 4.0 and 6.5 were
+  measured, with a correlation of 0.55 in place of 0.63 (0.73 before the table). In the flood of February 2020 they get 7.7
+  mm a day, where they got 9.1, and 24.7 were measured.
+* Single points get wetter: 164 mm in two days in Arkansas in August 2008, where it was 135, and 115 to 134 mm in the
+  north-west of Colombia in the four cases from July and August, where it was 67 to 78.
+
+**What did not help**: a cloud that works faster, or towards still drier air on a second try after it gave no rain;
+rising air from a thicker layer near the ground; clouds of less than 200 mb that rain; a narrower part of a grid
+square under the shower, which lets less rain evaporate; and rain from clouds that lose entropy, which fell in the wrong
+places.
+
+`tests/check_physics.c` now also checks that showers over low land start, and rain more, where they do not over the
+sea or on mountains, that no water or energy is lost in them, and in which layer their clouds begin.
+
 ## Pressure from the airports
 
 Everything so far starts from an analysis that somebody else made. With `--obs` the modern mode does
@@ -1707,11 +1774,11 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
 
 ## Known weaknesses
 
-* The storm of March 1993 comes out too deep in the modern mode, by 13 hPa at 36 h and 12 hPa at 48 h
+* The storm of March 1993 comes out too deep in the modern mode, by 12 hPa at 36 h and at 48 h
   against the 1.5 degree analysis. Before the wall at the equator was gone it was 11 and 10 hPa, and 9 hPa at the
   stations near its centre. The original mode does the same, by 3 and 8 hPa. It is not a rule: over 37 lows of the
   15 storms the pressure at the stations near the centre was right on average then.
-* Rain still falls in bullseyes, though smaller ones: up to 125 mm at one point of the 45 km grid
+* Rain still falls in bullseyes, though smaller ones: up to 126 mm at one point of the 45 km grid
   in the 1993 case in the modern mode, where it was 205 mm before its new rain and snow, and 87 mm
   at one of the 91 km grid in the original. I had put them down to Kuo's scheme. That was wrong for
   the modern mode: of the 205 mm the showers made only 28, and the rest was rain on the scale of
@@ -1736,12 +1803,11 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   (root-mean-square over the 45 km grid). The worst place in North America is by the Sierra Nevada,
   with 6 m/s, and the worst of all is in the northern Andes, with 14 m/s.
 * There is too much new snow in the modern mode, 11% more than was measured in the 15 storms (10% before the wall
-  at the equator was gone) and 84% more in the milder cases that were kept aside (88% before).
-* In July and August it rains too little in the modern mode: 27% less than at the gauges in four cases, where it was 9%
-  less before the model took out what it gets wrong every time. Heavy showers are missing. The model has 25 mm or more in a
-  day only 0.3 times as often as the gauges, and light rain, 2.5 mm or more, 1.2 times as often. Over 28 cases from
-  all seasons it rains 11% less than at the gauges, where it was 5%. In the Appalachians it rains too little outside the big
-  winter storms: 4.0 mm a day in the cases kept aside, where 6.5 were measured.
+  at the equator was gone) and 89% more in the milder cases that were kept aside (88% before).
+* Showers are often in the wrong place in summer in the modern mode. As much rain falls in July and August as at the
+  gauges, within 7%, but its correlation with theirs is only 0.47, and 25 mm or more in a day still comes only 0.6 times
+  as often. In the Appalachians it rains too little outside the big winter storms: 4.1 mm a day in the cases kept aside,
+  where 6.5 were measured, and in the wrong places more often than in earlier versions.
 * Only three historical cases have been looked at in full, one of them in summer. The other winter
   storms and summer cases were checked by their errors, their precipitation and its type alone.
   Tropical systems are untested.
@@ -1762,14 +1828,14 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   warm, where it was up to 1.3 °C.
 * The lowest layers over warm seas, and over land near them, came out too moist after two days, by up to
   2 g/kg. What the model has learned takes some of that away, but not its cause.
-* After two days of a winter storm the pressure over the United States is too low, by 0.7 hPa at the
+* After two days of a winter storm the pressure over the United States is too low, by 0.6 hPa at the
   airports on average in four storms. In the forecasts from December it is right.
 
 ## Later stages
 
 1. Go on improving the modern mode, one change at a time, each measured against the version
    before it. The physics can be mixed with either set of numerics, so its parts can be tried
-   one by one. The heavy showers that are missing in summer come next, and then a soil that dries and gets wet.
+   one by one. A soil that dries and gets wet comes next.
 2. What makes the air near warm seas too moist.
 3. Assimilation: the pressure at airports is a first step (see "Pressure from the airports"), and
    the quieter start a second. Wind and temperature from balloons and aircraft come next.
@@ -1857,13 +1923,14 @@ on a mountainside, that all of it is fed in and no more, and that a wrong barome
   677-691. A. K. Betts and M. J. Miller, 1986: Part II: Single column tests. The same journal, 112,
   693-709. Z. I. Janjic, 1994: The step-mountain Eta coordinate model: further developments of the
   convection, viscous sublayer, and turbulence closure schemes. Monthly Weather Review, 122,
-  927-945. The numbers are those of NCEP's own version,
+  927-945. The numbers are those of NCEP's own version, but for the clouds over low land,
   [module_CU_BMJ](https://www.nco.ncep.noaa.gov/pmb/codes/nwprod/hmon.v3.2.8/sorc/hmon_nmmb.fd/nmmbphys/module_CU_BMJ.f90).
   E. Kessler, 1969: On the distribution and continuity of water substance in atmospheric circulations.
   Meteorological Monographs, 10, number 32 (showers that evaporate; the numbers are those in E. Roeckner
   and others, 1992: Simulation of the present-day climate with the ECHAM model,
   [report 93](https://pure.mpg.de/pubman/item/item_1852612_7) of the Max Planck Institute for
-  Meteorology). B. van Leer, 1974: Towards
+  Meteorology). S. S. Vaidya and S. S. Singh, 2000: Applying the Betts-Miller-Janjic scheme of convection in
+  prediction of the Indian monsoon. Weather and Forecasting, 15, 349-356. B. van Leer, 1974: Towards
   the ultimate conservative difference scheme. II. Monotonicity and conservation combined in a
   second-order scheme. Journal of Computational Physics, 14, 361-370 (the drift of the snow). D.
   Bolton, 1980: The computation of equivalent potential temperature. Monthly Weather Review, 108,
