@@ -15,8 +15,9 @@ one block of days are corrected with weights from the others, without the two da
 the end of the period into tools/airport_past.npz, with which the live job begins when it has nothing of its own yet.
 
 Everything is kept in the work directory, some 5 MB for each start, and a second call goes on where the first one stopped, as
-long as the list of airports has not changed.  A start takes about two minutes on four processor cores.  The live job goes on learning what is usual at each airport after a
-change of the model, and has forgotten most of the old errors after a month, so this need not be run again for every change.
+long as the list of airports has not changed.  A start takes about two minutes on four processor cores.  The live job goes on
+learning what is usual at each airport after a change of the model, and has forgotten most of the old errors after a month, so
+this need not be run again for every change.
 """
 import argparse
 import concurrent.futures
