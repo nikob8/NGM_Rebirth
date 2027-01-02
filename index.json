@@ -1,0 +1,221 @@
+{
+ "runs": [
+  {
+   "id": "2027010215",
+   "start": "2027-01-02T15:00:00Z",
+   "lead": 3,
+   "hours": 48,
+   "every": 1,
+   "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+   "made": "2027-01-02T15:58:00Z",
+   "seconds": 270.5,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010212f003-2e3d0681.json",
+   "leads": [9, 21, 33, 45],
+   "verification": {},
+   "winds": [850, 700, 500, 300, 200],
+   "soundings": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "airports": true,
+   "analysis": "start/analysis.json"
+  },
+  {
+   "id": "2027010212",
+   "start": "2027-01-02T12:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 1,
+   "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+   "made": "2027-01-02T15:58:00Z",
+   "seconds": 268.6,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010212-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {},
+   "airports": true
+  },
+  {
+   "id": "2027010209",
+   "start": "2027-01-02T09:00:00Z",
+   "lead": 3,
+   "hours": 48,
+   "every": 1,
+   "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+   "made": "2027-01-02T09:54:00Z",
+   "seconds": 184.2,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010206f003-2e3d0681.json",
+   "leads": [3, 15, 27, 39],
+   "verification": {
+    "3": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010206",
+   "start": "2027-01-02T06:00:00Z",
+   "lead": 6,
+   "hours": 48,
+   "every": 1,
+   "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+   "made": "2027-01-02T06:23:00Z",
+   "seconds": 261.4,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010200f006-2e3d0681.json",
+   "leads": [6, 18, 30, 42],
+   "verification": {
+    "6": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010203",
+   "start": "2027-01-02T03:00:00Z",
+   "lead": 3,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-02T03:51:00Z",
+   "seconds": 198.2,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010200f003-2e3d0681.json",
+   "leads": [9, 21, 33, 45],
+   "verification": {
+    "9": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010200",
+   "start": "2027-01-02T00:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-02T03:51:00Z",
+   "seconds": 198.1,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010200-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {
+    "12": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010121",
+   "start": "2027-01-01T21:00:00Z",
+   "lead": 3,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-01T21:50:00Z",
+   "seconds": 291.5,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010118f003-2e3d0681.json",
+   "leads": [3, 15, 27, 39],
+   "verification": {
+    "3": "analyses/2027010200-2e3d0681.json",
+    "15": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010118",
+   "start": "2027-01-01T18:00:00Z",
+   "lead": 6,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-01T18:16:00Z",
+   "seconds": 189.0,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010112f006-2e3d0681.json",
+   "leads": [6, 18, 30, 42],
+   "verification": {
+    "6": "analyses/2027010200-2e3d0681.json",
+    "18": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010112",
+   "start": "2027-01-01T12:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-01T15:47:00Z",
+   "seconds": 325.1,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010112-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {
+    "12": "analyses/2027010200-2e3d0681.json",
+    "24": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2027010100",
+   "start": "2027-01-01T00:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2027-01-01T03:40:00Z",
+   "seconds": 264.5,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2027010100-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {
+    "12": "analyses/2027010112-2e3d0681.json",
+    "24": "analyses/2027010200-2e3d0681.json",
+    "36": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2026123112",
+   "start": "2026-12-31T12:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-31T15:51:00Z",
+   "seconds": 202.4,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2026123112-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {
+    "12": "analyses/2027010100-2e3d0681.json",
+    "24": "analyses/2027010112-2e3d0681.json",
+    "36": "analyses/2027010200-2e3d0681.json",
+    "48": "analyses/2027010212-2e3d0681.json"
+   },
+   "airports": true
+  },
+  {
+   "id": "2026123100",
+   "start": "2026-12-31T00:00:00Z",
+   "lead": 0,
+   "hours": 48,
+   "every": 3,
+   "frames": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+   "made": "2026-12-31T03:55:00Z",
+   "seconds": 190.6,
+   "grid": "2e3d0681",
+   "start_analysis": "analyses/2026123100-2e3d0681.json",
+   "leads": [12, 24, 36, 48],
+   "verification": {
+    "12": "analyses/2026123112-2e3d0681.json",
+    "24": "analyses/2027010100-2e3d0681.json",
+    "36": "analyses/2027010112-2e3d0681.json",
+    "48": "analyses/2027010200-2e3d0681.json"
+   },
+   "airports": true
+  }
+ ],
+ "source": "GFS analysis (NOAA / NCEP), 1 degree",
+ "leads": [12, 24, 36, 48],
+ "updated": "2027-01-02T15:59:00Z"
+}
